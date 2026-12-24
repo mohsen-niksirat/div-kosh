@@ -1,0 +1,9 @@
+{
+  "name": "rostam-vs-divs",
+  "private": true,
+  "scripts": {
+    "deploy": "tgcloud push",
+    "status": "tgcloud status",
+    "run": "tgcloud run"
+  }
+}
