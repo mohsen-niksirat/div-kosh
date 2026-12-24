@@ -1,0 +1,10 @@
+{
+  "xpToLevel": [5, 12, 22, 35, 52, 74, 100, 132, 170, 215, 268, 330, 400, 480, 570, 670, 780, 900, 1030, 1180, 1350],
+  "passives": [
+    { "id": "max_hp", "name": "تن استوار", "desc": "۱۵٪ جان بیشتر", "maxLevel": 5, "value": 0.15 },
+    { "id": "speed", "name": "پای تند", "desc": "۸٪ سرعت بیشتر", "maxLevel": 5, "value": 0.08 },
+    { "id": "magnet", "name": "چشم گنج", "desc": "۲۰٪ شعاع جذب بیشتر", "maxLevel": 3, "value": 0.2 },
+    { "id": "cooldown", "name": "دست تند", "desc": "۸٪ شلیک سریع‌تر", "maxLevel": 5, "value": 0.08 },
+    { "id": "damage", "name": "بازوی آهنین", "desc": "۱۰٪ آسیب بیشتر", "maxLevel": 5, "value": 0.1 }
+  ]
+}

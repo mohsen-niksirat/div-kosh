@@ -1,2 +1,5 @@
-.tgcloud/
 node_modules/
+.tgcloud/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,14 @@
+{
+  "id": "dagger",
+  "name": "خنجر",
+  "kind": "projectile-direction",
+  "maxLevel": 5,
+  "cooldown": 1.0,
+  "levels": [
+    { "damage": 12, "count": 1, "speed": 420, "pierce": 2 },
+    { "damage": 17, "count": 2, "speed": 440, "pierce": 2 },
+    { "damage": 24, "count": 3, "speed": 460, "pierce": 3 },
+    { "damage": 32, "count": 4, "speed": 490, "pierce": 3 },
+    { "damage": 44, "count": 5, "speed": 520, "pierce": 4 }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "div_archer",
+  "name": "دیو تیرانداز",
+  "shape": "circle",
+  "color": "#22c55e",
+  "radius": 12,
+  "hp": 35,
+  "speed": 60,
+  "damage": 5,
+  "xp": 3,
+  "score": 25,
+  "ranged": {
+    "range": 260,
+    "keepDistance": 170,
+    "cooldown": 2.2,
+    "arrowSpeed": 220,
+    "arrowDamage": 8
+  }
+}

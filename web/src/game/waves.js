@@ -1,0 +1,44 @@
+// Wave director: picks the current minute config, spawns enemies at the arena edge,
+// and releases bosses at their scheduled times.
+
+import { spawnAtEdge, emit } from './world.js';
+
+export function waveFor(waves, time) {
+  const list = waves.minutes;
+  let idx = 0;
+  for (let i = 0; i < list.length; i++) if (time >= list[i].t) idx = i;
+  return { idx, cfg: list[idx] };
+}
+
+export function pickWeighted(mix, rng) {
+  const entries = Object.entries(mix);
+  let total = 0;
+  for (const [, w] of entries) total += w;
+  let r = rng() * total;
+  for (const [id, w] of entries) {
+    r -= w;
+    if (r <= 0) return id;
+  }
+  return entries[entries.length - 1][0];
+}
+
+export function updateWaves(world, dt, data, rng = Math.random) {
+  const { idx, cfg } = waveFor(world.waves, world.time);
+  world.waveIdx = idx;
+
+  // Bosses
+  for (const b of world.waves.bosses) {
+    if (!world.bossesSpawned.includes(b.boss) && world.time >= b.time) {
+      world.bossesSpawned.push(b.boss);
+      spawnAtEdge(world, data.bosses[b.boss], rng, 520);
+    }
+  }
+
+  // Regular spawns (pause while the player is choosing an upgrade)
+  world.spawnTimer -= dt;
+  if (world.spawnTimer <= 0 && world.enemies.length < cfg.maxEnemies) {
+    world.spawnTimer = cfg.spawnEvery;
+    const id = pickWeighted(cfg.mix, rng);
+    spawnAtEdge(world, data.enemies[id], rng);
+  }
+}

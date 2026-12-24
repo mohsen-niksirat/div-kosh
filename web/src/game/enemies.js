@@ -1,0 +1,158 @@
+// Enemy behaviours: chase, ranged keep-distance, exploder, and boss patterns.
+
+import { TAU } from '../core/engine.js';
+import { damageEnemy, spawnEnemy, emit, burst, nearestEnemy } from './world.js';
+import { hurtHero } from './hero.js';
+
+function moveTowards(e, tx, ty, speed, dt) {
+  const dx = tx - e.x;
+  const dy = ty - e.y;
+  const len = Math.hypot(dx, dy) || 1;
+  e.x += (dx / len) * speed * dt;
+  e.y += (dy / len) * speed * dt;
+}
+
+export function updateEnemies(world, dt, data) {
+  const h = world.hero;
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    e.flash = Math.max(0, e.flash - dt);
+    if (e.stun > 0) {
+      e.stun -= dt;
+      continue;
+    }
+    // knockback decay
+    if (e.kbx || e.kby) {
+      e.x += e.kbx * dt;
+      e.y += e.kby * dt;
+      e.kbx *= Math.pow(0.0001, dt);
+      e.kby *= Math.pow(0.0001, dt);
+      if (Math.abs(e.kbx) < 1) e.kbx = 0;
+      if (Math.abs(e.kby) < 1) e.kby = 0;
+    }
+
+    const dx = h.x - e.x;
+    const dy = h.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+
+    if (e.charge) updateCharger(world, e, dt, d, dx / d, dy / d, data);
+    else if (e.ranged) updateRanged(world, e, dt, d, dx / d, dy / d, data);
+    else if (e.exploder) updateBomber(world, e, dt, d, dx / d, dy / d, data);
+    else moveTowards(e, h.x, h.y, e.speed, dt);
+
+    // Boss summons + shockwave
+    if (e.summon) {
+      e.summon.timer -= dt;
+      if (e.summon.timer <= 0) {
+        e.summon.timer = e.summon.cooldown;
+        const def = data.enemies[e.summon.enemy];
+        for (let i = 0; i < e.summon.count; i++) {
+          const a = (i / e.summon.count) * TAU;
+          spawnEnemy(world, def, e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60);
+        }
+        burst(world, e.x, e.y, e.def.color, 14, 200);
+        emit(world, 'summon', { name: e.def.name });
+      }
+    }
+    if (e.shockwave) updateShockwave(world, e, dt);
+
+    // contact damage
+    if (!e.exploder && d < e.r + h.r && e.charge?.state !== 'windup') {
+      hurtHero(world, e.def.damage, data);
+    }
+  }
+  world.enemies = world.enemies.filter((e) => !e.dead);
+}
+
+function updateRanged(world, e, dt, d, nx, ny, data) {
+  const r = e.ranged;
+  if (d > r.keepDistance) moveTowards(e, world.hero.x, world.hero.y, e.speed, dt);
+  else if (d < r.keepDistance * 0.6) moveTowards(e, world.hero.x, world.hero.y, -e.speed * 0.7, dt);
+  r.timer -= dt;
+  if (r.timer <= 0 && d < r.range) {
+    r.timer = r.cooldown;
+    world.bullets.push({ x: e.x, y: e.y, vx: nx * r.arrowSpeed, vy: ny * r.arrowSpeed, r: 4, dmg: r.arrowDamage, hostile: true, life: 3, pierce: 1, color: e.def.color });
+  }
+}
+
+function updateBomber(world, e, dt, d, nx, ny, data) {
+  const x = e.exploder;
+  if (x.fuse >= 0) {
+    x.fuse -= dt;
+    if (x.fuse <= 0) {
+      e.dead = true;
+      world.kills++;
+      world.shake = 0.4;
+      burst(world, e.x, e.y, '#fb923c', 24, 260);
+      emit(world, 'explode', { x: e.x, y: e.y, r: x.blastRadius });
+      const dh = Math.hypot(world.hero.x - e.x, world.hero.y - e.y);
+      if (dh < x.blastRadius + world.hero.r) hurtHero(world, x.blastDamage, data);
+      for (const o of world.enemies) {
+        if (o === e || o.dead) continue;
+        const dd = Math.hypot(o.x - e.x, o.y - e.y);
+        if (dd < x.blastRadius) damageEnemy(world, o, x.blastDamage, data, e.x, e.y, 80);
+      }
+    }
+    return;
+  }
+  moveTowards(e, world.hero.x, world.hero.y, e.speed, dt);
+  if (d < x.triggerRadius) x.fuse = 0.6;
+}
+
+function updateCharger(world, e, dt, d, nx, ny, data) {
+  const c = e.charge;
+  if (c.state === 'idle') {
+    moveTowards(e, world.hero.x, world.hero.y, e.speed, dt);
+    c.timer -= dt;
+    if (c.timer <= 0 && d < 420) {
+      c.state = 'windup';
+      c.timer = c.windup;
+      c.vx = 0;
+      c.vy = 0;
+      emit(world, 'bossWindup', { name: e.def.name });
+    }
+  } else if (c.state === 'windup') {
+    c.timer -= dt;
+    if (c.timer <= 0) {
+      c.state = 'charge';
+      c.timer = c.duration;
+      c.vx = nx * c.speed;
+      c.vy = ny * c.speed;
+    }
+  } else {
+    c.timer -= dt;
+    e.x += c.vx * dt;
+    e.y += c.vy * dt;
+    if (d < e.r + world.hero.r + 4) {
+      hurtHero(world, e.def.damage * 1.5, data);
+      c.state = 'idle';
+      c.timer = c.cooldown;
+    }
+    if (c.timer <= 0) {
+      c.state = 'idle';
+      c.timer = c.cooldown;
+    }
+  }
+}
+
+function updateShockwave(world, e, dt) {
+  const s = e.shockwave;
+  if (s.state === 'idle') {
+    s.timer -= dt;
+    if (s.timer <= 0) {
+      s.state = 'windup';
+      s.timer = s.windup;
+      emit(world, 'shockWindup', { name: e.def.name, x: e.x, y: e.y, r: s.radius });
+    }
+  } else if (s.state === 'windup') {
+    s.timer -= dt;
+    if (s.timer <= 0) {
+      s.state = 'idle';
+      s.timer = s.cooldown;
+      s.r = 0;
+      emit(world, 'shock', { x: e.x, y: e.y, r: s.radius });
+      const dh = Math.hypot(world.hero.x - e.x, world.hero.y - e.y);
+      if (dh < s.radius + world.hero.r) hurtHero(world, s.damage, data);
+    }
+  }
+}

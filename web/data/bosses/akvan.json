@@ -1,0 +1,25 @@
+{
+  "id": "akvan",
+  "name": "اکوان دیو",
+  "shape": "square",
+  "color": "#1f2937",
+  "stroke": "#fbbf24",
+  "radius": 44,
+  "hp": 3200,
+  "speed": 48,
+  "damage": 35,
+  "xp": 100,
+  "score": 1500,
+  "boss": true,
+  "summon": {
+    "cooldown": 9,
+    "count": 8,
+    "enemy": "div_light"
+  },
+  "shockwave": {
+    "cooldown": 7,
+    "windup": 0.9,
+    "radius": 170,
+    "damage": 30
+  }
+}

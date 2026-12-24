@@ -1,9 +1,11 @@
 {
-  "name": "rostam-vs-divs",
+  "name": "div-kosh",
+  "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "description": "دیوکُش — نبرد رستم با دیوان شاهنامه (web arcade, Telegram Mini App later)",
   "scripts": {
-    "deploy": "tgcloud push",
-    "status": "tgcloud status",
-    "run": "tgcloud run"
+    "test": "node tests/run.mjs",
+    "dev": "npx --yes serve web -l 5173"
   }
 }

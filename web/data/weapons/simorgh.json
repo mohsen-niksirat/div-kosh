@@ -1,0 +1,13 @@
+{
+  "id": "simorgh",
+  "name": "سیمرغ",
+  "kind": "orbit",
+  "maxLevel": 5,
+  "levels": [
+    { "damage": 10, "count": 1, "radius": 55, "spin": 2.4 },
+    { "damage": 14, "count": 1, "radius": 62, "spin": 2.8 },
+    { "damage": 18, "count": 2, "radius": 68, "spin": 3.0 },
+    { "damage": 24, "count": 2, "radius": 76, "spin": 3.4 },
+    { "damage": 32, "count": 3, "radius": 85, "spin": 3.8 }
+  ]
+}

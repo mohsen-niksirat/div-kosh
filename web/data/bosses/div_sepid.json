@@ -1,0 +1,20 @@
+{
+  "id": "div_sepid",
+  "name": "دیو سپید",
+  "shape": "square",
+  "color": "#e5e7eb",
+  "stroke": "#374151",
+  "radius": 34,
+  "hp": 1200,
+  "speed": 55,
+  "damage": 25,
+  "xp": 40,
+  "score": 500,
+  "boss": true,
+  "charge": {
+    "windup": 1.2,
+    "speed": 420,
+    "duration": 0.6,
+    "cooldown": 5
+  }
+}

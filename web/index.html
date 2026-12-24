@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>دیوکُش — نبرد رستم با دیوان</title>
+  <meta name="description" content="بازی آرکید دیوکُش: رستم در برابر موج دیوان شاهنامه. هر دست ۱۰ دقیقه، ارتقای سلاح، لیدربورد." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- HOME -->
+    <section id="screen-home" class="screen active">
+      <header class="home-head">
+        <h1 class="logo">دیوکُش</h1>
+        <p class="tagline">نبرد رستم با دیوان شاهنامه</p>
+      </header>
+      <div class="stats">
+        <div><span class="label">سکه</span><strong id="coins">۰</strong></div>
+        <div><span class="label">بهترین امتیاز</span><strong id="best">۰</strong></div>
+        <div><span class="label">طولانی‌ترین بقا</span><strong id="best-time">0:00</strong></div>
+        <div><span class="label">کشتار کل</span><strong id="total-kills">۰</strong></div>
+      </div>
+      <button id="btn-play" class="btn primary big">⚔️ شروع نبرد</button>
+      <h2 class="section-title">ارتقای دائمی</h2>
+      <div id="meta-list" class="meta-list"></div>
+      <footer class="home-foot">
+        <button id="btn-sound" class="btn small">🔊 صدا</button>
+        <span class="hint">با انگشت بکش یا با کلیدهای WASD حرکت کن</span>
+      </footer>
+    </section>
+
+    <!-- GAME -->
+    <section id="screen-game" class="screen">
+      <canvas id="game"></canvas>
+      <div class="hud top">
+        <div class="hp-bar"><div id="hud-hp"></div></div>
+        <div class="xp-bar"><div id="hud-xp"></div></div>
+        <div class="hud-row">
+          <span id="hud-time">0:00</span>
+          <span>🪙 <b id="hud-coins">۰</b></span>
+          <span>💀 <b id="hud-kills">۰</b></span>
+          <span>⭐ <b id="hud-score">۰</b></span>
+          <span>سطح <b id="hud-level">۱</b></span>
+        </div>
+      </div>
+      <button id="hud-fury" class="fury" title="خشم رستم">
+        <span id="hud-fury-face">🔥</span>
+        <span id="hud-fury-count">●●●</span>
+      </button>
+      <div id="modal-levelup" class="modal">
+        <h2>ارتقا</h2>
+        <p>یکی را انتخاب کن</p>
+        <div id="levelup-choices" class="choices"></div>
+      </div>
+    </section>
+
+    <!-- RESULT -->
+    <section id="screen-result" class="screen">
+      <h2 id="res-title">پایان نبرد</h2>
+      <p id="res-sub"></p>
+      <div id="res-best" class="new-best">🏆 رکورد جدید!</div>
+      <div class="stats">
+        <div><span class="label">امتیاز</span><strong id="res-score">۰</strong></div>
+        <div><span class="label">کشتار</span><strong id="res-kills">۰</strong></div>
+        <div><span class="label">زمان</span><strong id="res-time">0:00</strong></div>
+        <div><span class="label">سکه</span><strong id="res-coins">۰</strong></div>
+      </div>
+      <button id="btn-again" class="btn primary big">دوباره</button>
+      <button id="btn-home" class="btn">بازگشت</button>
+    </section>
+  </div>
+  <script>window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message) + ' @' + e.filename + ':' + e.lineno)); window.addEventListener('unhandledrejection', e => window.__errs.push('rej: ' + String(e.reason && e.reason.stack || e.reason)));</script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

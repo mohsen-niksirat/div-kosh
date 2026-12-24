@@ -1,0 +1,17 @@
+{
+  "id": "div_bomber",
+  "name": "دیو منفجرشونده",
+  "shape": "circle",
+  "color": "#f97316",
+  "radius": 13,
+  "hp": 30,
+  "speed": 70,
+  "damage": 0,
+  "xp": 3,
+  "score": 30,
+  "exploder": {
+    "triggerRadius": 48,
+    "blastRadius": 90,
+    "blastDamage": 22
+  }
+}

@@ -1,0 +1,250 @@
+// Canvas renderer. This is the ONLY place that draws. Everything here can be swapped
+// for sprites later without touching game logic (see AGENT_GUIDE.md rule 4).
+
+import { TAU } from '../core/engine.js';
+
+const BG = '#0b1020';
+const GRID = 'rgba(255,255,255,0.04)';
+const HERO = '#d97706';
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  let w = 0;
+  let h = 0;
+  let dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = canvas.clientWidth;
+    h = canvas.clientHeight;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function draw(world, alpha, camera) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, w, h);
+
+    const shakeX = world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
+    const shakeY = world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
+    const ox = w / 2 - camera.x + shakeX;
+    const oy = h / 2 - camera.y + shakeY;
+
+    // arena grid
+    ctx.save();
+    ctx.translate(ox, oy);
+    drawGrid(ctx, camera, w, h);
+    drawArenaEdge(ctx);
+
+    // pickups
+    for (const p of world.pickups) {
+      ctx.fillStyle = p.kind === 'xp' ? '#38bdf8' : p.kind === 'coin' ? '#fbbf24' : '#4ade80';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, TAU);
+      ctx.fill();
+    }
+
+    // swings (mace arc)
+    for (const s of world.swings || []) {
+      const k = s.t / s.dur;
+      ctx.strokeStyle = `rgba(253,230,138,${1 - k})`;
+      ctx.lineWidth = 10 * (1 - k) + 2;
+      ctx.beginPath();
+      const start = s.base - s.arc / 2 + s.arc * k * 0.4;
+      ctx.arc(s.x, s.y, s.range, start, start + s.arc);
+      ctx.stroke();
+    }
+
+    // enemies
+    for (const e of world.enemies) drawEnemy(ctx, e, world.hero);
+
+    // bullets
+    for (const b of world.bullets) drawBullet(ctx, b);
+
+    // hero
+    drawHero(ctx, world);
+
+    // particles
+    for (const p of world.particles) {
+      const k = 1 - p.t / p.life;
+      ctx.globalAlpha = k;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * k + 1, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // floaters
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    for (const f of world.floaters) {
+      ctx.globalAlpha = 1 - f.t / 0.9;
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // boss windup telegraph
+    for (const e of world.enemies) {
+      if (e.shockwave?.state === 'windup') {
+        const s = e.shockwave;
+        ctx.strokeStyle = 'rgba(251,191,36,0.7)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, s.radius, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawGrid(ctx, camera, w, h) {
+    const step = 60;
+    const x0 = Math.floor((camera.x - w / 2) / step) * step;
+    const y0 = Math.floor((camera.y - h / 2) / step) * step;
+    ctx.strokeStyle = GRID;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = x0; x <= camera.x + w / 2 + step; x += step) {
+      ctx.moveTo(x, y0);
+      ctx.lineTo(x, y0 + h + step * 2);
+    }
+    for (let y = y0; y <= camera.y + h / 2 + step; y += step) {
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + w + step * 2, y);
+    }
+    ctx.stroke();
+  }
+
+  function drawArenaEdge(ctx) {
+    ctx.strokeStyle = 'rgba(217,119,6,0.25)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 720, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function drawHero(ctx, world) {
+    const h = world.hero;
+    const blink = h.invuln > 0 && Math.floor(h.invuln * 20) % 2 === 0;
+    ctx.globalAlpha = blink ? 0.4 : 1;
+    // fury aura
+    if (h.fury.active) {
+      ctx.strokeStyle = 'rgba(245,158,11,0.8)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r + 8 + Math.sin(world.time * 12) * 3, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.fillStyle = HERO;
+    ctx.beginPath();
+    ctx.moveTo(h.x + h.moveX * 18, h.y + h.moveY * 18);
+    ctx.lineTo(h.x - h.moveX * 10 - h.moveY * 12, h.y - h.moveY * 10 + h.moveX * 12);
+    ctx.lineTo(h.x - h.moveX * 10 + h.moveY * 12, h.y - h.moveY * 10 - h.moveX * 12);
+    ctx.closePath();
+    ctx.fill();
+    // hp ring
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, h.r + 14, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, h.r + 14, -Math.PI / 2, -Math.PI / 2 + TAU * (h.hp / h.maxHp));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawEnemy(ctx, e, hero) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    const flash = e.flash > 0;
+    ctx.fillStyle = flash ? '#ffffff' : e.def.color;
+    ctx.strokeStyle = e.def.stroke || 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 2;
+    const r = e.r;
+    switch (e.def.shape) {
+      case 'triangle': {
+        const a = Math.atan2(hero.y - e.y, hero.x - e.x);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(-r * 0.8, r * 0.8);
+        ctx.lineTo(-r * 0.8, -r * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'square': {
+        ctx.rotate(world.time * 0.6);
+        ctx.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+        ctx.strokeRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+        break;
+      }
+      default:
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+    }
+    // bomber fuse ring
+    if (e.exploder?.fuse >= 0) {
+      const k = 1 - e.exploder.fuse / 0.6;
+      ctx.strokeStyle = `rgba(239,68,68,${0.5 + k * 0.5})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6 + k * 6, 0, TAU);
+      ctx.stroke();
+    }
+    // charge telegraph
+    if (e.charge?.state === 'windup') {
+      ctx.strokeStyle = 'rgba(239,68,68,0.8)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 10, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // boss hp bar
+    if (e.boss) {
+      const w = 90;
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(e.x - w / 2, e.y - e.r - 18, w, 7);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(e.x - w / 2, e.y - e.r - 18, w * Math.max(0, e.hp / e.maxHp), 7);
+    }
+  }
+
+  function drawBullet(ctx, b) {
+    ctx.fillStyle = b.color;
+    if (b.shape === 'arrow' || b.shape === 'knife') {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-6, 4);
+      ctx.lineTo(-6, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  return { draw, resize };
+}

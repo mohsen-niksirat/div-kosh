@@ -1,0 +1,98 @@
+// Weapon behaviours. A weapon's kind (from its JSON) selects the behaviour here;
+// adding a new kind means adding one function to FIRE and one entry in data/weapons.
+
+import { TAU, dist2 } from '../core/engine.js';
+import { damageEnemy, nearestEnemy, heroMods, burst } from './world.js';
+
+const FIRE = {
+  'melee-arc': fireMeleeArc,
+  'projectile-nearest': fireNearest,
+  'projectile-direction': fireDirection,
+  orbit: fireOrbit,
+};
+
+export function updateWeapons(world, dt, data) {
+  const h = world.hero;
+  const mods = heroMods(world, data);
+  for (const w of h.weapons) {
+    const def = data.weapons[w.id];
+    const s = def.levels[w.level - 1];
+    if (def.kind === 'orbit') {
+      // Simorgh: continuous orbit damage, no cooldown
+      w.angle += s.spin * dt;
+      const hit = w.hitSet;
+      hit.forEach((id, k) => {
+        // clear hits periodically so a circling bird can hit the same enemy again
+        if (!world.enemies.some((e) => e === k)) hit.delete(k);
+      });
+      for (let i = 0; i < s.count; i++) {
+        const a = w.angle + (i / s.count) * TAU;
+        const bx = h.x + Math.cos(a) * s.radius;
+        const by = h.y + Math.sin(a) * s.radius;
+        for (const e of world.enemies) {
+          if (e.dead || hit.has(e)) continue;
+          if (dist2(bx, by, e.x, e.y) < (14 + e.r) ** 2) {
+            hit.add(e);
+            damageEnemy(world, e, s.damage, data, h.x, h.y, 40);
+          }
+        }
+      }
+      // release hit enemies after a short while (tracked via world time)
+      if (!w.lastRelease || world.time - w.lastRelease > 0.6) {
+        w.lastRelease = world.time;
+        hit.clear();
+      }
+      continue;
+    }
+
+    w.timer -= dt;
+    if (w.timer > 0) continue;
+    w.timer = def.cooldown * mods.cooldown;
+    FIRE[def.kind]?.(world, w, def, s, data);
+  }
+}
+
+function fireMeleeArc(world, w, def, s, data) {
+  const h = world.hero;
+  // Aim at the nearest enemy if there is one; otherwise swing in the facing direction.
+  const target = nearestEnemy(world, h.x, h.y, s.range + 120);
+  const base = target ? Math.atan2(target.y - h.y, target.x - h.x) : Math.atan2(h.moveY, h.moveX);
+  world.swings = world.swings || [];
+  world.swings.push({ x: h.x, y: h.y, base, arc: s.arc, range: s.range, t: 0, dur: 0.18, color: '#fde68a' });
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const dx = e.x - h.x;
+    const dy = e.y - h.y;
+    const d = Math.hypot(dx, dy);
+    if (d > s.range + e.r) continue;
+    const a = Math.atan2(dy, dx);
+    let diff = Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI);
+    if (diff <= s.arc / 2) damageEnemy(world, e, s.damage, data, h.x, h.y, s.knockback);
+  }
+}
+
+function fireNearest(world, w, def, s, data) {
+  const h = world.hero;
+  const target = nearestEnemy(world, h.x, h.y);
+  if (!target) return;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  for (let i = 0; i < s.count; i++) {
+    const spread = (i - (s.count - 1) / 2) * 0.18;
+    const a = base + spread;
+    world.bullets.push({ x: h.x, y: h.y, vx: Math.cos(a) * s.speed, vy: Math.sin(a) * s.speed, r: 4, dmg: s.damage, life: 1.6, pierce: s.pierce, hostile: false, color: '#fbbf24', shape: 'arrow', angle: a });
+  }
+}
+
+function fireDirection(world, w, def, s, data) {
+  const h = world.hero;
+  const base = Math.atan2(h.moveY, h.moveX);
+  for (let i = 0; i < s.count; i++) {
+    const a = base + (i - (s.count - 1) / 2) * 0.22;
+    world.bullets.push({ x: h.x, y: h.y, vx: Math.cos(a) * s.speed, vy: Math.sin(a) * s.speed, r: 4, dmg: s.damage, life: 1.4, pierce: s.pierce, hostile: false, color: '#93c5fd', shape: 'knife', angle: a });
+  }
+}
+
+function fireOrbit() {
+  // handled continuously in updateWeapons
+}
+

@@ -1,0 +1,17 @@
+{
+  "id": "rostam",
+  "name": "رستم",
+  "title": "پهلوان ایران",
+  "color": "#d97706",
+  "maxHp": 100,
+  "speed": 120,
+  "radius": 14,
+  "startWeapon": "mace",
+  "special": {
+    "id": "fury",
+    "name": "خشم رستم",
+    "duration": 5,
+    "charges": 3,
+    "damageMultiplier": 2
+  }
+}

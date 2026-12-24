@@ -1,0 +1,14 @@
+{
+  "id": "bow",
+  "name": "کمان",
+  "kind": "projectile-nearest",
+  "maxLevel": 5,
+  "cooldown": 1.2,
+  "levels": [
+    { "damage": 14, "count": 1, "speed": 380, "pierce": 1 },
+    { "damage": 20, "count": 2, "speed": 400, "pierce": 1 },
+    { "damage": 28, "count": 2, "speed": 430, "pierce": 2 },
+    { "damage": 38, "count": 3, "speed": 450, "pierce": 2 },
+    { "damage": 52, "count": 4, "speed": 480, "pierce": 3 }
+  ]
+}
