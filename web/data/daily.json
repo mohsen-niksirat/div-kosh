@@ -1,5 +1,5 @@
 {
-  "heroes": ["rostam", "sohrab"],
+  "heroes": ["rostam", "sohrab", "gordafarid"],
   "templates": [
     { "name": "تعادل روز",   "desc": "روز آرام؛ فقط با هوش بازی کن.",                                 "enemySpeed": 1.0,  "spawnRate": 1.0,  "scoreMult": 1.0 },
     { "name": "دیوان تند",   "desc": "دیوها سریع‌تر می‌دودند؛ امتیاز بیشتر است.",                        "enemySpeed": 1.15, "spawnRate": 1.0,  "scoreMult": 1.5 },

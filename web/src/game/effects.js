@@ -12,7 +12,7 @@ export function updateBullets(world, dt, data) {
     b.life -= dt;
     if (b.hostile) {
       if (dist2(b.x, b.y, h.x, h.y) < (b.r + h.r) ** 2) {
-        hurtHero(world, b.dmg, data);
+        hurtHero(world, b.dmg, data, b.x - b.vx * dt, b.y - b.vy * dt);
         b.life = 0;
       }
       continue;

@@ -47,6 +47,23 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
             hit: new Set(),
           }
         : null,
+      // Gordafarid «سپر گردان»: while active, touching enemies take `dmg` and all
+      // incoming damage is multiplied by `mult` (no invulnerability).
+      whirl: hero.special.id === 'whirl'
+        ? {
+            charges: hero.special.charges,
+            active: false,
+            timer: 0,
+            duration: hero.special.duration,
+            dmg: hero.special.damage,
+            mult: hero.special.damageTaken,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+          }
+        : null,
+      // Passive shield: strikes arriving from the hero's front half are halved
+      // (the lance-shield weapon sets it; see weapons.js / hurtHero).
+      shieldFront: hero.special.id === 'whirl' ? 1 : 0,
       invuln: 0,
       hurt: 0,
     },

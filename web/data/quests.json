@@ -1,0 +1,12 @@
+{
+  "label": "مأموریت‌های امروز",
+  "sub": "سه مأموریت؛ پیشرفت در بهترین دست امروز",
+  "templates": [
+    { "id": "kill_150", "desc": "کشتن ۱۵۰ دیو", "goal": 150, "metric": "kills", "reward": 40 },
+    { "id": "survive_300", "desc": "۵ دقیقه زنده ماندن", "goal": 300, "metric": "time", "reward": 50 },
+    { "id": "reach_level8", "desc": "رسیدن به سطح ۸", "goal": 8, "metric": "level", "reward": 45 },
+    { "id": "win_run", "desc": "پیروزی در یک نبرد", "goal": 1, "metric": "wins", "reward": 120 },
+    { "id": "boss_1", "desc": "کشتن یک باس", "goal": 1, "metric": "bossKills", "reward": 80 },
+    { "id": "coins_200", "desc": "جمع کردن ۲۰۰ سکه", "goal": 200, "metric": "coins", "reward": 50 }
+  ]
+}

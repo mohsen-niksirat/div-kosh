@@ -58,7 +58,7 @@ export function updateEnemies(world, dt, data) {
 
     // contact damage
     if (!e.exploder && d < e.r + h.r && e.charge?.state !== 'windup') {
-      hurtHero(world, e.def.damage, data);
+      hurtHero(world, e.def.damage, data, e.x, e.y);
     }
   }
   world.enemies = world.enemies.filter((e) => !e.dead);
@@ -86,7 +86,7 @@ function updateBomber(world, e, dt, d, nx, ny, data) {
       burst(world, e.x, e.y, '#fb923c', 24, 260);
       emit(world, 'explode', { x: e.x, y: e.y, r: x.blastRadius });
       const dh = Math.hypot(world.hero.x - e.x, world.hero.y - e.y);
-      if (dh < x.blastRadius + world.hero.r) hurtHero(world, x.blastDamage, data);
+      if (dh < x.blastRadius + world.hero.r) hurtHero(world, x.blastDamage, data, e.x, e.y);
       for (const o of world.enemies) {
         if (o === e || o.dead) continue;
         const dd = Math.hypot(o.x - e.x, o.y - e.y);
@@ -124,7 +124,7 @@ function updateCharger(world, e, dt, d, nx, ny, data) {
     e.x += c.vx * dt;
     e.y += c.vy * dt;
     if (d < e.r + world.hero.r + 4) {
-      hurtHero(world, e.def.damage * 1.5, data);
+      hurtHero(world, e.def.damage * 1.5, data, e.x, e.y);
       c.state = 'idle';
       c.timer = c.cooldown;
     }
@@ -152,7 +152,7 @@ function updateShockwave(world, e, dt, data) {
       s.r = 0;
       emit(world, 'shock', { x: e.x, y: e.y, r: s.radius });
       const dh = Math.hypot(world.hero.x - e.x, world.hero.y - e.y);
-      if (dh < s.radius + world.hero.r) hurtHero(world, s.damage, data);
+      if (dh < s.radius + world.hero.r) hurtHero(world, s.damage, data, e.x, e.y);
     }
   }
 }

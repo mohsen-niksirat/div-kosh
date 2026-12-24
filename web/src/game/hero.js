@@ -78,6 +78,20 @@ export function moveHero(world, dt, data, input) {
     }
   }
   if (h.charge && !h.charge.active && h.charge.cooldown > 0) h.charge.cooldown -= dt;
+  // Whirling shield (Gordafarid): timed state, halves damage (hurtHero) and
+  // deals contact damage to every enemy touching the hero.
+  if (h.whirl?.active) {
+    h.whirl.timer -= dt;
+    for (const e of world.enemies) {
+      if (e.dead) continue;
+      const reach = h.r + e.r + 6;
+      if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 < reach * reach) {
+        damageEnemy(world, e, h.whirl.dmg, data, h.x, h.y, 80);
+      }
+    }
+    if (h.whirl.timer <= 0) h.whirl.active = false;
+  }
+  if (h.whirl && !h.whirl.active && h.whirl.cooldown > 0) h.whirl.cooldown -= dt;
   h.invuln = Math.max(0, h.invuln - dt);
   h.hurt = Math.max(0, h.hurt - dt);
 }
@@ -131,10 +145,36 @@ export function activateCharge(world) {
   return true;
 }
 
-export function hurtHero(world, amount, data) {
+export function activateShield(world) {
+  const h = world.hero;
+  const s = h.whirl;
+  if (!s || s.active || s.charges <= 0 || s.cooldown > 0 || world.over) return false;
+  s.active = true;
+  s.timer = s.duration;
+  s.charges--;
+  s.cooldown = s.cooldownMax;
+  world.shake = 0.25;
+  burst(world, h.x, h.y, '#ec4899', 16, 200);
+  emit(world, 'shield');
+  return true;
+}
+
+export function hurtHero(world, amount, data, srcX, srcY) {
   const h = world.hero;
   if (h.invuln > 0 || h.fury?.active || h.charge?.active || world.over) return false;
-  h.hp -= amount;
+  let dmg = amount;
+  // Passive shield (Gordafarid): blows landing on the front 180° deal 50%.
+  // attackerDir = travel direction of the incoming hit (source -> hero); it points
+  // against the hero's facing when the source sits in front of her.
+  if (h.shieldFront && Number.isFinite(srcX) && Number.isFinite(srcY)) {
+    const ax = h.x - srcX;
+    const ay = h.y - srcY;
+    const len = Math.hypot(ax, ay) || 1;
+    if ((ax / len) * h.moveX + (ay / len) * h.moveY < 0) dmg *= 0.5;
+  }
+  // Whirling shield: every incoming blow is halved for the duration (not removed).
+  if (h.whirl?.active) dmg *= h.whirl.mult;
+  h.hp -= dmg;
   h.invuln = 0.5;
   h.hurt = 0.3;
   world.shake = 0.35;

@@ -1,0 +1,20 @@
+{
+  "id": "gordafarid",
+  "name": "گردآفرید",
+  "title": "سپردار دژ",
+  "titleEn": "Gordafarid",
+  "color": "#ec4899",
+  "maxHp": 190,
+  "speed": 110,
+  "radius": 15,
+  "startWeapon": "lanceshield",
+  "special": {
+    "id": "whirl",
+    "name": "سپر گردان",
+    "charges": 2,
+    "damage": 30,
+    "damageTaken": 0.5,
+    "duration": 4,
+    "cooldown": 8
+  }
+}

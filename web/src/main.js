@@ -4,7 +4,7 @@ import { startLoop, createPointer, keyboard } from './core/engine.js';
 import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice } from './game/step.js';
-import { activateFury, activateCharge } from './game/hero.js';
+import { activateFury, activateCharge, activateShield } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
 import { createCamera, updateCamera } from './render/camera.js';
 import { createNav } from './core/nav.js';
@@ -20,6 +20,7 @@ const INDEX = [
   'weapons/dagger.json',
   'weapons/simorgh.json',
   'weapons/spear.json',
+  'weapons/lanceshield.json',
   'enemies/div_light.json',
   'enemies/div_heavy.json',
   'enemies/div_archer.json',
@@ -30,8 +31,7 @@ const INDEX = [
   'upgrades.json',
   'meta.json',
   'daily.json',
-  'heroes/sohrab.json',
-  'weapons/spear.json',
+  'heroes/gordafarid.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
@@ -40,7 +40,7 @@ const HERO_KEY = 'divkosh.heroId';
 function loadHeroId() {
   try {
     const id = localStorage.getItem(HERO_KEY);
-    return id === 'sohrab' || id === 'rostam' ? id : 'rostam';
+    return id === 'gordafarid' || id === 'sohrab' || id === 'rostam' ? id : 'rostam';
   } catch {
     return 'rostam';
   }
@@ -86,7 +86,8 @@ function main(data) {
   initAudio();
   let heroId = loadHeroId();
   const heroDef = () => data.heroes[heroId] || data.heroes.rostam;
-  const isUnlocked = (id) => id === 'rostam' || !!save.meta.unlock_sohrab;
+  const isUnlocked = (id) =>
+    id === 'rostam' || !!save.meta[`unlock_${id}`];
 
   // Screen routing that also honours the phone/browser Back button.
   const nav = createNav({
@@ -182,7 +183,7 @@ function main(data) {
           if (audioOn) {
             if (ev.type === 'hurt') sfx.hit();
             else if (ev.type === 'bossSpawn') sfx.boss();
-            else if (ev.type === 'fury' || ev.type === 'charge') sfx.fury();
+            else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') sfx.fury();
             else if (ev.type === 'explode') sfx.explode();
             else if (ev.type === 'pickup') sfx.pickup();
           }
@@ -222,7 +223,13 @@ function main(data) {
     camera, // exposed for debugging/tests
     activateFury: () => world && activateFury(world),
     // used by the HUD special button: runs whichever special the active hero has
-    activateSpecial: () => world && (world.hero.charge ? activateCharge(world) : activateFury(world)),
+    activateSpecial: () =>
+      world &&
+      (world.hero.whirl
+        ? activateShield(world)
+        : world.hero.charge
+          ? activateCharge(world)
+          : activateFury(world)),
   };
 }
 

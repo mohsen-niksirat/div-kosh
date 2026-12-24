@@ -3,9 +3,11 @@
 
 import { writeSave, recordRun, makeRun } from '../core/save.js';
 import { renderRecords } from './records.js';
+import { applyRun as applyQuestRun, questKey } from '../game/quests.js';
+import { renderQuests } from './quests.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
-const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه' };
+const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه', lanceshield: 'نیزه و سپر' };
 const MAX_FURY_CHARGES = 3;
 
 export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUnlocked = () => true, onSelectHero, onPlay, onMetaBuy, onSoundToggle }) {
@@ -54,6 +56,7 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
   /** "۵۰٪ جان" style description of the effect at a given level */
   function metaEffect(u, lv) {
     if (u.id === 'second_weapon') return lv > 0 ? 'سلاح دوم فعال است' : 'غیرفعال';
+    if (u.id.startsWith('unlock_')) return lv > 0 ? `${u.name} باز شد` : `${u.name} قفل است`;
     return `${fmt(Math.round(u.value * lv * 100))}٪ ${u.name}`;
   }
 
@@ -102,6 +105,9 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     // records section (personal bests + best runs); guarded until index.html adds it
     const records = $('records');
     if (records) renderRecords(save, records, data);
+    // daily quests panel (guarded; the renderer loads web/data/quests.json itself)
+    const questsEl = $('quests');
+    if (questsEl) renderQuests(save, questsEl, { onClaim: () => renderHome() });
   }
 
   function renderHeroPicker() {
@@ -160,18 +166,21 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     $('hud-xp').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     $('hud-level').textContent = fmt(h.level);
     const f = h.fury;
-    // the special button shows fury for Rostam and the charge dash for Sohrab
+    // the special button shows fury for Rostam, the charge dash for Sohrab,
+    // and the whirling shield for Gordafarid
     const isCharge = !!h.charge;
-    const charges = isCharge ? h.charge.charges : f.charges;
-    const active = isCharge ? h.charge.active : f.active;
-    const maxCharges = isCharge ? 3 : MAX_FURY_CHARGES;
-    $('hud-fury-face').textContent = isCharge ? '🐎' : active ? '🔥' : '⚔️';
+    const isWhirl = !!h.whirl;
+    const sp = isWhirl ? h.whirl : isCharge ? h.charge : f;
+    const charges = sp.charges;
+    const active = sp.active;
+    const maxCharges = isWhirl ? 2 : isCharge ? 3 : MAX_FURY_CHARGES;
+    $('hud-fury-face').textContent = isWhirl ? '🛡' : isCharge ? '🐎' : active ? '🔥' : '⚔️';
     $('hud-fury').classList.toggle('active', active);
     $('hud-fury').classList.toggle('empty', charges <= 0 && !active);
-    $('hud-fury').classList.toggle('cooling', isCharge && !active && h.charge.cooldown > 0);
+    $('hud-fury').classList.toggle('cooling', (isCharge || isWhirl) && !active && sp.cooldown > 0);
     $('hud-fury-count').textContent = '●'.repeat(Math.max(0, charges)) + '○'.repeat(Math.max(0, maxCharges - charges));
     const btn = $('hud-fury');
-    btn.title = isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
+    btn.title = isWhirl ? 'سپر گردان گردآفرید' : isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
     btn.setAttribute('aria-label', btn.title);
     // weapon chips under the XP bar (rebuilt only when the set or a level changes)
     const box = $('hud-weapons');
@@ -222,6 +231,8 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
   function showResult(world, coinsEarned, isBest, opts = {}) {
     // history push happens here (main.js is frozen): pure record + one write
     recordRun(save, makeRun(world, coinsEarned));
+    // daily quests: progress from this run (level/bossKills live on the world, not on the run record)
+    applyQuestRun(save, { ...makeRun(world, coinsEarned), level: world.hero?.level, bossKills: world.bossKills }, questKey());
     writeSave(save);
     nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;

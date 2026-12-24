@@ -40,7 +40,7 @@ for (const t of daily.templates) {
   ok(Math.abs(t.enemySpeed - 1) <= 0.15 && Math.abs(t.spawnRate - 1) <= 0.15, `template "${t.name}" stays within ±15%`);
 }
 // Rotation: templates cycle by dayOfYear % templates.length and heroes alternate daily
-ok(daily.templates.length === 7 && daily.heroes.length === 2, 'daily.json has 7 templates and 2 heroes');
+ok(daily.templates.length === 7 && daily.heroes.length === 3, 'daily.json has 7 templates and 3 heroes');
 ok(a.templateIndex === dayOfYear('2026-12-24') % 7, 'template index = dayOfYear % 7');
 ok(getDailyConfig('2026-12-25', daily).hero !== a.hero, 'hero alternates between consecutive days');
 ok(getDailyConfig('2026-12-31', daily).templateIndex === a.templateIndex, 'template repeats after a full 7-day cycle');

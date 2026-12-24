@@ -10,6 +10,7 @@ const FIRE = {
   'projectile-direction': fireDirection,
   orbit: fireOrbit,
   'spear-thrust': fireSpearThrust,
+  'lance-shield': fireSpearThrust,
 };
 
 export function updateWeapons(world, dt, data) {

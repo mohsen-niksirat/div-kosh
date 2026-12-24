@@ -1,16 +1,16 @@
-// Sohrab (hero #2): data integrity, dash special, 60s stability. DOM-free.
+// Sohrab (hero #2) and Gordafarid (hero #3): data integrity, specials, 60s stability. DOM-free.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createWorld, addWeapon, heroMods, spawnEnemy } from '../web/src/game/world.js';
 import { stepWorld, rollChoices, applyChoice } from '../web/src/game/step.js';
-import { activateCharge, activateFury, hurtHero } from '../web/src/game/hero.js';
+import { activateCharge, activateFury, activateShield, hurtHero } from '../web/src/game/hero.js';
 
 const root = new URL('../web/data/', import.meta.url);
 const j = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
-const ids = ['mace', 'bow', 'dagger', 'simorgh', 'spear'];
+const ids = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield'];
 const enemyIds = ['div_light', 'div_heavy', 'div_archer', 'div_bomber'];
 const data = {
-  heroes: { rostam: j('heroes/rostam.json'), sohrab: j('heroes/sohrab.json') },
+  heroes: { rostam: j('heroes/rostam.json'), sohrab: j('heroes/sohrab.json'), gordafarid: j('heroes/gordafarid.json') },
   weapons: Object.fromEntries(ids.map((id) => [id, j(`weapons/${id}.json`)])),
   enemies: Object.fromEntries(enemyIds.map((id) => [id, j(`enemies/${id}.json`)])),
   bosses: { div_sepid: j('bosses/div_sepid.json'), akvan: j('bosses/akvan.json') },
@@ -131,4 +131,109 @@ ok(sim.kills > 0, 'sohrab kills enemies with the spear');
 ok(sim.stats.damageDealt > 0, 'sohrab deals damage');
 ok(sim.hero.charge.charges >= 0, 'charges never go negative');
 
-console.log(`\n${passed} Sohrab checks passed`);
+// ---------------------------------------------------------------- Gordafarid
+const g = data.heroes.gordafarid;
+ok(g.id === 'gordafarid', 'gordafarid.json id');
+ok(g.maxHp === 190 && g.speed === 110 && g.radius === 15, 'gordafarid is a 190hp / 110 speed / r15 tank');
+ok(g.color === '#ec4899', 'gordafarid color is #ec4899');
+ok(g.startWeapon === 'lanceshield', 'gordafarid starts with the lance+shield');
+ok(g.special.id === 'whirl', 'special id is whirl');
+ok(g.special.charges === 2 && g.special.duration === 4, 'whirl: 2 charges, 4 seconds');
+ok(g.special.damage === 30 && g.special.damageTaken === 0.5, 'whirl: 30 contact damage, half damage taken');
+
+const lance = data.weapons.lanceshield;
+ok(lance.kind === 'lance-shield', 'lance kind is lance-shield');
+ok(lance.maxLevel === 5 && lance.levels.length === 5, 'lance has 5 levels');
+ok(lance.levels[0].damage === 24 && lance.levels[0].range === 110, 'lance level 1: 24 dmg, 110 reach');
+ok(lance.levels[4].damage === 70 && lance.levels[4].range === 150, 'lance level 5: 70 dmg, 150 reach');
+ok(lance.levels.every((l, i) => (i === 0 || l.damage > lance.levels[i - 1].damage) && Number.isFinite(l.range) && l.width > 0), 'lance levels are strictly increasing and well-formed');
+
+const gu = data.meta.upgrades.find((u) => u.id === 'unlock_gordafarid');
+ok(!!gu, 'meta.json has unlock_gordafarid');
+ok(gu.maxLevel === 1 && gu.baseCost === 700 && gu.costGrowth === 1, 'unlock_gordafarid: maxLevel 1, costs 700');
+
+// world state: Gordafarid gets whirl + front shield, and keeps neither fury nor charge armed
+const gw = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {} });
+ok(gw.hero.whirl && gw.hero.whirl.charges === 2, 'gordafarid world has whirl with 2 charges');
+ok(gw.hero.shieldFront === 1, 'gordafarid has the passive front shield');
+ok(gw.hero.fury.charges === 0 && gw.hero.charge === null, 'gordafarid has no fury/charge');
+ok(activateFury(gw) === false && activateCharge(gw) === false, 'gordafarid cannot use fury or charge');
+ok(activateShield(r) === false && activateShield(w) === false, 'rostam/sohrab cannot use the whirling shield');
+
+// passive shield: a blow from the front is halved, from behind it is full
+{
+  const t = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  t.hero.moveX = 1;
+  t.hero.moveY = 0;
+  hurtHero(t, 20, data, 30, 0); // 30px in front (hero faces +x)
+  ok(Math.abs(t.hero.hp - (t.hero.maxHp - 10)) < 1e-9, 'front hit of 20 deals 10 (halved)');
+  t.hero.invuln = 0;
+  hurtHero(t, 20, data, -30, 0); // behind
+  ok(Math.abs(t.hero.hp - (t.hero.maxHp - 30)) < 1e-9, 'rear hit of 20 deals 20 (full)');
+  t.hero.invuln = 0;
+  hurtHero(t, 20, data); // no source given: unchanged behaviour
+  ok(Math.abs(t.hero.hp - (t.hero.maxHp - 50)) < 1e-9, 'hit without a source position deals full damage');
+}
+
+// whirling shield: touches an enemy for 30 and halves damage; no invulnerability
+{
+  const t = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  const en = spawnEnemy(t, data.enemies.div_light, t.hero.x + 5, t.hero.y);
+  en.speed = 0;
+  en.hp = 1000;
+  en.maxHp = 1000;
+  ok(activateShield(t) === true, 'whirl activates');
+ok(t.hero.whirl.charges === 1, 'one charge was used');
+  stepWorld(t, 1 / 60, data, { active: false, x: 0, y: 0, keys: null });
+  ok(en.hp < 1000, 'enemy touching her takes whirling-shield damage');
+  ok(t.hero.whirl.active, 'whirl is still active after one step');
+ok(activateShield(t) === false, 'cannot activate while already active');
+  t.hero.invuln = 0;
+  const hp0 = t.hero.hp;
+  hurtHero(t, 20, data, -30, 0); // from behind: only the whirl halving applies
+  ok(Math.abs(t.hero.hp - (hp0 - 10)) < 1e-9, 'whirl halves damage (20 -> 10)');
+  ok(t.hero.hp < hp0, 'whirl grants no invulnerability');
+  for (let i = 0; i < 61 * 4; i++) stepWorld(t, 1 / 60, data, { active: false, x: 0, y: 0, keys: null });
+  ok(t.hero.whirl.active === false, 'whirl ends after ~4 seconds');
+  ok(t.hero.whirl.cooldown > 0, 'cooldown starts after the whirl');
+}
+
+// 60s simulation: no NaN, kills with the lance
+{
+  const sim = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  sim.hero.maxHp = Math.round(g.maxHp * heroMods(sim, data).maxHp);
+  sim.hero.hp = sim.hero.maxHp;
+  addWeapon(sim, g.startWeapon);
+  const dt = 1 / 60;
+  const finite = (o) => Number.isFinite(o.x) && Number.isFinite(o.y);
+  let shieldUses = 0;
+  for (let i = 0; i < 60 * 60 && !sim.over; i++) {
+    let sx = 0;
+    let sy = 0;
+    for (const e of sim.enemies) {
+      const dx = sim.hero.x - e.x;
+      const dy = sim.hero.y - e.y;
+      if (dx * dx + dy * dy < 220 * 220) {
+        sx += dx;
+        sy += dy;
+      }
+    }
+    const len = Math.hypot(sx, sy) || 1;
+    const input = { active: true, x: sim.hero.x + (sx / len) * 50, y: sim.hero.y + (sy / len) * 50, keys: null };
+    stepWorld(sim, dt, data, input);
+    while (sim.pendingLevelUps > 0 && !sim.over) {
+      applyChoice(sim, rollChoices(sim, data)[0], data);
+    }
+    if (i % 600 === 300 && activateShield(sim)) shieldUses++;
+  }
+  ok(finite(sim.hero), 'gordafarid position is finite after 60s');
+  ok(Number.isFinite(sim.hero.hp) && Number.isFinite(sim.score), 'gordafarid hp/score finite after 60s');
+  ok(sim.enemies.every(finite) && sim.bullets.every(finite), 'gordafarid enemies/bullets finite after 60s');
+  ok(sim.kills > 0, 'gordafarid kills enemies with the lance');
+  ok(sim.stats.damageDealt > 0, 'gordafarid deals damage');
+  ok(sim.hero.whirl.charges >= 0, 'whirl charges never go negative');
+  ok(shieldUses >= 1 && shieldUses <= 2, 'whirl is used 1-2 times in 60s (2 charges, 8s cooldown)', shieldUses);
+  ok(sim.hero.whirl.charges === Math.max(0, 2 - shieldUses), 'charges match the number of whirl uses');
+}
+
+console.log(`\n${passed} Hero checks passed`);

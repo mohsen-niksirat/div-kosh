@@ -1,0 +1,16 @@
+{
+  "id": "lanceshield",
+  "name": "نیزه و سپر",
+  "kind": "lance-shield",
+  "maxLevel": 5,
+  "cooldown": 0.85,
+  "thrustSpeed": 900,
+  "frontReduce": 0.5,
+  "levels": [
+    { "damage": 24, "range": 110, "width": 11, "count": 1 },
+    { "damage": 35, "range": 120, "width": 11, "count": 1 },
+    { "damage": 48, "range": 130, "width": 12, "count": 1 },
+    { "damage": 58, "range": 140, "width": 12, "count": 1 },
+    { "damage": 70, "range": 150, "width": 13, "count": 1 }
+  ]
+}
