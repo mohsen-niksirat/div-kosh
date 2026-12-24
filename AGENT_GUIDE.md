@@ -49,6 +49,21 @@
 
 ## ۱.۱۳ دور دهم (۲۰۲۶-۱۲-۲۴): دو دشمن جدید + زنجیره‌ی روزانه
 
+- **دیو سپردار** (کاهش ۷۰٪ آسیب از جلو، از دقیقه‌ی ۳) و **دیو ناشناس** (دورزدن و یورش، از دقیقه‌ی ۴).
+- **زنجیره‌ی روزانه + جایزه‌ی هفته** (`game/streak.js`, `ui/streak.js`; `save.streak`).
+
+## ۱.۱۴ دور یازدهم (۲۰۲۶-۱۲-۲۴): بک‌اند تلگرام (آماده‌ی دیپلوی)
+
+Serverless هنوز در BotFather روشن نشده (سهمیه). بک‌اند را کامل و **آماده‌ی دیپلوی** ساختیم؛ تست‌ها با SQLite واقعی در Node اجرا می‌شوند.
+
+- **`tgcloud/schema.js`:** جداول users، runs، purchases، open_runs (بدون FK طبق قانون پلتفرم).
+- **`tgcloud/lib/rules.js`:** کلید روز/هفته (UTC، دوشنبه)، `seedFor` (FNV-1a مثل daily.js)، `maxPlausibleScore` (سقف امتیاز از زمان و موج‌ها)، `coinsForRun`، `nowSec` قابل تزریق برای تست.
+- **`tgcloud/lib/db.js`:** getOrCreateUser، openRun/consumeRun، insertRun، leaderboard (بهترین دست هر کاربر، weekly|all)، rankOf، hasPurchase/recordPurchase. ستون‌ها همیشه با نام جدول (ambiguous column).
+- **endpoints:** `me`، `runStart` (توکن + seed)، `runEnd` (زمان واقعی از startedAt؛ سقف امتیاز؛ سکه سمت سرور؛ `capped`)، `leaderboard`، `shopInvoice` (XTR). **handlers:** `message` (/start + دکمه‌ی Web App)، `pre_checkout_query`، `successful_payment` (idempotent با charge id؛ آیتم‌ها: golden_hand، rerolls، hero_sohrab، hero_gordafarid).
+- **تست:** `tests/backend.test.mjs` (۲۱) با adapter `tests/sdk-adapter.mjs` + loader `sdk-shim.mjs`/`sdk-loader.mjs`/`sdk-stub.mjs` که ماژول‌های `sdk` و `sdk/db` را به SQLite محلی map می‌کند. اجرا: `node --import ./tests/sdk-shim.mjs tests/backend.test.mjs`.
+- **قدم بعدی (وقتی Serverless روشن شد):** `npx tgcloud login` با کلید CLI، `npx tgcloud push`، `npx tgcloud migrate`، سپس `APP_URL` در `handlers/message.js` را با نشانی چاپ‌شده‌ی push جایگزین کن و `tgcloud.jsonc` را `static.source: "web"` بگذار.
+
+
 - **دیو سپردار (`enemies/div_shield.json`):** جان ۱۴۰، کُند؛ آسیب از جلو ۷۰٪ کم می‌شود (فیلد `frontal`، پیاده‌سازی در `damageEnemy`). از دقیقه‌ی ۳.
 - **دیو ناشناس (`enemies/div_stalker.json`):** جان ۴۵، سریع؛ به‌جای حمله‌ی مستقیم دور قهرمان می‌چرخد و بعد یورش می‌برد (فیلد `flank`). از دقیقه‌ی ۴.
 - **زنجیره‌ی روزانه و جایزه‌ی هفته (`game/streak.js`, `ui/streak.js`):** هر روز بازی زنجیره را +۱ می‌کند؛ با یک روز وقفه ریست می‌شود. جایزه‌ی زنجیره در روزهای ۳، ۵، ۷ و ۱۴؛ جایزه‌ی هفته با ۳، ۵ یا ۷ روز بازی در هفته. وضعیت در `save.streak`.

@@ -1,6 +1,6 @@
 {
-  // To host a Mini App, uncomment and set "source" to its build output folder:
-  // "static": {
-  //   "source": "dist"
-  // }
+  // The Mini App is the web build (no bundler): served at https://app<id>.tgcloud.ai/
+  "static": {
+    "source": "web"
+  }
 }

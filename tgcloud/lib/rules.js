@@ -1,0 +1,72 @@
+// Game rules shared by the backend: week keys, score validation, coin rewards.
+// Mirrors web/src/game/daily.js (same day/week definitions) so client and server agree.
+
+export const DAY_MS = 86400000;
+
+/** 'YYYY-MM-DD' in UTC. */
+export function dayKey(d = new Date()) {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** Monday-based ISO week key 'YYYY-MM-DD' (the Monday), from a Date or a day key. */
+export function weekKey(input = new Date()) {
+  const d = typeof input === 'string' ? new Date(`${input}T00:00:00Z`) : input;
+  const day = d.getUTCDay(); // 0 Sun .. 6 Sat
+  const diff = (day + 6) % 7; // days since Monday
+  const monday = new Date(d.getTime() - diff * DAY_MS);
+  return dayKey(monday);
+}
+
+/**
+ * Anti-cheat: the server never trusts a client's score. It recomputes an upper
+ * bound from the run's duration and the wave schedule, and caps the client's
+ * claim to that bound.
+ *
+ * Upper bound: enemies that can exist during the run (spawn budget, capped by
+ * the per-minute maxEnemies), each worth at most the highest enemy score, plus
+ * survival time and boss bonuses.
+ */
+export function maxPlausibleScore({ seconds, waves }) {
+  if (!(seconds > 0)) return 0;
+  const minutes = waves.minutes;
+  let spawnBudget = 0;
+  for (let i = 0; i < minutes.length; i++) {
+    const m = minutes[i];
+    const start = m.t;
+    const end = i + 1 < minutes.length ? minutes[i + 1].t : Infinity;
+    const span = Math.min(seconds, end) - start;
+    if (span <= 0) break;
+    // a fresh batch can appear every `spawnEvery` seconds, never more than maxEnemies alive
+    spawnBudget += Math.min(m.maxEnemies, Math.floor(span / m.spawnEvery) + 1);
+  }
+  const bossKills = waves.bosses.filter((b) => b.time <= seconds).length;
+  const scorePerKill = 45; // highest regular enemy score (div_heavy)
+  return Math.floor(spawnBudget * scorePerKill + seconds * 2 + bossKills * 500);
+}
+
+/** Coins a run earns, recomputed on the server (never from the client). */
+export function coinsForRun({ kills, bossKills, won }) {
+  return Math.floor(kills * 0.8 + bossKills * 25 + (won ? 100 : 0));
+}
+
+/** Deterministic 32-bit seed from a string (FNV-1a), same as web/src/game/daily.js. */
+export function seedFor(key) {
+  let h = 0x811c9dc5;
+  const s = String(key);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** Cheap, dependency-free token for open runs. */
+export function randomToken() {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+export function nowSec() {
+  return globalThis.__nowSec ? globalThis.__nowSec() : Math.floor(Date.now() / 1000);
+}
