@@ -157,7 +157,7 @@ function drawBody(ctx, world, h, kind, look) {
   } else {
     // idle breathing
     const br = Math.sin(t * 2 * Math.PI * 1.1) * 0.03;
-    pose.chest = [UP, 1 + br];
+    pose.chest = [0, 1 + br];
   }
   if (atk) {
     const s = world.swings?.[world.swings.length - 1];
@@ -166,11 +166,11 @@ function drawBody(ctx, world, h, kind, look) {
     // weapon arm swings from up-back (wind-up) to forward-down (strike)
     pose.shoulderR = [a.shoulderR[0], 1];
     pose.elbowR = [a.elbowR[0], 1];
-    pose.chest = [UP + (a.chest?.[0] || 0) * 0.3, 1];
+    pose.chest = [0 + (a.chest?.[0] || 0) * 0.3, 1];
   }
   if (h.charge?.active) Object.assign(pose, lungePose(), { chest: [0.35, 1] });
   if (whirl) pose = { ...pose, ...guardPose() };
-  if (fury) pose.chest = [UP - 0.08, 1];
+  if (fury) pose.chest = [-0.08, 1];
 
   const j = SKELETON.solve(pose);
   const hipX = 0;
@@ -181,10 +181,10 @@ function drawBody(ctx, world, h, kind, look) {
   limb(ctx, j.footL.x, j.footL.y, j.footL.a, j.footL.len, 2.8, '#4b2e14', INK, 1.5);
   limb(ctx, j.shoulderL.x, j.shoulderL.y, j.shoulderL.a, j.shoulderL.len + j.elbowL.len, 3, look.cloth2, INK, 1.5);
 
-  // --- torso ---
-  const cx = (j.chest.x + hipX) / 2;
-  const cy = (j.chest.y + hipY) / 2;
-  blob(ctx, cx, cy, 5.2, 6.2, look.cloth, INK, 1.5, j.chest.a - UP);
+  // --- torso: from the hips (0,0) up to the shoulders (top of chest) ---
+  const cx = j.shoulderL.x / 2;
+  const cy = j.shoulderL.y / 2;
+  blob(ctx, cx, cy, 5.2, 6.0, look.cloth, INK, 1.5, j.chest.a - UP);
   if (kind === 'rostam') {
     // tiger stripes
     ctx.save();
@@ -225,7 +225,7 @@ function drawBody(ctx, world, h, kind, look) {
   const hand = j.handR;
   limb(ctx, j.shoulderR.x, j.shoulderR.y, j.shoulderR.a, j.shoulderR.len + j.elbowR.len, 3.2, look.skin, INK, 1.5);
   const wpn = (h.weapons || [])[0]?.id || 'mace';
-  drawWeapon(ctx, wpn, hand.x, hand.y, j.shoulderR.a + 0.4, look);
+  drawWeapon(ctx, wpn, hand.x, hand.y, j.shoulderR.a - 0.55, look);
   jointDot(ctx, hand.x, hand.y, 1.6, look.skin, INK, 1);
 
   // --- shield (Gordafarid) ---
@@ -257,10 +257,10 @@ export function drawHeroSprite(ctx, world) {
   const faceLeft = h.moveX < 0;
   ctx.save();
   if (faceLeft) ctx.scale(-1, 1);
-  ctx.scale(1.2, 1.2); // readable at phone size; stays inside the hp ring
+  ctx.scale(1.6, 1.6); // fills the hp ring; readable at phone size
   // squash & stretch: tiny bob while moving
   const bob = h.vel > 4 ? Math.abs(Math.sin(world.time * 12)) * -1.2 : 0;
-  ctx.translate(0, bob);
+  ctx.translate(0, 1.5 + bob); // body spans y -13..+7 → centred on the hit circle
   drawBody(ctx, world, h, kind, look);
   ctx.restore();
 }

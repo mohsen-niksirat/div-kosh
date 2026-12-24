@@ -133,12 +133,12 @@ export function attackPose(progress) {
 
 /** Arm-forward pose (dash / charge): weapon arm straight ahead, body leaning. */
 export function lungePose() {
-  return { shoulderR: [0, 1], elbowR: [0, 1], chest: [0.3, 1] };
+  return { shoulderR: [Math.PI / 2 + 0.1, 1], elbowR: [0, 1], chest: [0.3, 1] };
 }
 
-/** Shield arm extended to the side/front (whirl). */
+/** Shield arm extended forward (whirl). */
 export function guardPose() {
-  return { shoulderL: [-0.2, 1], elbowL: [-1.2, 1] };
+  return { shoulderL: [Math.PI / 2 - 0.25, 1], elbowL: [0.3, 1] };
 }
 
 /**

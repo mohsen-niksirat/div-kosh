@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>preview</title>
+<style>body{margin:0;background:#0b1020}</style></head>
+<body>
+<canvas id="c" width="1200" height="680"></canvas>
+<script type="module">
+import { drawHeroSprite } from '../web/src/render/heroes.js';
+import { drawDemon } from '../web/src/render/demons.js';
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, c.width, c.height);
+ctx.fillStyle = '#e5e7eb'; ctx.font = '16px sans-serif';
+const heroes = [['rostam', '#d97706', ['mace']], ['sohrab', '#0ea5e9', ['spear']], ['gordafarid', '#ec4899', ['lanceshield']]];
+let x = 110;
+for (const [name, color, weapons] of heroes) {
+  ctx.fillText(name, x - 40, 30);
+  for (const [i, st] of ['idle', 'walk', 'attack'].entries()) {
+    const y = 110 + i * 150;
+    const h = { x: 0, y: 0, r: 14, color, vel: st === 'walk' ? 120 : 0, moveX: 1, moveY: 0, weapons: weapons.map((id) => ({ id, level: 1 })), hp: 100, maxHp: 100, fury: { active: false }, charge: { active: false }, whirl: { active: false } };
+    const world = { hero: h, time: 1.2, swings: st === 'attack' ? [{ t: 0.1, dur: 0.18, base: 0 }] : [], enemies: [] };
+    ctx.save(); ctx.translate(x, y); drawHeroSprite(ctx, world); ctx.restore();
+  }
+  x += 150;
+}
+// demons row
+const demo = [
+  ['div_light', '#ef4444', 11], ['div_heavy', '#8b5cf6', 18], ['div_archer', '#22c55e', 12], ['div_bomber', '#f97316', 13],
+  ['div_shield', '#0ea5e9', 17], ['div_stalker', '#a78bfa', 12], ['div_sepid', '#e5e7eb', 34], ['akvan', '#1f2937', 44],
+];
+let dx = 90;
+const hero = { x: 500, y: 560 };
+ctx.save(); ctx.translate(0, 0);
+for (const [id, color, r] of demo) {
+  ctx.fillStyle = '#e5e7eb'; ctx.fillText(id.replace('div_', ''), dx - 25, 600);
+  const e = { id, def: { color, radius: r }, x: dx, y: 520, r, flash: 0, exploder: id === 'div_bomber' ? { fuse: 0.3 } : null, flank: id === 'div_stalker' ? { state: 'circle' } : null, shockwave: id === 'akvan' ? { state: 'windup', timer: 0.5, windup: 1.5, radius: 160 } : null };
+  ctx.save(); ctx.translate(dx, 520); ctx.scale(1.4, 1.4); drawDemon(ctx, e, hero, 2.3, r, color, '#1f2937'); ctx.restore();
+  dx += 140;
+}
+ctx.restore();
+window.__done = true;
+</script></body></html>

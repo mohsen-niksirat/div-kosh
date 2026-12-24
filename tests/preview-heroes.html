@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>preview heroes</title>
+<style>body{margin:0;background:#0b1020}</style></head>
+<body>
+<canvas id="c" width="1200" height="900"></canvas>
+<script type="module">
+import { drawHeroSprite } from '../web/src/render/heroes.js';
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, c.width, c.height);
+ctx.fillStyle = '#e5e7eb'; ctx.font = '18px sans-serif';
+const heroes = [['rostam', '#d97706', ['mace']], ['sohrab', '#0ea5e9', ['spear']], ['gordafarid', '#ec4899', ['lanceshield']]];
+let y = 130;
+for (const [name, color, weapons] of heroes) {
+  ctx.fillText(name, 20, y - 70);
+  let x = 180;
+  for (const st of ['idle', 'walk', 'attack', 'charge']) {
+    const h = { x: 0, y: 0, r: 14, color, vel: st === 'walk' ? 120 : 0, moveX: 1, moveY: 0, weapons: weapons.map((id) => ({ id, level: 1 })), hp: 100, maxHp: 100, fury: { active: st === 'charge' }, charge: { active: st === 'charge', timer: 0.1, duration: 0.25 }, whirl: { active: false } };
+    const world = { hero: h, time: 1.2, swings: st === 'attack' ? [{ t: 0.1, dur: 0.18, base: 0 }] : [], enemies: [] };
+    ctx.save(); ctx.translate(x, y); ctx.scale(5, 5); drawHeroSprite(ctx, world); ctx.restore();
+    x += 260;
+  }
+  y += 300;
+}
+window.__done = true;
+</script></body></html>

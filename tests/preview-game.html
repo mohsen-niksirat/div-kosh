@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>game preview</title>
+<style>body{margin:0;background:#0b1020;display:flex;gap:16px}iframe{border:0;width:420px;height:760px}</style></head>
+<body>
+<iframe id="a" src="../web/index.html"></iframe>
+<iframe id="b" src="../web/index.html"></iframe>
+<script>
+function start(frame, hero, delay) {
+  frame.addEventListener('load', () => {
+    const w = frame.contentWindow, d = frame.contentDocument;
+    try { w.localStorage.setItem('divkosh.heroId', hero); w.localStorage.setItem('divkosh.tutorialSeen', '1'); } catch (e) {}
+    setTimeout(() => { try { d.getElementById('btn-play').click(); } catch (e) {} }, 300);
+  });
+}
+const [a, b] = [document.getElementById('a'), document.getElementById('b')];
+start(a, 'rostam', 500);
+start(b, 'gordafarid', 500);
+</script></body></html>
