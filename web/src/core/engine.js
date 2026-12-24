@@ -1,5 +1,5 @@
 // Core engine: loop, input, fixed-step update, and small math helpers.
-// No game rules live here — see game/systems.js and data/*.json.
+// No game rules live here — see game/*.js and data/*.json.
 
 export const TAU = Math.PI * 2;
 
@@ -19,6 +19,11 @@ export function dist2(ax, ay, bx, by) {
 
 export function dist(ax, ay, bx, by) {
   return Math.sqrt(dist2(ax, ay, bx, by));
+}
+
+/** Exponential smoothing that is frame-rate independent: move `a` toward `b`. */
+export function damp(a, b, rate, dt) {
+  return b + (a - b) * Math.exp(-rate * dt);
 }
 
 /** Deterministic PRNG (mulberry32) so a run can be replayed / verified. */
@@ -74,41 +79,118 @@ export function startLoop({ update, render, step = 1 / 60, maxFrame = 0.25 }) {
   };
 }
 
-/** Pointer input: touch + mouse unified. Gives a target point in canvas CSS pixels. */
-export function createPointer(canvas) {
-  const state = { active: false, x: 0, y: 0 };
-  function pos(e) {
+/**
+ * Floating thumbstick input (touch + mouse + pen, unified via Pointer Events).
+ *
+ *   pointerdown  -> the stick's origin is wherever the finger landed
+ *   pointermove  -> drag gives a direction vector (x, y) in [-1, 1]; magnitude
+ *                   grows with distance up to `radius`, so the player controls
+ *                   both direction and speed with one finger
+ *   pointerup    -> stick released, vector goes to zero
+ *
+ * `state`: { active, ox, oy, x, y, vx, vy, mag, pointerType }
+ *   (ox, oy) origin in CSS px; (x, y) current finger; (vx, vy) unit direction * mag.
+ *
+ * Back-gesture protection: touchmove is cancelled on the canvas (passive:false),
+ * so an edge swipe while playing never leaves the game.
+ */
+export function createPointer(canvas, { radius = 70, dead = 6 } = {}) {
+  const state = { active: false, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0, mag: 0, pointerType: 'mouse', id: null };
+
+  function local(e) {
     const r = canvas.getBoundingClientRect();
-    const t = e.touches ? e.touches[0] : e;
-    state.x = t.clientX - r.left;
-    state.y = t.clientY - r.top;
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
+
+  function update(e) {
+    const p = local(e);
+    state.x = p.x;
+    state.y = p.y;
+    let dx = p.x - state.ox;
+    let dy = p.y - state.oy;
+    const len = Math.hypot(dx, dy);
+    if (len < dead) {
+      state.vx = 0;
+      state.vy = 0;
+      state.mag = 0;
+      return;
+    }
+    const m = Math.min(1, (len - dead) / (radius - dead));
+    state.vx = (dx / len) * m;
+    state.vy = (dy / len) * m;
+    state.mag = m;
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
+    if (state.active) return; // single stick: ignore a second finger
+    e.preventDefault();
     state.active = true;
-    pos(e);
-    canvas.setPointerCapture?.(e.pointerId);
+    state.id = e.pointerId;
+    state.pointerType = e.pointerType || 'mouse';
+    const p = local(e);
+    state.ox = p.x;
+    state.oy = p.y;
+    state.x = p.x;
+    state.y = p.y;
+    state.vx = 0;
+    state.vy = 0;
+    state.mag = 0;
+    try {
+      canvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* synthetic events / browsers without an active pointer — ignore */
+    }
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (state.active) pos(e);
+    if (!state.active || e.pointerId !== state.id) return;
+    e.preventDefault();
+    update(e);
   });
-  const up = () => {
+  const up = (e) => {
+    if (e && e.pointerId !== undefined && e.pointerId !== state.id) return;
     state.active = false;
+    state.id = null;
+    state.vx = 0;
+    state.vy = 0;
+    state.mag = 0;
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('lostpointercapture', up);
+
+  // Block the browser's own gestures (swipe-back, pull-to-refresh) during play.
+  const block = (e) => {
+    if (state.active) e.preventDefault();
+  };
+  canvas.addEventListener('touchstart', block, { passive: false });
+  canvas.addEventListener('touchmove', block, { passive: false });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
   return state;
 }
 
+/**
+ * Keyboard via physical key codes (KeyW/A/S/D, Arrow*), so it works regardless of
+ * the active keyboard layout (Persian layouts send Persian letters in e.key).
+ */
 export function keyboard() {
   const keys = new Set();
-  window.addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
-  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  const code = (e) => (e.code || '').toLowerCase();
+  const nav = /^(key(w|a|s|d)|arrow(up|down|left|right)|space)$/;
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    const c = code(e);
+    if (nav.test(c)) e.preventDefault(); // stop page scroll on arrows/space
+    keys.add(c);
+  });
+  window.addEventListener('keyup', (e) => keys.delete(code(e)));
   window.addEventListener('blur', () => keys.clear());
   return {
     has(k) {
-      return keys.has(k.toLowerCase());
+      return keys.has(String(k).toLowerCase());
+    },
+    clear() {
+      keys.clear();
     },
   };
 }

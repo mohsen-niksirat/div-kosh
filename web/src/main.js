@@ -6,6 +6,7 @@ import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice } from './game/step.js';
 import { activateFury, activateCharge } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
+import { createCamera, updateCamera } from './render/camera.js';
 import { createUI } from './ui/ui.js';
 import { initAudio, sfx } from './core/audio.js';
 import { getDailyKey, getDailyConfig, applyDaily, dailyScore } from './game/daily.js';
@@ -71,6 +72,7 @@ function main(data) {
   const save = loadSave();
   const canvas = document.getElementById('game');
   const renderer = createRenderer(canvas);
+  const camera = createCamera(0, 0);
   const pointer = createPointer(canvas);
   const keys = keyboard();
   let world = null;
@@ -122,7 +124,8 @@ function main(data) {
   }
 
   function input() {
-    return { active: pointer.active, x: pointer.x - canvas.clientWidth / 2 + (world?.hero.x ?? 0), y: pointer.y - canvas.clientHeight / 2 + (world?.hero.y ?? 0), keys };
+    // Touch: thumbstick vector. Keys: physical key codes (layout-independent).
+    return { active: pointer.active, vx: pointer.vx, vy: pointer.vy, x: pointer.x, y: pointer.y, keys };
   }
 
 
@@ -138,6 +141,10 @@ function main(data) {
     dailyCfg = cfg;
     if (cfg) applyDaily(world, cfg);
     coinsEarned = 0;
+    camera.x = world.hero.x;
+    camera.y = world.hero.y;
+    camera.zoom = 1;
+    camera.targetZoom = 1;
     ui.show('game');
     renderer.resize();
     if (loop) loop.stop();
@@ -145,6 +152,7 @@ function main(data) {
       update(dt) {
         if (!world || world.over) return;
         stepWorld(world, dt, data, input());
+    updateCamera(camera, world.hero, dt, { maxSpeed: world.hero.speed });
         if (world.pendingLevelUps > 0 && !world.over) {
           loop.pause();
           if (audioOn) sfx.levelup();
@@ -169,7 +177,7 @@ function main(data) {
       },
       render() {
         if (world) {
-          renderer.draw(world, 0, world.hero);
+          renderer.draw(world, 0, camera, pointer);
           ui.renderHud(world);
         }
       },
@@ -197,6 +205,7 @@ function main(data) {
   }
 
   window.__game = {
+    camera, // exposed for debugging/tests
     activateFury: () => world && activateFury(world),
     // used by the HUD special button: runs whichever special the active hero has
     activateSpecial: () => world && (world.hero.charge ? activateCharge(world) : activateFury(world)),

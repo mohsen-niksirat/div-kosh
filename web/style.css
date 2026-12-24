@@ -445,3 +445,8 @@ body {
 }
 .daily-btn .daily-title { font-weight: 800; color: var(--accent-2); }
 .daily-btn .daily-desc { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+/* keep buttons snappy on touch and never let a tap become a swipe */
+#hud-fury, #modal-levelup .choice, .btn { touch-action: manipulation; -webkit-user-select: none; }
+#screen-game { overscroll-behavior: none; }
+html, body { overscroll-behavior: none; position: fixed; inset: 0; }

@@ -23,20 +23,25 @@ export function createRenderer(canvas) {
   window.addEventListener('resize', resize);
   resize();
 
-  function draw(world, alpha, camera) {
+  function draw(world, alpha, camera, stick) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = BG;
     ctx.fillRect(0, 0, w, h);
 
+    const zoom = camera.zoom || 1;
     const shakeX = world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
     const shakeY = world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
-    const ox = w / 2 - camera.x + shakeX;
-    const oy = h / 2 - camera.y + shakeY;
+    // World -> screen: centre on the camera, then scale by zoom around the screen centre.
+    const ox = w / 2 + shakeX;
+    const oy = h / 2 + shakeY;
 
     // arena grid
     ctx.save();
     ctx.translate(ox, oy);
-    drawGrid(ctx, camera, w, h);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camera.x, -camera.y);
+    // with zoom, the visible half-extents grow by 1/zoom
+    drawGrid(ctx, camera, w / zoom, h / zoom);
     drawArenaEdge(ctx);
 
     // pickups
@@ -132,6 +137,21 @@ export function createRenderer(canvas) {
       g.addColorStop(1, `rgba(239,68,68,${0.55 * hurt})`);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
+    }
+
+    // thumbstick (screen-space): ring at the touch origin + knob under the finger
+    if (stick && stick.active) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(stick.ox, stick.oy, 70, 0, TAU);
+      ctx.stroke();
+      const kx = stick.ox + stick.vx * 70;
+      const ky = stick.oy + stick.vy * 70;
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.arc(kx, ky, 22, 0, TAU);
+      ctx.fill();
     }
   }
 

@@ -235,14 +235,31 @@ export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocke
   }
 
   function bind() {
-    $('btn-play').onclick = onPlay;
-    $('btn-again').onclick = onPlay;
+    // pointerup fires instantly on touch (no 300ms click delay); click stays for keyboard/mouse
+    const onTap = (el, fn) => {
+      if (!el) return;
+      let fired = false;
+      el.addEventListener('pointerdown', () => { fired = false; });
+      el.addEventListener('pointerup', (e) => {
+        if (fired) return;
+        fired = true;
+        e.preventDefault();
+        fn(e);
+      });
+      el.addEventListener('click', (e) => {
+        if (fired) return;
+        fired = true;
+        fn(e);
+      });
+    };
+    onTap($('btn-play'), onPlay);
+    onTap($('btn-again'), onPlay);
     const daily = $('btn-daily');
-    if (daily) daily.onclick = () => onPlay('daily');
-    $('btn-home').onclick = () => {
+    if (daily) onTap(daily, () => onPlay('daily'));
+    onTap($('btn-home'), () => {
       show('home');
       renderHome();
-    };
+    });
     $('btn-sound').onclick = () => {
       save.sound = !save.sound;
       writeSave(save);
@@ -250,7 +267,7 @@ export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocke
       onSoundToggle?.(save.sound);
     };
     $('btn-sound').textContent = save.sound ? '🔊 صدا' : '🔇 بی‌صدا';
-    $('hud-fury').onclick = () => window.__game?.activateSpecial?.();
+    onTap($('hud-fury'), () => window.__game?.activateSpecial?.());
   }
 
   return { show, renderHome, renderHud, choose, showResult, bind, fmt, clock };

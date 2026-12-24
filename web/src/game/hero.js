@@ -8,30 +8,46 @@ export function moveHero(world, dt, data, input) {
 
   let mx = 0;
   let my = 0;
-  if (input.active) {
+  let mag = 1;
+  if (input.active && (input.vx || input.vy)) {
+    // Floating thumbstick: direction + how far the finger is pulled (speed).
+    mx = input.vx;
+    my = input.vy;
+    mag = Math.hypot(mx, my);
+    if (mag > 0) {
+      mx /= mag;
+      my /= mag;
+    }
+  } else if (input.active && typeof input.x === 'number') {
+    // Legacy target-point input (tests/simulations): walk toward the point at full speed.
     const dx = input.x - h.x;
     const dy = input.y - h.y;
     const len = Math.hypot(dx, dy);
     if (len > 8) {
       mx = dx / len;
       my = dy / len;
+      mag = 1;
     }
   } else if (input.keys) {
-    const kx = (input.keys.has('d') || input.keys.has('arrowright') ? 1 : 0) - (input.keys.has('a') || input.keys.has('arrowleft') ? 1 : 0);
-    const ky = (input.keys.has('s') || input.keys.has('arrowdown') ? 1 : 0) - (input.keys.has('w') || input.keys.has('arrowup') ? 1 : 0);
+    const kx = (input.keys.has('keyd') || input.keys.has('arrowright') ? 1 : 0) - (input.keys.has('keya') || input.keys.has('arrowleft') ? 1 : 0);
+    const ky = (input.keys.has('keys') || input.keys.has('arrowdown') ? 1 : 0) - (input.keys.has('keyw') || input.keys.has('arrowup') ? 1 : 0);
     const len = Math.hypot(kx, ky);
     if (len > 0) {
       mx = kx / len;
       my = ky / len;
+      mag = 1;
     }
   }
 
   if (mx || my) {
-    const speed = h.speed * mods.speed;
+    const speed = h.speed * mods.speed * mag;
     h.x += mx * speed * dt;
     h.y += my * speed * dt;
     h.moveX = mx;
     h.moveY = my;
+    h.vel = speed;
+  } else {
+    h.vel = 0;
   }
 
   // Fury (Rostam)
