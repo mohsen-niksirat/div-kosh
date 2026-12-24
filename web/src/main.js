@@ -7,6 +7,7 @@ import { stepWorld, rollChoices, applyChoice } from './game/step.js';
 import { activateFury, activateCharge } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
 import { createCamera, updateCamera } from './render/camera.js';
+import { createNav } from './core/nav.js';
 import { createUI } from './ui/ui.js';
 import { initAudio, sfx } from './core/audio.js';
 import { getDailyKey, getDailyConfig, applyDaily, dailyScore } from './game/daily.js';
@@ -87,7 +88,20 @@ function main(data) {
   const heroDef = () => data.heroes[heroId] || data.heroes.rostam;
   const isUnlocked = (id) => id === 'rostam' || !!save.meta.unlock_sohrab;
 
+  // Screen routing that also honours the phone/browser Back button.
+  const nav = createNav({
+    onScreen: (name) => {
+      ui.show(name);
+      if (name === 'home') {
+        if (loop) loop.stop();
+        loop = null;
+        world = null;
+        ui.renderHome();
+      }
+    },
+  });
   const ui = createUI({
+    nav,
     save,
     data,
     getHeroId: () => heroId,
@@ -145,7 +159,7 @@ function main(data) {
     camera.y = world.hero.y;
     camera.zoom = 1;
     camera.targetZoom = 1;
-    ui.show('game');
+    nav.go('game');
     renderer.resize();
     if (loop) loop.stop();
     loop = startLoop({

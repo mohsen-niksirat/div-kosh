@@ -56,9 +56,10 @@ export function updateWeapons(world, dt, data) {
 
 function fireMeleeArc(world, w, def, s, data) {
   const h = world.hero;
-  // Aim at the nearest enemy if there is one; otherwise swing in the facing direction.
-  const target = nearestEnemy(world, h.x, h.y, s.range + 120);
-  const base = target ? Math.atan2(target.y - h.y, target.x - h.x) : Math.atan2(h.moveY, h.moveX);
+  // Only swing when an enemy is actually within reach.
+  const target = nearestEnemy(world, h.x, h.y, s.range + 40);
+  if (!target) return;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
   world.swings = world.swings || [];
   world.swings.push({ x: h.x, y: h.y, base, arc: s.arc, range: s.range, t: 0, dur: 0.18, color: '#fde68a' });
   for (const e of world.enemies) {
@@ -75,7 +76,9 @@ function fireMeleeArc(world, w, def, s, data) {
 
 function fireNearest(world, w, def, s, data) {
   const h = world.hero;
-  const target = nearestEnemy(world, h.x, h.y);
+  // Fire only when an enemy is inside the bow's reach (arrow range = speed * life).
+  const reach = s.speed * 1.6;
+  const target = nearestEnemy(world, h.x, h.y, reach);
   if (!target) return;
   const base = Math.atan2(target.y - h.y, target.x - h.x);
   for (let i = 0; i < s.count; i++) {
@@ -87,7 +90,20 @@ function fireNearest(world, w, def, s, data) {
 
 function fireDirection(world, w, def, s, data) {
   const h = world.hero;
+  // Daggers fly in the facing direction: throw only if an enemy sits in that cone.
   const base = Math.atan2(h.moveY, h.moveX);
+  const reach = s.speed * 1.4;
+  const halfCone = 0.6; // ~35° on each side
+  const hasTargetAhead = world.enemies.some((e) => {
+    if (e.dead) return false;
+    const dx = e.x - h.x;
+    const dy = e.y - h.y;
+    const d = Math.hypot(dx, dy);
+    if (d > reach + e.r) return false;
+    const a = Math.atan2(dy, dx);
+    return Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI) <= halfCone;
+  });
+  if (!hasTargetAhead) return;
   for (let i = 0; i < s.count; i++) {
     const a = base + (i - (s.count - 1) / 2) * 0.22;
     world.bullets.push({ x: h.x, y: h.y, vx: Math.cos(a) * s.speed, vy: Math.sin(a) * s.speed, r: 4, dmg: s.damage, life: 1.4, pierce: s.pierce, hostile: false, color: '#93c5fd', shape: 'knife', angle: a });
@@ -104,8 +120,10 @@ function fireOrbit() {
 // draws it like any other projectile.
 function fireSpearThrust(world, w, def, s, data) {
   const h = world.hero;
-  const target = nearestEnemy(world, h.x, h.y, s.range + 80);
-  const base = target ? Math.atan2(target.y - h.y, target.x - h.x) : Math.atan2(h.moveY, h.moveX);
+  // Thrust only when an enemy is within the spear's reach.
+  const target = nearestEnemy(world, h.x, h.y, s.range + 20);
+  if (!target) return;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
   for (let i = 0; i < s.count; i++) {
     const off = s.count > 1 ? (i - (s.count - 1) / 2) * 18 : 0;
     world.bullets.push({

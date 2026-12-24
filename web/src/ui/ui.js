@@ -8,7 +8,7 @@ import { renderRecords } from './records.js';
 const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه' };
 const MAX_FURY_CHARGES = 3;
 
-export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocked = () => true, onSelectHero, onPlay, onMetaBuy, onSoundToggle }) {
+export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUnlocked = () => true, onSelectHero, onPlay, onMetaBuy, onSoundToggle }) {
   const $ = (id) => document.getElementById(id);
   const screens = {
     home: $('screen-home'),
@@ -20,6 +20,12 @@ export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocke
 
   function show(name) {
     for (const [k, el] of Object.entries(screens)) el.classList.toggle('active', k === name);
+  }
+
+  /** Screen change that also keeps the browser history in sync (see core/nav.js). */
+  function goTo(name) {
+    nav?.go(name);
+    if (!nav) show(name);
   }
 
   function fmt(n) {
@@ -217,7 +223,7 @@ export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocke
     // history push happens here (main.js is frozen): pure record + one write
     recordRun(save, makeRun(world, coinsEarned));
     writeSave(save);
-    show('result');
+    nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;
     $('res-title').textContent = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
     $('res-sub').textContent = (isDaily ? `${opts.daily.name} · ` : '') + (world.won ? 'اکوان دیو شکست خورد' : `${clock(world.time)} دوام آوردی`);
@@ -264,6 +270,7 @@ export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocke
     const daily = $('btn-daily');
     if (daily) onTap(daily, () => onPlay('daily'));
     onTap($('btn-home'), () => {
+      nav?.home();
       show('home');
       renderHome();
     });
