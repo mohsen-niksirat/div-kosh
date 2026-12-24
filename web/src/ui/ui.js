@@ -1,7 +1,8 @@
 // UI: home screen, HUD, level-up modal, result screen, meta upgrades.
 // Uses DOM for menus (text-heavy) and canvas only for the game.
 
-import { writeSave } from '../core/save.js';
+import { writeSave, recordRun, makeRun } from '../core/save.js';
+import { renderRecords } from './records.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
 const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ' };
@@ -87,6 +88,9 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
       };
       list.appendChild(row);
     }
+    // records section (personal bests + best runs); guarded until index.html adds it
+    const records = $('records');
+    if (records) renderRecords(save, records, data);
   }
 
   function renderHud(world) {
@@ -143,6 +147,9 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
   }
 
   function showResult(world, coinsEarned, isBest) {
+    // history push happens here (main.js is frozen): pure record + one write
+    recordRun(save, makeRun(world, coinsEarned));
+    writeSave(save);
     show('result');
     $('res-title').textContent = world.won ? 'پیروزی!' : 'رستم از پا درآمد';
     $('res-sub').textContent = world.won ? 'اکوان دیو شکست خورد' : `${clock(world.time)} دوام آوردی`;

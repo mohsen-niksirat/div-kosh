@@ -166,6 +166,20 @@ export function createRenderer(canvas) {
   function drawHero(ctx, world) {
     const h = world.hero;
     const blink = h.invuln > 0 && Math.floor(h.invuln * 20) % 2 === 0;
+    // mace points at the nearest enemy; swings narrow that angle with their arc
+    let aim = Math.atan2(h.moveY, h.moveX);
+    let best = Infinity;
+    for (const e of world.enemies) {
+      if (e.hp <= 0) continue;
+      const d = (e.x - h.x) ** 2 + (e.y - h.y) ** 2;
+      if (d < best) {
+        best = d;
+        aim = Math.atan2(e.y - h.y, e.x - h.x);
+      }
+    }
+    for (const s of world.swings || []) {
+      if (s.t / s.dur < 0.5) aim = s.base;
+    }
     ctx.globalAlpha = blink ? 0.4 : 1;
     // fury aura
     if (h.fury.active) {
@@ -182,6 +196,27 @@ export function createRenderer(canvas) {
     ctx.lineTo(h.x - h.moveX * 10 + h.moveY * 12, h.y - h.moveY * 10 - h.moveX * 12);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = '#1c1002';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // mace: short line from the hand toward the aim, with a heavy head
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(aim);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(h.r * 0.6, 0);
+    ctx.lineTo(h.r + 10, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(h.r + 12, 0, 5, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
     // hp ring
     ctx.strokeStyle = '#1f2937';
     ctx.lineWidth = 4;
@@ -195,39 +230,100 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  function drawEnemy(ctx, e, hero, time) {
-    ctx.save();
-    ctx.translate(e.x, e.y);
-    const flash = e.flash > 0;
-    ctx.fillStyle = flash ? '#ffffff' : e.def.color;
-    ctx.strokeStyle = e.def.stroke || 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = 2;
-    const r = e.r;
-    switch (e.def.shape) {
-      case 'triangle': {
+  // One silhouette per enemy id. Bosses are both 'square' in data, so they branch on id.
+  function drawEnemyBody(ctx, e, hero, time, r, fill, stroke) {
+    const square = (s) => {
+      ctx.fillRect(-s, -s, s * 2, s * 2);
+      ctx.strokeRect(-s, -s, s * 2, s * 2);
+    };
+    switch (e.boss ? e.id : e.def.shape) {
+      case 'div_sepid': // white square + dark crown notch (three teeth on top)
+        square(r * 0.8);
+        ctx.fillStyle = stroke;
+        const s = r * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.7, -s);
+        ctx.lineTo(-s * 0.7, -s - r * 0.45);
+        ctx.lineTo(-s * 0.35, -s - r * 0.15);
+        ctx.lineTo(0, -s - r * 0.5);
+        ctx.lineTo(s * 0.35, -s - r * 0.15);
+        ctx.lineTo(s * 0.7, -s - r * 0.45);
+        ctx.lineTo(s * 0.7, -s);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'akvan': // black square, amber outline; extra ring while charging the shockwave
+        ctx.lineWidth = 4;
+        square(r * 0.8);
+        if (e.shockwave?.state === 'windup') {
+          ctx.strokeStyle = 'rgba(251,191,36,0.85)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.8 + 10, 0, TAU);
+          ctx.stroke();
+        }
+        break;
+      case 'triangle': { // light: small sharp dart aimed at the hero
         const a = Math.atan2(hero.y - e.y, hero.x - e.x);
         ctx.rotate(a);
         ctx.beginPath();
-        ctx.moveTo(r, 0);
-        ctx.lineTo(-r * 0.8, r * 0.8);
-        ctx.lineTo(-r * 0.8, -r * 0.8);
+        ctx.moveTo(r * 1.3, 0);
+        ctx.lineTo(-r, r * 0.6);
+        ctx.lineTo(-r * 0.45, 0);
+        ctx.lineTo(-r, -r * 0.6);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
         break;
       }
-      case 'square': {
+      case 'square': { // heavy: rotating square with a smaller inner square
         ctx.rotate(time * 0.6);
-        ctx.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
-        ctx.strokeRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+        square(r * 0.8);
+        ctx.strokeStyle = stroke;
+        ctx.strokeRect(-r * 0.35, -r * 0.35, r * 0.7, r * 0.7);
         break;
       }
-      default:
+      case 'circle': { // archer: body + bow-arc facing the hero
+        const a = Math.atan2(hero.y - e.y, hero.x - e.x);
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, TAU);
         ctx.fill();
         ctx.stroke();
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5, a - 0.7, a + 0.7);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a - 0.7) * (r + 5), Math.sin(a - 0.7) * (r + 5));
+        ctx.lineTo(Math.cos(a + 0.7) * (r + 5), Math.sin(a + 0.7) * (r + 5));
+        ctx.stroke();
+        break;
+      }
+      default: // bomber: circle + pulsing fuse dot
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = `rgba(254,226,226,${0.6 + Math.sin(time * 14) * 0.4})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(2, r * 0.3), 0, TAU);
+        ctx.fill();
+        break;
     }
+  }
+
+  function drawEnemy(ctx, e, hero, time) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    const flash = e.flash > 0;
+    const fill = flash ? '#ffffff' : e.def.color;
+    const stroke = flash ? '#9ca3af' : e.def.stroke || (e.id === 'div_light' ? '#1f2937' : 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    const r = e.r;
+    drawEnemyBody(ctx, e, hero, time, r, fill, stroke);
     // bomber fuse ring
     if (e.exploder?.fuse >= 0) {
       const k = 1 - e.exploder.fuse / 0.6;

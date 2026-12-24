@@ -1,9 +1,16 @@
 // Local persistence (offline version). The server-backed profile replaces this
 // once the Mini App endpoints are wired (see docs/DESIGN.md §10).
+//
+// Schema v2 adds `history` (last 20 runs) and `personalBests`. Old v1 data
+// under 'divkosh.save.v1' is migrated losslessly on load.
 
-const KEY = 'divkosh.save.v1';
+export const KEY = 'divkosh.save.v2';
+export const LEGACY_KEY = 'divkosh.save.v1';
+export const SCHEMA_VERSION = 2;
+export const HISTORY_LIMIT = 20;
 
 const DEFAULT_SAVE = {
+  version: SCHEMA_VERSION,
   coins: 0,
   bestScore: 0,
   bestTime: 0,
@@ -12,22 +19,179 @@ const DEFAULT_SAVE = {
   meta: {}, // id -> level
   seenIntro: false,
   sound: true,
+  // best first; each run: { ts, score, kills, time, won, coins, weapons:[{id, level}] }
+  history: [],
+  personalBests: { score: 0, kills: 0, time: 0, won: false },
 };
+
+/** Build a run record from a finished world (and the coins it earned). DOM-free. */
+export function makeRun(world, coinsEarned = 0) {
+  const weapons = (world.hero?.weapons || [])
+    .filter((w) => w && typeof w.id === 'string')
+    .map((w) => ({ id: w.id, level: Math.max(1, Math.floor(Number(w.level) || 1)) }));
+  return {
+    ts: Date.now(),
+    score: Math.floor(Number(world.score) || 0),
+    kills: Math.floor(Number(world.kills) || 0),
+    time: Math.max(0, Number(world.time) || 0),
+    won: Boolean(world.won),
+    coins: Math.max(0, Math.floor(Number(coinsEarned) || 0)),
+    weapons,
+  };
+}
+
+/** Best-run ordering: score desc, then kills desc, then time desc, then newest first. */
+export function compareRuns(a, b) {
+  return (
+    b.score - a.score ||
+    b.kills - a.kills ||
+    b.time - a.time ||
+    (b.ts || 0) - (a.ts || 0)
+  );
+}
+
+/** Pure: validate + sort a run list (does not mutate its input). */
+export function sortRuns(history) {
+  return (Array.isArray(history) ? history : [])
+    .filter((r) => r && typeof r === 'object')
+    .map((r) => ({
+      ts: Number(r.ts) || 0,
+      score: Math.max(0, Math.floor(Number(r.score) || 0)),
+      kills: Math.max(0, Math.floor(Number(r.kills) || 0)),
+      time: Math.max(0, Number(r.time) || 0),
+      won: Boolean(r.won),
+      coins: Math.max(0, Math.floor(Number(r.coins) || 0)),
+      weapons: Array.isArray(r.weapons) ? r.weapons : [],
+    }))
+    .sort(compareRuns);
+}
+
+function cleanHistory(history) {
+  return sortRuns(history).slice(0, HISTORY_LIMIT);
+}
+
+function cleanBests(pb, save) {
+  const src = pb && typeof pb === 'object' ? pb : {};
+  return {
+    score: Math.max(0, Math.floor(Number(src.score) || 0), Math.floor(Number(save?.bestScore) || 0)),
+    kills: Math.max(0, Math.floor(Number(src.kills) || 0)),
+    time: Math.max(0, Number(src.time) || 0, Number(save?.bestTime) || 0),
+    won: Boolean(src.won),
+  };
+}
+
+/**
+ * Pure: bring any parsed save object to the current schema without losing data.
+ * Accepts v1 (no `version`) and v2 shapes. Always returns a fresh object.
+ */
+export function migrateSave(parsed) {
+  const src = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  const meta = { ...(src.meta || {}) };
+  const num = (v) => Math.max(0, Number(v) || 0);
+  const out = {
+    ...DEFAULT_SAVE,
+    ...src,
+    meta,
+    version: SCHEMA_VERSION,
+    coins: Math.floor(num(src.coins)),
+    bestScore: Math.floor(num(src.bestScore)),
+    bestTime: num(src.bestTime),
+    totalKills: Math.floor(num(src.totalKills)),
+    runs: Math.floor(num(src.runs)),
+    history: cleanHistory(src.history),
+    personalBests: cleanBests(src.personalBests, src),
+  };
+  // keep legacy aggregate fields and personalBests consistent
+  out.bestScore = out.personalBests.score;
+  out.bestTime = out.personalBests.time;
+  return out;
+}
+
+/**
+ * Pure: append a run to `save.history` (capped at HISTORY_LIMIT, best first)
+ * and raise `save.personalBests`. Mutates and returns `save`; does not touch
+ * storage — the caller decides when to write.
+ */
+export function recordRun(save, run) {
+  if (!save || typeof save !== 'object') return save;
+  if (save.version !== SCHEMA_VERSION || !Array.isArray(save.history) || !save.personalBests) {
+    Object.assign(save, migrateSave(save));
+  }
+  const [entry] = sortRuns([run]);
+  if (!entry) return save;
+  const pb = (save.personalBests = cleanBests(save.personalBests, save));
+  pb.score = Math.max(pb.score, entry.score);
+  pb.kills = Math.max(pb.kills, entry.kills);
+  pb.time = Math.max(pb.time, entry.time);
+  pb.won = pb.won || entry.won;
+  // legacy aggregate fields stay in sync (main.js / home screen read these)
+  save.bestScore = Math.max(Math.floor(num0(save.bestScore)), pb.score);
+  save.bestTime = Math.max(num0(save.bestTime), pb.time);
+  save.history = cleanHistory([...(save.history || []), entry]);
+  return save;
+}
+
+function num0(v) {
+  return Math.max(0, Number(v) || 0);
+}
+
+function readJson(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function loadSave() {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...DEFAULT_SAVE, meta: {} };
-    const parsed = JSON.parse(raw);
-    return { ...DEFAULT_SAVE, ...parsed, meta: { ...(parsed.meta || {}) } };
+    let current = null;
+    let legacy = null;
+    try {
+      current = readJson(KEY);
+    } catch {
+      current = null;
+    }
+    try {
+      legacy = readJson(LEGACY_KEY);
+    } catch {
+      legacy = null;
+    }
+    if (!current && !legacy) return migrateSave(null);
+    if (current && !legacy) return migrateSave(current);
+    if (!current && legacy) return migrateSave(legacy);
+    // both exist: lossless merge — higher counters win, history union
+    const a = migrateSave(current);
+    const b = migrateSave(legacy);
+    const merged = { ...a };
+    for (const k of ['coins', 'bestScore', 'bestTime', 'totalKills', 'runs']) {
+      merged[k] = Math.max(a[k], b[k]);
+    }
+    merged.meta = { ...b.meta, ...a.meta };
+    merged.seenIntro = a.seenIntro || b.seenIntro;
+    if (typeof a.sound !== 'boolean') merged.sound = b.sound;
+    merged.history = cleanHistory([...a.history, ...b.history]);
+    const pbA = a.personalBests;
+    const pbB = b.personalBests;
+    merged.personalBests = {
+      score: Math.max(pbA.score, pbB.score),
+      kills: Math.max(pbA.kills, pbB.kills),
+      time: Math.max(pbA.time, pbB.time),
+      won: pbA.won || pbB.won,
+    };
+    merged.bestScore = Math.max(merged.bestScore, merged.personalBests.score);
+    merged.bestTime = Math.max(merged.bestTime, merged.personalBests.time);
+    return merged;
   } catch {
-    return { ...DEFAULT_SAVE, meta: {} };
+    return migrateSave(null);
   }
 }
 
 export function writeSave(save) {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
+    localStorage.removeItem(LEGACY_KEY);
   } catch {
     // storage unavailable — progress lives for this session only
   }

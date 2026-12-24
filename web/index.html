@@ -38,6 +38,7 @@
       <button id="btn-play" class="btn primary big">شروع نبرد</button>
       <h2 class="section-title">ارتقای دائمی</h2>
       <div id="meta-list" class="meta-list"></div>
+      <section id="records" class="records"></section>
       <footer class="home-foot">
         <button id="btn-sound" class="btn small">🔊 صدا</button>
       </footer>
@@ -84,6 +85,18 @@
       <button id="btn-again" class="btn primary big">دوباره</button>
       <button id="btn-home" class="btn">بازگشت</button>
     </section>
+  </div>
+  <div id="tutorial" class="overlay tutorial" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" hidden>
+    <div class="tutorial-card">
+      <div class="tutorial-ornament" aria-hidden="true">◆</div>
+      <h2 id="tutorial-title">رستم، آماده‌ای؟</h2>
+      <ul>
+        <li>با انگشت یا کلیدهای WASD حرکت کن؛ سلاح‌ها خودشان شلیک می‌کنند.</li>
+        <li>هر سطح‌گیری یکی از ۳ ارتقا را انتخاب کن تا قوی‌تر شوی.</li>
+        <li>دیو سپید در دقیقه‌ی ۵ و اکوان در دقیقه‌ی ۱۰ می‌آیند؛ زنده بمان!</li>
+      </ul>
+      <button id="tutorial-ok" class="btn primary big">فهمیدم</button>
+    </div>
   </div>
   <script>window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message) + ' @' + e.filename + ':' + e.lineno)); window.addEventListener('unhandledrejection', e => window.__errs.push('rej: ' + String(e.reason && e.reason.stack || e.reason)));</script>
   <script type="module" src="src/main.js"></script>

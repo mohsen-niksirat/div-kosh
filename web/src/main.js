@@ -68,10 +68,12 @@ function main(data) {
   ui.bind();
   ui.show('home');
   ui.renderHome();
+  showTutorialOnce();
 
   function input() {
     return { active: pointer.active, x: pointer.x - canvas.clientWidth / 2 + (world?.hero.x ?? 0), y: pointer.y - canvas.clientHeight / 2 + (world?.hero.y ?? 0), keys };
   }
+
 
   function startRun() {
     const hero = heroDef;
@@ -137,6 +139,32 @@ function main(data) {
   }
 
   window.__game = { activateFury: () => world && activateFury(world) };
+}
+
+// One-time first-run hint. Hidden until dismissed; never blocks the home screen afterwards.
+const TUTORIAL_KEY = 'divkosh.tutorialSeen';
+function showTutorialOnce() {
+  const el = document.getElementById('tutorial');
+  if (!el) return;
+  let seen = false;
+  try {
+    seen = localStorage.getItem(TUTORIAL_KEY) === '1';
+  } catch {
+    seen = false; // storage blocked: show the hint, just skip remembering it
+  }
+  if (seen) return;
+  el.hidden = false;
+  const ok = document.getElementById('tutorial-ok');
+  const dismiss = () => {
+    try {
+      localStorage.setItem(TUTORIAL_KEY, '1');
+    } catch {
+      /* ignore: storage unavailable */
+    }
+    el.hidden = true;
+    ok.removeEventListener('click', dismiss);
+  };
+  ok.addEventListener('click', dismiss);
 }
 
 loadData()
