@@ -1,0 +1,321 @@
+// Vector demons. Every enemy is a flat 2D character (thick dark outline, 2–3
+// colours, horned head with glowing eyes) instead of a geometric shape.
+// Rendering only: reads enemy state, never mutates it. Each drawer paints around
+// (0,0) where the caller has translated to the enemy; r is the enemy's hit radius,
+// so the same code serves the small runners and the bosses.
+
+const TAU = Math.PI * 2;
+const INK = '#1f2937'; // family outline colour
+
+// Accent colours per demon. Body colour and outline come from the enemy def.
+const LOOKS = {
+  div_light: { shade: '#7f1d1d', horn: '#450a0a', eye: '#fde047' },
+  div_heavy: { shade: '#5b21b6', horn: '#3b0764', eye: '#fde047' },
+  div_archer: { shade: '#15803d', horn: '#14532d', eye: '#fde047', bow: '#fef3c7' },
+  div_bomber: { shade: '#9a3412', horn: '#7c2d12', eye: '#fde047', belly: '#fed7aa', spark: '#fef08a' },
+  div_shield: { shade: '#0369a1', horn: '#0c4a6e', eye: '#fde047', plate: '#cbd5e1' },
+  div_stalker: { shade: '#6d28d9', horn: '#4c1d95', eye: '#f0abfc' },
+  div_sepid: { shade: '#9ca3af', horn: '#6b7280', eye: '#ef4444', cape: '#7f1d1d' },
+  akvan: { shade: '#374151', horn: '#fbbf24', eye: '#fbbf24' },
+};
+
+// A hit paints the whole demon white with a grey outline and dark eyes.
+const FLASHED = {
+  body: '#ffffff', ink: '#9ca3af', shade: '#e5e7eb', horn: '#9ca3af', eye: INK,
+  bow: '#cbd5e1', belly: '#ffffff', spark: '#fef08a', plate: '#ffffff', cape: '#e5e7eb',
+};
+
+const DRAW = {
+  div_light: drawLight,
+  div_heavy: drawHeavy,
+  div_archer: drawArcher,
+  div_bomber: drawBomber,
+  div_shield: drawShield,
+  div_stalker: drawStalker,
+  div_sepid: drawSepid,
+  akvan: drawAkvan,
+};
+
+// fill / stroke (body colour and outline) are optional; they default to the def.
+export function drawDemon(ctx, e, hero, time, r, fill, stroke) {
+  const p = e.flash > 0
+    ? FLASHED
+    : { body: fill || e.def.color, ink: stroke || INK, ...LOOKS[e.id] };
+  const lw = Math.max(2, r * 0.13); // ~2px on small demons, thicker on bosses
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = lw;
+  const f = pose(ctx, e, hero, time, r);
+  (DRAW[e.id] || drawLight)(ctx, e, time, r, p, f, lw);
+  ctx.restore();
+}
+
+// Turns the character toward the hero (mirror on x), leans into it, adds the
+// body bob and returns the gait phase the legs shuffle with.
+function pose(ctx, e, hero, time, r) {
+  const side = (!hero || hero.x >= e.x) ? 1 : -1;
+  const wob = Math.sin(time * TAU * 2.5 + e.x * 0.1); // body bob, 2.5 Hz
+  const windup = e.charge?.state === 'windup' || e.shockwave?.state === 'windup';
+  const lean = (e.flank?.state === 'dash' ? 0.34 : windup ? 0.16 : 0.1) + wob * 0.03;
+  ctx.scale(side, 1);
+  ctx.rotate(lean);
+  ctx.translate(0, wob * r * 0.06);
+  return { step: Math.sin(time * 14 + e.x * 0.05), wob };
+}
+
+function limb(ctx, x1, y1, x2, y2, w, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+// Two stubby legs with a walk shuffle.
+function legs(ctx, r, f, w, color, spread, footY) {
+  limb(ctx, -r * spread, r * 0.4, -r * spread - f.step * r * 0.22, footY, w, color);
+  limb(ctx, r * spread, r * 0.4, r * spread + f.step * r * 0.22, footY, w, color);
+}
+
+function body(ctx, x, y, rx, ry, p, lw) {
+  ctx.fillStyle = p.body;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+}
+
+// Glowing eye pair: one soft halo fill, one solid fill.
+function eyes(ctx, x, y, dx, er, color, halo) {
+  ctx.fillStyle = color;
+  if (halo) {
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath();
+    ctx.arc(x - dx, y, er * 2, 0, TAU);
+    ctx.moveTo(x + dx + er * 2, y);
+    ctx.arc(x + dx, y, er * 2, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.beginPath();
+  ctx.arc(x - dx, y, er, 0, TAU);
+  ctx.moveTo(x + dx + er, y);
+  ctx.arc(x + dx, y, er, 0, TAU);
+  ctx.fill();
+}
+
+// Hunched horned skull. opts.horns scales the horns (0 = none).
+function head(ctx, x, y, h, p, lw, opts = {}) {
+  body(ctx, x, y, h, h * 0.9, p, lw);
+  const k = opts.horns ?? 1;
+  if (k > 0) {
+    ctx.fillStyle = p.horn;
+    ctx.beginPath();
+    for (const s of [-1, 1]) {
+      ctx.moveTo(x + s * h * 0.5, y - h * 0.65);
+      ctx.quadraticCurveTo(x + s * h * 1.15 * k, y - h * 1.3 * k, x + s * h * 0.85 * k, y - h * 1.95 * k);
+      ctx.lineTo(x + s * h * 1.0, y - h * 0.5);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  eyes(ctx, x, y - h * 0.05, h * 0.42, h * 0.15, p.eye, true);
+}
+
+// دیو سبک: small lean runner, long arms reaching for the hero.
+function drawLight(ctx, e, time, r, p, f, lw) {
+  legs(ctx, r, f, r * 0.3, p.shade, 0.16, r);
+  limb(ctx, -r * 0.05, -r * 0.35, -r * 0.35 - f.step * r * 0.4, r * 0.7, r * 0.24, p.shade);
+  limb(ctx, r * 0.3, -r * 0.4, r * 0.7 + f.step * r * 0.4, r * 0.55, r * 0.24, p.shade);
+  body(ctx, r * 0.05, -r * 0.05, r * 0.48, r * 0.62, p, lw);
+  head(ctx, r * 0.42, -r * 0.8, r * 0.42, p, lw);
+}
+
+// دیو سنگین: broad brute, huge fists, small head sunk between the shoulders.
+function drawHeavy(ctx, e, time, r, p, f, lw) {
+  legs(ctx, r, f, r * 0.36, p.shade, 0.4, r * 0.95);
+  limb(ctx, -r * 0.75, -r * 0.3, -r * 1.1, r * 0.25, r * 0.32, p.shade);
+  limb(ctx, r * 0.75, -r * 0.3, r * 1.1, r * 0.25, r * 0.32, p.shade);
+  ctx.fillStyle = p.body;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.arc(-r * 1.15, r * 0.3 - f.step * r * 0.08, r * 0.34, 0, TAU);
+  ctx.moveTo(r * 1.15 + r * 0.34, r * 0.3 + f.step * r * 0.08);
+  ctx.arc(r * 1.15, r * 0.3 + f.step * r * 0.08, r * 0.34, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  body(ctx, 0, -r * 0.08, r * 0.92, r * 0.7, p, lw);
+  head(ctx, r * 0.18, -r * 0.78, r * 0.32, p, lw);
+}
+
+// دیو تیرانداز: thin, bow arm extended; the bow arc opens toward the hero.
+function drawArcher(ctx, e, time, r, p, f, lw) {
+  legs(ctx, r, f, r * 0.22, p.shade, 0.2, r);
+  limb(ctx, -r * 0.1, -r * 0.35, -r * 0.35 - f.step * r * 0.25, r * 0.45, r * 0.2, p.shade);
+  body(ctx, 0, -r * 0.1, r * 0.38, r * 0.6, p, lw);
+  head(ctx, r * 0.22, -r * 0.82, r * 0.4, p, lw);
+  limb(ctx, r * 0.15, -r * 0.35, r * 0.9, -r * 0.05, r * 0.2, p.shade);
+  const bx = r * 0.35, by = -r * 0.05, br = r * 0.75, a = 1.1;
+  ctx.strokeStyle = p.bow;
+  ctx.lineWidth = Math.max(2, r * 0.16);
+  ctx.beginPath();
+  ctx.arc(bx, by, br, -a, a);
+  ctx.stroke();
+  const tx = bx + Math.cos(a) * br, ty = Math.sin(a) * br;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(tx, by - ty);
+  ctx.lineTo(tx, by + ty);
+  ctx.stroke();
+}
+
+// دیو منفجرشونده: round belly, a fuse out of the skull whose spark pulses
+// fast once e.exploder.fuse is lit.
+function drawBomber(ctx, e, time, r, p, f, lw) {
+  legs(ctx, r, f, r * 0.3, p.shade, 0.35, r * 0.95);
+  limb(ctx, -r * 0.55, -r * 0.1, -r * 0.9, r * 0.45 + f.step * r * 0.08, r * 0.24, p.shade);
+  limb(ctx, r * 0.55, -r * 0.1, r * 0.9, r * 0.45 - f.step * r * 0.08, r * 0.24, p.shade);
+  body(ctx, 0, r * 0.05, r * 0.9, r * 0.85, p, lw);
+  ctx.fillStyle = p.belly;
+  ctx.beginPath();
+  ctx.ellipse(r * 0.15, r * 0.3, r * 0.5, r * 0.35, 0, 0, TAU);
+  ctx.fill();
+  head(ctx, r * 0.3, -r * 0.75, r * 0.36, p, lw);
+  const lit = (e.exploder?.fuse ?? -1) >= 0;
+  const spark = lit ? 0.9 + Math.abs(Math.sin(time * 30)) * 0.8 : 0.55 + Math.sin(time * 6) * 0.12;
+  limb(ctx, r * 0.35, -r * 1.1, r * 0.6, -r * 1.45, r * 0.12, p.horn);
+  ctx.fillStyle = p.spark;
+  ctx.beginPath();
+  ctx.arc(r * 0.62, -r * 1.5, r * 0.2 * spark, 0, TAU);
+  ctx.fill();
+}
+
+// دیو سپردار: sturdy, tall rectangular shield held toward the hero.
+function drawShield(ctx, e, time, r, p, f, lw) {
+  legs(ctx, r, f, r * 0.32, p.shade, 0.35, r * 0.95);
+  limb(ctx, -r * 0.5, -r * 0.3, -r * 0.85, r * 0.4, r * 0.26, p.shade);
+  body(ctx, 0, -r * 0.05, r * 0.68, r * 0.7, p, lw);
+  head(ctx, r * 0.12, -r * 0.8, r * 0.4, p, lw);
+  limb(ctx, r * 0.5, -r * 0.2, r * 0.95, r * 0.05, r * 0.28, p.shade);
+  const sx = r * 0.8, sw = r * 0.38, sy = -r * 1.05, sh = r * 1.95;
+  ctx.fillStyle = p.plate;
+  ctx.fillRect(sx, sy, sw, sh);
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw;
+  ctx.strokeRect(sx, sy, sw, sh);
+  ctx.fillStyle = p.body;
+  ctx.fillRect(sx + sw * 0.25, sy + sh * 0.42, sw * 0.5, sh * 0.16);
+}
+
+// دیو ناشناس: crouched flanker with a long tail; leans hard into its dash.
+function drawStalker(ctx, e, time, r, p, f, lw) {
+  const dash = e.flank?.state === 'dash';
+  ctx.strokeStyle = p.shade;
+  ctx.lineWidth = r * 0.22;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.5, r * 0.15);
+  ctx.quadraticCurveTo(-r * 1.1, r * 0.75, -r * 1.7, r * 0.2 + f.wob * r * (dash ? 0.35 : 0.15));
+  ctx.stroke();
+  ctx.beginPath(); // bent legs, knees forward
+  for (const s of [-1, 1]) {
+    const k = f.step * r * 0.18 * s;
+    ctx.moveTo(s * r * 0.15, r * 0.35);
+    ctx.lineTo(r * 0.45 + k, r * 0.7);
+    ctx.lineTo(r * 0.1 + k, r * 0.95);
+  }
+  ctx.lineWidth = r * 0.24;
+  ctx.stroke();
+  limb(ctx, r * 0.45, -r * 0.25, r * 1.05, r * 0.35, r * 0.2, p.shade);
+  body(ctx, r * 0.1, -r * 0.05, r * 0.75, r * 0.42, p, lw);
+  head(ctx, r * 0.72, -r * 0.4, r * 0.42, p, lw);
+}
+
+// دیو سپید: tall pale boss, cape, crown of horns; rears back before a charge.
+function drawSepid(ctx, e, time, r, p, f, lw) {
+  if (e.charge?.state === 'windup') ctx.scale(1.07, 0.91);
+  ctx.fillStyle = p.cape;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.45, -r * 0.75);
+  ctx.quadraticCurveTo(-r * 0.95, r * 0.1, -r * 0.8 + f.wob * r * 0.08, r * 1.0);
+  ctx.lineTo(r * 0.1, r * 0.85);
+  ctx.lineTo(r * 0.3, -r * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  legs(ctx, r, f, r * 0.3, p.shade, 0.28, r);
+  limb(ctx, -r * 0.45, -r * 0.6, -r * 0.95, r * 0.3 + f.step * r * 0.1, r * 0.24, p.shade);
+  limb(ctx, r * 0.45, -r * 0.6, r * 0.95, r * 0.3 - f.step * r * 0.1, r * 0.24, p.shade);
+  body(ctx, 0, -r * 0.12, r * 0.58, r * 0.82, p, lw);
+  const hx = r * 0.1, hy = -r * 0.9, h = r * 0.36;
+  head(ctx, hx, hy, h, p, lw, { horns: 0 });
+  ctx.fillStyle = p.horn; // crown: three horns, the middle one tallest
+  ctx.beginPath();
+  ctx.moveTo(hx - h * 0.55, hy - h * 0.5);
+  ctx.lineTo(hx - h * 0.6, hy - h * 1.35);
+  ctx.lineTo(hx - h * 0.2, hy - h * 0.8);
+  ctx.lineTo(hx, hy - h * 1.65);
+  ctx.lineTo(hx + h * 0.2, hy - h * 0.8);
+  ctx.lineTo(hx + h * 0.6, hy - h * 1.35);
+  ctx.lineTo(hx + h * 0.55, hy - h * 0.5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// اکوان دیو: massive dark boss, amber horns and trim, a second eye pair, fists
+// raised while a dashed ring telegraphs the shockwave radius.
+function drawAkvan(ctx, e, time, r, p, f, lw) {
+  const s = e.shockwave;
+  const wind = s?.state === 'windup';
+  if (wind) {
+    const windup = Number(s.windup) > 0 ? Number(s.windup) : 1;
+    const timer = Number.isFinite(s.timer) ? s.timer : 0;
+    const radius = Number.isFinite(s.radius) ? s.radius : r + 120;
+    const k = Math.max(0, Math.min(1, 1 - timer / windup));
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.35 + 0.55 * k;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + (radius - r) * k, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+  const fy = wind ? -r * 0.95 : r * 0.35;
+  legs(ctx, r, f, r * 0.36, p.shade, 0.42, r * 0.95);
+  limb(ctx, -r * 0.8, -r * 0.45, -r * 1.15, fy, r * 0.34, p.shade);
+  limb(ctx, r * 0.8, -r * 0.45, r * 1.15, fy, r * 0.34, p.shade);
+  ctx.fillStyle = p.shade;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.arc(-r * 1.18, fy, r * 0.3, 0, TAU);
+  ctx.moveTo(r * 1.18 + r * 0.3, fy);
+  ctx.arc(r * 1.18, fy, r * 0.3, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = p.body; // torso + hunched shoulders in one path
+  ctx.beginPath();
+  ctx.ellipse(0, -r * 0.1, r * 0.8, r * 0.75, 0, 0, TAU);
+  ctx.moveTo(r * 1.18, -r * 0.5);
+  ctx.arc(r * 0.8, -r * 0.5, r * 0.38, 0, TAU);
+  ctx.moveTo(-r * 0.42, -r * 0.5);
+  ctx.arc(-r * 0.8, -r * 0.5, r * 0.38, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = p.shade; // chest plate
+  ctx.beginPath();
+  ctx.ellipse(r * 0.12, -r * 0.05, r * 0.42, r * 0.45, 0, 0, TAU);
+  ctx.fill();
+  const hx = r * 0.15, hy = -r * 0.82, h = r * 0.3;
+  head(ctx, hx, hy, h, p, lw, { horns: 1 });
+  eyes(ctx, hx, hy + h * 0.45, h * 0.24, h * 0.11, p.eye, false); // lower eye pair
+}

@@ -2,6 +2,8 @@
 // for sprites later without touching game logic (see AGENT_GUIDE.md rule 4).
 
 import { TAU } from '../core/engine.js';
+import { drawDemon } from './demons.js';
+import { drawHeroSprite } from './heroes.js';
 
 const BG = '#0b1020';
 const GRID = 'rgba(255,255,255,0.04)';
@@ -202,119 +204,76 @@ export function createRenderer(canvas) {
   function drawHero(ctx, world) {
     const h = world.hero;
     const blink = h.invuln > 0 && Math.floor(h.invuln * 20) % 2 === 0;
-    if (h.moveX || h.moveY) { // last real facing; used by the front-shield arc when idle
-      const l = Math.hypot(h.moveX, h.moveY) || 1;
-      faceX = h.moveX / l;
-      faceY = h.moveY / l;
-    }
-    // mace points at the nearest enemy; swings narrow that angle with their arc
-    let aim = Math.atan2(h.moveY, h.moveX);
-    let best = Infinity;
-    for (const e of world.enemies) {
-      if (e.hp <= 0) continue;
-      const d = (e.x - h.x) ** 2 + (e.y - h.y) ** 2;
-      if (d < best) {
-        best = d;
-        aim = Math.atan2(e.y - h.y, e.x - h.x);
-      }
-    }
-    for (const s of world.swings || []) {
-      if (s.t / s.dur < 0.5) aim = s.base;
-    }
+    ctx.save();
+    ctx.translate(h.x, h.y);
     ctx.globalAlpha = blink ? 0.4 : 1;
-    // fury aura
-    if (h.fury.active) {
+
+    // fury aura (Rostam)
+    if (h.fury?.active) {
       ctx.strokeStyle = 'rgba(245,158,11,0.8)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r + 8 + Math.sin(world.time * 12) * 3, 0, TAU);
+      ctx.arc(0, 0, h.r + 10 + Math.sin(world.time * 12) * 3, 0, TAU);
       ctx.stroke();
     }
-    // Sohrab dash: after-images trail behind, speed lines stretch back; both fade with the timer
-    const c = h.charge;
-    if (c?.active) {
-      const k = Math.max(0, Math.min(1, c.timer / c.duration));
+    // whirl ring (Gordafarid)
+    if (h.whirl?.active) {
       ctx.save();
-      ctx.translate(h.x, h.y);
-      ctx.rotate(Math.atan2(c.dirY, c.dirX));
-      ctx.fillStyle = '#0ea5e9';
-      for (let i = 1; i <= 4; i++) {
-        const bx = -i * 16 * (0.6 + 0.4 * k);
-        ctx.globalAlpha = k * 0.4 * (1 - i / 5);
+      ctx.rotate(world.time * 8);
+      ctx.strokeStyle = 'rgba(236,72,153,0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r + 12, 0, TAU);
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
         ctx.beginPath();
-        ctx.moveTo(bx + 18, 0);
-        ctx.lineTo(bx - 10, 12);
-        ctx.lineTo(bx - 10, -12);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = k * 0.7;
-      for (let i = -1; i <= 1; i += 2) {
-        ctx.beginPath();
-        ctx.moveTo(-14, i * 8);
-        ctx.lineTo(-14 - 50 * k, i * 8);
+        ctx.arc(0, 0, h.r + 16, (i / 3) * TAU, (i / 3) * TAU + 0.6);
         ctx.stroke();
       }
       ctx.restore();
     }
-    // Gordafarid: whirling shield ring (3 rotating shield arcs) / faint front arc when idle
-    if (h.whirl?.active) {
-      const rr = h.r + 16;
-      ctx.globalAlpha = 0.85;
-      ctx.strokeStyle = '#ec4899';
+    // Sohrab dash: after-images + speed lines
+    if (h.charge?.active) {
+      const k = Math.max(0, h.charge.timer / (h.charge.duration || 0.25));
+      ctx.save();
+      ctx.scale(h.moveX < 0 ? -1 : 1, 1);
+      for (let i = 1; i <= 4; i++) {
+        ctx.globalAlpha = 0.28 * k * (1 - i / 5);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(-i * 9, 0);
+        ctx.lineTo(-i * 9 - 8, -5);
+        ctx.lineTo(-i * 9 - 8, 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.5 * k;
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-14, -3);
+      ctx.lineTo(-34, -3);
+      ctx.moveTo(-14, 3);
+      ctx.lineTo(-34, 3);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // front-shield arc (Gordafarid): faint, in the facing direction
+    if (h.shieldFront && !h.whirl?.active) {
+      const fx = h.moveX, fy = h.moveY;
+      const a = Math.atan2(fy, fx);
+      ctx.strokeStyle = 'rgba(253,230,138,0.28)';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(h.x, h.y, rr, 0, TAU);
+      ctx.arc(0, 0, h.r + 9, a - 1.05, a + 1.05);
       ctx.stroke();
-      ctx.lineWidth = 5;
-      for (let i = 0; i < 3; i++) {
-        const a0 = world.time * 8 + (i / 3) * TAU;
-        ctx.beginPath();
-        ctx.arc(h.x, h.y, rr, a0, a0 + 0.6);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = blink ? 0.4 : 1;
-    } else if (h.shieldFront) {
-      const fa = Math.atan2(faceY, faceX);
-      ctx.globalAlpha = 0.25;
-      ctx.strokeStyle = '#f9a8d4';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r + 10, fa - Math.PI / 3, fa + Math.PI / 3);
-      ctx.stroke();
-      ctx.globalAlpha = blink ? 0.4 : 1;
     }
-    ctx.fillStyle = h.color || HERO;
-    ctx.beginPath();
-    ctx.moveTo(h.x + h.moveX * 18, h.y + h.moveY * 18);
-    ctx.lineTo(h.x - h.moveX * 10 - h.moveY * 12, h.y - h.moveY * 10 + h.moveX * 12);
-    ctx.lineTo(h.x - h.moveX * 10 + h.moveY * 12, h.y - h.moveY * 10 - h.moveX * 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#1c1002';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // mace: short line from the hand toward the aim, with a heavy head
-    ctx.save();
-    ctx.translate(h.x, h.y);
-    ctx.rotate(aim);
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(h.r * 0.6, 0);
-    ctx.lineTo(h.r + 10, 0);
-    ctx.stroke();
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.arc(h.r + 12, 0, 5, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = '#92400e';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+
+    ctx.globalAlpha = blink ? 0.4 : 1;
+    drawHeroSprite(ctx, world);
     ctx.restore();
-    // hp ring
+
+    // hp ring (screen-space size, world position)
     ctx.strokeStyle = '#1f2937';
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -327,118 +286,9 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  // One silhouette per enemy id. Bosses are both 'square' in data, so they branch on id.
+  // Every enemy is a vector demon character (see ./demons.js).
   function drawEnemyBody(ctx, e, hero, time, r, fill, stroke) {
-    const square = (s) => {
-      ctx.fillRect(-s, -s, s * 2, s * 2);
-      ctx.strokeRect(-s, -s, s * 2, s * 2);
-    };
-    switch (e.boss ? e.id : e.def.shape) {
-      case 'div_sepid': // white square + dark crown notch (three teeth on top)
-        square(r * 0.8);
-        ctx.fillStyle = stroke;
-        const s = r * 0.8;
-        ctx.beginPath();
-        ctx.moveTo(-s * 0.7, -s);
-        ctx.lineTo(-s * 0.7, -s - r * 0.45);
-        ctx.lineTo(-s * 0.35, -s - r * 0.15);
-        ctx.lineTo(0, -s - r * 0.5);
-        ctx.lineTo(s * 0.35, -s - r * 0.15);
-        ctx.lineTo(s * 0.7, -s - r * 0.45);
-        ctx.lineTo(s * 0.7, -s);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      case 'akvan': // black square, amber outline; extra ring while charging the shockwave
-        ctx.lineWidth = 4;
-        square(r * 0.8);
-        if (e.shockwave?.state === 'windup') {
-          ctx.strokeStyle = 'rgba(251,191,36,0.85)';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(0, 0, r * 0.8 + 10, 0, TAU);
-          ctx.stroke();
-        }
-        break;
-      case 'triangle': { // light: small sharp dart aimed at the hero
-        const a = Math.atan2(hero.y - e.y, hero.x - e.x);
-        ctx.rotate(a);
-        ctx.beginPath();
-        ctx.moveTo(r * 1.3, 0);
-        ctx.lineTo(-r, r * 0.6);
-        ctx.lineTo(-r * 0.45, 0);
-        ctx.lineTo(-r, -r * 0.6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        break;
-      }
-      case 'square': { // heavy: rotating square with a smaller inner square
-        ctx.rotate(time * 0.6);
-        square(r * 0.8);
-        ctx.strokeStyle = stroke;
-        ctx.strokeRect(-r * 0.35, -r * 0.35, r * 0.7, r * 0.7);
-        break;
-      }
-      case 'circle': { // archer: body + bow-arc facing the hero
-        const a = Math.atan2(hero.y - e.y, hero.x - e.x);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = '#fef3c7';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r + 5, a - 0.7, a + 0.7);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a - 0.7) * (r + 5), Math.sin(a - 0.7) * (r + 5));
-        ctx.lineTo(Math.cos(a + 0.7) * (r + 5), Math.sin(a + 0.7) * (r + 5));
-        ctx.stroke();
-        break;
-      }
-      case 'hex': { // shield bearer: hexagon + faint blue front arc
-        ctx.rotate(Math.atan2(hero.y - e.y, hero.x - e.x));
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * TAU;
-          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(186,230,253,0.55)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, r + 4, -Math.PI / 2, Math.PI / 2);
-        ctx.stroke();
-        break;
-      }
-      case 'diamond': { // stalker: elongated diamond aimed at the hero, dash = solid fill
-        ctx.rotate(Math.atan2(hero.y - e.y, hero.x - e.x));
-        ctx.globalAlpha = e.flank?.state === 'dash' ? 1 : 0.75;
-        ctx.beginPath();
-        ctx.moveTo(r * 1.5, 0);
-        ctx.lineTo(0, r * 0.8);
-        ctx.lineTo(-r, 0);
-        ctx.lineTo(0, -r * 0.8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        break;
-      }
-      default: // bomber: circle + pulsing fuse dot
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = `rgba(254,226,226,${0.6 + Math.sin(time * 14) * 0.4})`;
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(2, r * 0.3), 0, TAU);
-        ctx.fill();
-        break;
-    }
+    drawDemon(ctx, e, hero, time, r, fill, stroke);
   }
 
   function drawEnemy(ctx, e, hero, time) {
