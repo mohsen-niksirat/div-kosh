@@ -1,4 +1,4 @@
-// Hero balance simulator: runs one hero (rostam | sohrab | gordafarid) with the
+﻿// Hero balance simulator: runs one hero (rostam | sohrab | gordafarid) with the
 // same medium kite/approach AI as tests/balance.mjs and the hero's own start weapon.
 // Special fires when hp < 35% of max. `Math.random` cannot be seeded, so repeat
 // runs and read the median.
@@ -18,7 +18,7 @@ const j = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 
 const HEROES = ['rostam', 'sohrab', 'gordafarid'];
 const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield'];
-const ENEMIES = ['div_light', 'div_heavy', 'div_archer', 'div_bomber'];
+const ENEMIES = ['div_light', 'div_heavy', 'div_archer', 'div_bomber', 'div_shield', 'div_stalker'];
 
 const heroId = process.argv[2];
 const SECS = Number(process.argv[3] || 600);

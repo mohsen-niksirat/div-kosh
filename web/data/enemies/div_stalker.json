@@ -1,0 +1,16 @@
+{
+  "id": "div_stalker",
+  "name": "دیو ناشناس",
+  "shape": "diamond",
+  "color": "#a78bfa",
+  "radius": 12,
+  "hp": 45,
+  "speed": 105,
+  "damage": 9,
+  "xp": 4,
+  "score": 45,
+  "flank": {
+    "orbit": 140,
+    "speed": 2.2
+  }
+}

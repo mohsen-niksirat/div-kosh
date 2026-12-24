@@ -38,6 +38,7 @@ export function updateEnemies(world, dt, data) {
     if (e.charge) updateCharger(world, e, dt, d, dx / d, dy / d, data);
     else if (e.ranged) updateRanged(world, e, dt, d, dx / d, dy / d, data);
     else if (e.exploder) updateBomber(world, e, dt, d, dx / d, dy / d, data);
+    else if (e.flank) updateFlanker(world, e, dt, d);
     else moveTowards(e, h.x, h.y, e.speed, dt);
 
     // Boss summons + shockwave
@@ -131,6 +132,33 @@ function updateCharger(world, e, dt, d, nx, ny, data) {
     if (c.timer <= 0) {
       c.state = 'idle';
       c.timer = c.cooldown;
+    }
+  }
+}
+
+// «دیو ناشناس»: circle the hero at ~orbit px for 2 s (angle advancing at `speed`
+// rad/s), then dash straight at the hero for 0.5 s, then repeat.
+function updateFlanker(world, e, dt, d) {
+  const f = e.flank;
+  f.timer -= dt;
+  if (f.state === 'circle') {
+    f.angle += f.speed * dt;
+    const tx = world.hero.x + Math.cos(f.angle) * f.orbit;
+    const ty = world.hero.y + Math.sin(f.angle) * f.orbit;
+    const dl = Math.hypot(tx - e.x, ty - e.y) || 1;
+    const sp = Math.min(e.speed, (dl / Math.max(dt, 1e-4)) * 0.5);
+    e.x += ((tx - e.x) / dl) * sp * dt;
+    e.y += ((ty - e.y) / dl) * sp * dt;
+    if (f.timer <= 0) {
+      f.state = 'dash';
+      f.timer = 0.5;
+    }
+  } else {
+    moveTowards(e, world.hero.x, world.hero.y, e.speed, dt);
+    if (f.timer <= 0) {
+      f.state = 'circle';
+      f.timer = 2;
+      f.angle = Math.atan2(e.y - world.hero.y, e.x - world.hero.x);
     }
   }
 }

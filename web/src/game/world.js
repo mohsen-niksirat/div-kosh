@@ -140,6 +140,12 @@ export function spawnEnemy(world, def, x, y) {
     charge: def.charge ? { ...def.charge, state: 'idle', timer: def.charge.cooldown, vx: 0, vy: 0 } : null,
     summon: def.summon ? { ...def.summon, timer: def.summon.cooldown } : null,
     shockwave: def.shockwave ? { ...def.shockwave, state: 'idle', timer: def.shockwave.cooldown, r: 0 } : null,
+    // «دیو سپردار»: damage arriving from the front half is reduced (see damageEnemy).
+    frontal: def.frontal ? { ...def.frontal } : null,
+    // «دیو ناشناس»: circles the hero at `orbit` px, then dashes in.
+    flank: def.flank
+      ? { orbit: def.flank.orbit, speed: def.flank.speed, state: 'circle', timer: 2, angle: Math.atan2(y - world.hero.y, x - world.hero.x) }
+      : null,
   };
   world.enemies.push(e);
   if (def.boss) emit(world, 'bossSpawn', { name: def.name });
@@ -166,7 +172,16 @@ export function nearestEnemy(world, x, y, maxDist = Infinity) {
 }
 
 export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0) {
-  const dmg = amount * heroMods(world, data).damage;
+  let mult = 1;
+  // «دیو سپردار» front shield: a hit whose source sits in the enemy's facing
+  // half-plane (dot(facing, src - enemy) > 0) is reduced; hits from behind are normal.
+  if (e.frontal && Number.isFinite(srcX) && Number.isFinite(srcY)) {
+    const h = world.hero;
+    const fd = Math.hypot(h.x - e.x, h.y - e.y) || 1;
+    const dot = ((h.x - e.x) / fd) * (srcX - e.x) + ((h.y - e.y) / fd) * (srcY - e.y);
+    if (dot > 0) mult = 1 - e.frontal.reduction;
+  }
+  const dmg = amount * mult * heroMods(world, data).damage;
   e.hp -= dmg;
   e.flash = 0.12;
   world.stats.damageDealt += dmg;

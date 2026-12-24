@@ -4,6 +4,8 @@
 // Schema v2 adds `history` (last 20 runs) and `personalBests`. Old v1 data
 // under 'divkosh.save.v1' is migrated losslessly on load.
 
+import { defaultStreak, cleanStreak, liveCurrent, streakKey } from '../game/streak.js';
+
 export const KEY = 'divkosh.save.v2';
 export const LEGACY_KEY = 'divkosh.save.v1';
 export const SCHEMA_VERSION = 2;
@@ -22,7 +24,10 @@ const DEFAULT_SAVE = {
   // best first; each run: { ts, score, kills, time, won, coins, weapons:[{id, level}] }
   history: [],
   personalBests: { score: 0, kills: 0, time: 0, won: false },
+  // daily streak + weekly reward (game/streak.js); claims pay into `coins`
+  streak: null, // filled with defaultStreak() below — a fresh object per save
 };
+DEFAULT_SAVE.streak = defaultStreak();
 
 /** Build a run record from a finished world (and the coins it earned). DOM-free. */
 export function makeRun(world, coinsEarned = 0) {
@@ -100,6 +105,8 @@ export function migrateSave(parsed) {
     runs: Math.floor(num(src.runs)),
     history: cleanHistory(src.history),
     personalBests: cleanBests(src.personalBests, src),
+    // lossless: a stored streak keeps its values (and any extra keys), old saves get defaults
+    streak: cleanStreak(src.streak),
   };
   // keep legacy aggregate fields and personalBests consistent
   out.bestScore = out.personalBests.score;
@@ -182,6 +189,13 @@ export function loadSave() {
     };
     merged.bestScore = Math.max(merged.bestScore, merged.personalBests.score);
     merged.bestTime = Math.max(merged.bestTime, merged.personalBests.time);
+    // streak: keep the save whose chain is still live with more days, else the more recent lastDay
+    const today = streakKey();
+    const curA = liveCurrent(a.streak, today);
+    const curB = liveCurrent(b.streak, today);
+    if (curB > curA || (curB === curA && (b.streak.lastDay || '') > (a.streak.lastDay || ''))) {
+      merged.streak = b.streak;
+    }
     return merged;
   } catch {
     return migrateSave(null);

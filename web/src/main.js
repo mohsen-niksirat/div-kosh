@@ -25,6 +25,8 @@ const INDEX = [
   'enemies/div_heavy.json',
   'enemies/div_archer.json',
   'enemies/div_bomber.json',
+  'enemies/div_shield.json',
+  'enemies/div_stalker.json',
   'bosses/div_sepid.json',
   'bosses/akvan.json',
   'waves.json',

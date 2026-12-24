@@ -1,0 +1,15 @@
+{
+  "id": "div_shield",
+  "name": "دیو سپردار",
+  "shape": "hex",
+  "color": "#0ea5e9",
+  "radius": 17,
+  "hp": 140,
+  "speed": 38,
+  "damage": 12,
+  "xp": 5,
+  "score": 50,
+  "frontal": {
+    "reduction": 0.7
+  }
+}

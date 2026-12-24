@@ -5,6 +5,8 @@ import { writeSave, recordRun, makeRun } from '../core/save.js';
 import { renderRecords } from './records.js';
 import { applyRun as applyQuestRun, questKey } from '../game/quests.js';
 import { renderQuests } from './quests.js';
+import { applyRunToStreak } from '../game/streak.js';
+import { renderStreak } from './streak.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
 const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه', lanceshield: 'نیزه و سپر' };
@@ -108,6 +110,9 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     // daily quests panel (guarded; the renderer loads web/data/quests.json itself)
     const questsEl = $('quests');
     if (questsEl) renderQuests(save, questsEl, { onClaim: () => renderHome() });
+    // daily streak + weekly reward panel (guarded; renderer injects its own scoped styles)
+    const streakEl = $('streak');
+    if (streakEl) renderStreak(save, streakEl, { onClaim: () => { writeSave(save); renderHome(); } });
   }
 
   function renderHeroPicker() {
@@ -233,6 +238,7 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     recordRun(save, makeRun(world, coinsEarned));
     // daily quests: progress from this run (level/bossKills live on the world, not on the run record)
     applyQuestRun(save, { ...makeRun(world, coinsEarned), level: world.hero?.level, bossKills: world.bossKills }, questKey());
+    applyRunToStreak(save); // daily streak: this run counts as today's play
     writeSave(save);
     nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;

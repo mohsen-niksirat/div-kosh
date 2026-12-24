@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+﻿import { readFileSync } from 'node:fs';
 import { createWorld, addWeapon } from '../web/src/game/world.js';
 import { stepWorld, rollChoices, applyChoice } from '../web/src/game/step.js';
 import { activateFury } from '../web/src/game/hero.js';
@@ -7,7 +7,7 @@ const j = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 const data = {
   heroes: { rostam: j('heroes/rostam.json') },
   weapons: Object.fromEntries(['mace', 'bow', 'dagger', 'simorgh'].map((id) => [id, j(`weapons/${id}.json`)])),
-  enemies: Object.fromEntries(['div_light', 'div_heavy', 'div_archer', 'div_bomber'].map((id) => [id, j(`enemies/${id}.json`)])),
+  enemies: Object.fromEntries(['div_light', 'div_heavy', 'div_archer', 'div_bomber', 'div_shield', 'div_stalker'].map((id) => [id, j(`enemies/${id}.json`)])),
   bosses: { div_sepid: j('bosses/div_sepid.json'), akvan: j('bosses/akvan.json') },
   waves: j('waves.json'), upgrades: j('upgrades.json'), meta: j('meta.json'),
 };

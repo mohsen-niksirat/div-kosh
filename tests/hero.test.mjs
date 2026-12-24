@@ -1,4 +1,4 @@
-// Sohrab (hero #2) and Gordafarid (hero #3): data integrity, specials, 60s stability. DOM-free.
+﻿// Sohrab (hero #2) and Gordafarid (hero #3): data integrity, specials, 60s stability. DOM-free.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createWorld, addWeapon, heroMods, spawnEnemy } from '../web/src/game/world.js';
@@ -8,7 +8,7 @@ import { activateCharge, activateFury, activateShield, hurtHero } from '../web/s
 const root = new URL('../web/data/', import.meta.url);
 const j = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 const ids = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield'];
-const enemyIds = ['div_light', 'div_heavy', 'div_archer', 'div_bomber'];
+const enemyIds = ['div_light', 'div_heavy', 'div_archer', 'div_bomber', 'div_shield', 'div_stalker'];
 const data = {
   heroes: { rostam: j('heroes/rostam.json'), sohrab: j('heroes/sohrab.json'), gordafarid: j('heroes/gordafarid.json') },
   weapons: Object.fromEntries(ids.map((id) => [id, j(`weapons/${id}.json`)])),

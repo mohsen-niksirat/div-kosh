@@ -397,6 +397,37 @@ export function createRenderer(canvas) {
         ctx.stroke();
         break;
       }
+      case 'hex': { // shield bearer: hexagon + faint blue front arc
+        ctx.rotate(Math.atan2(hero.y - e.y, hero.x - e.x));
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU;
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(186,230,253,0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 4, -Math.PI / 2, Math.PI / 2);
+        ctx.stroke();
+        break;
+      }
+      case 'diamond': { // stalker: elongated diamond aimed at the hero, dash = solid fill
+        ctx.rotate(Math.atan2(hero.y - e.y, hero.x - e.x));
+        ctx.globalAlpha = e.flank?.state === 'dash' ? 1 : 0.75;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.5, 0);
+        ctx.lineTo(0, r * 0.8);
+        ctx.lineTo(-r, 0);
+        ctx.lineTo(0, -r * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        break;
+      }
       default: // bomber: circle + pulsing fuse dot
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, TAU);
