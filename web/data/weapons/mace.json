@@ -3,11 +3,11 @@
   "name": "گرز",
   "kind": "melee-arc",
   "maxLevel": 5,
-  "cooldown": 0.9,
+  "cooldown": 0.8,
   "levels": [
-    { "damage": 18, "range": 70, "arc": 1.6, "knockback": 120 },
-    { "damage": 26, "range": 78, "arc": 1.8, "knockback": 150 },
-    { "damage": 36, "range": 86, "arc": 2.0, "knockback": 180 },
+    { "damage": 20, "range": 70, "arc": 1.6, "knockback": 120 },
+    { "damage": 29, "range": 78, "arc": 1.8, "knockback": 150 },
+    { "damage": 40, "range": 86, "arc": 2.0, "knockback": 180 },
     { "damage": 50, "range": 95, "arc": 2.2, "knockback": 220 },
     { "damage": 70, "range": 105, "arc": 2.5, "knockback": 260 }
   ]

@@ -12,6 +12,8 @@ export function createRenderer(canvas) {
   let w = 0;
   let h = 0;
   let dpr = 1;
+  let faceX = 1; // hero facing kept between frames for the front-shield arc
+  let faceY = 0;
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -125,6 +127,20 @@ export function createRenderer(canvas) {
       }
     }
 
+    // boss spawn warning: pulsing red ring for the first 1.5 s after the boss wave fires
+    for (const e of world.enemies) {
+      if (!e.boss || e.hp <= 0) continue;
+      const at = (world.waves?.bosses || []).find((b) => b.boss === e.id)?.time;
+      const since = at === undefined ? -1 : world.time - at;
+      if (since < 0 || since > 1.5) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(world.time * 16);
+      ctx.strokeStyle = `rgba(239,68,68,${0.35 + 0.45 * pulse})`;
+      ctx.lineWidth = 3 + 3 * pulse;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r + 18 + 10 * (since / 1.5), 0, TAU);
+      ctx.stroke();
+    }
+
     ctx.restore();
 
     // hero hurt: white flash + red vignette (screen-space, after the world)
@@ -186,6 +202,11 @@ export function createRenderer(canvas) {
   function drawHero(ctx, world) {
     const h = world.hero;
     const blink = h.invuln > 0 && Math.floor(h.invuln * 20) % 2 === 0;
+    if (h.moveX || h.moveY) { // last real facing; used by the front-shield arc when idle
+      const l = Math.hypot(h.moveX, h.moveY) || 1;
+      faceX = h.moveX / l;
+      faceY = h.moveY / l;
+    }
     // mace points at the nearest enemy; swings narrow that angle with their arc
     let aim = Math.atan2(h.moveY, h.moveX);
     let best = Infinity;
@@ -208,6 +229,62 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(h.x, h.y, h.r + 8 + Math.sin(world.time * 12) * 3, 0, TAU);
       ctx.stroke();
+    }
+    // Sohrab dash: after-images trail behind, speed lines stretch back; both fade with the timer
+    const c = h.charge;
+    if (c?.active) {
+      const k = Math.max(0, Math.min(1, c.timer / c.duration));
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.rotate(Math.atan2(c.dirY, c.dirX));
+      ctx.fillStyle = '#0ea5e9';
+      for (let i = 1; i <= 4; i++) {
+        const bx = -i * 16 * (0.6 + 0.4 * k);
+        ctx.globalAlpha = k * 0.4 * (1 - i / 5);
+        ctx.beginPath();
+        ctx.moveTo(bx + 18, 0);
+        ctx.lineTo(bx - 10, 12);
+        ctx.lineTo(bx - 10, -12);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = k * 0.7;
+      for (let i = -1; i <= 1; i += 2) {
+        ctx.beginPath();
+        ctx.moveTo(-14, i * 8);
+        ctx.lineTo(-14 - 50 * k, i * 8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Gordafarid: whirling shield ring (3 rotating shield arcs) / faint front arc when idle
+    if (h.whirl?.active) {
+      const rr = h.r + 16;
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = '#ec4899';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, rr, 0, TAU);
+      ctx.stroke();
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 3; i++) {
+        const a0 = world.time * 8 + (i / 3) * TAU;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, rr, a0, a0 + 0.6);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = blink ? 0.4 : 1;
+    } else if (h.shieldFront) {
+      const fa = Math.atan2(faceY, faceX);
+      ctx.globalAlpha = 0.25;
+      ctx.strokeStyle = '#f9a8d4';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r + 10, fa - Math.PI / 3, fa + Math.PI / 3);
+      ctx.stroke();
+      ctx.globalAlpha = blink ? 0.4 : 1;
     }
     ctx.fillStyle = h.color || HERO;
     ctx.beginPath();

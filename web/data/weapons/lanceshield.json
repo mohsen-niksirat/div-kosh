@@ -3,7 +3,7 @@
   "name": "نیزه و سپر",
   "kind": "lance-shield",
   "maxLevel": 5,
-  "cooldown": 0.85,
+  "cooldown": 0.95,
   "thrustSpeed": 900,
   "frontReduce": 0.5,
   "levels": [

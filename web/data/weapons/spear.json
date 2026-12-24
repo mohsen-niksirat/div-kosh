@@ -3,11 +3,11 @@
   "name": "نیزه",
   "kind": "spear-thrust",
   "maxLevel": 5,
-  "cooldown": 0.75,
+  "cooldown": 0.65,
   "levels": [
-    { "damage": 30, "range": 120, "width": 10, "count": 1 },
-    { "damage": 42, "range": 132, "width": 10, "count": 1 },
-    { "damage": 56, "range": 144, "width": 11, "count": 1 },
+    { "damage": 33, "range": 120, "width": 10, "count": 1 },
+    { "damage": 46, "range": 132, "width": 10, "count": 1 },
+    { "damage": 62, "range": 144, "width": 11, "count": 1 },
     { "damage": 74, "range": 156, "width": 12, "count": 2 },
     { "damage": 96, "range": 170, "width": 12, "count": 2 }
   ],

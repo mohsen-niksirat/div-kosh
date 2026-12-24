@@ -28,7 +28,7 @@ function ok(cond, msg) {
 
 const sohrab = data.heroes.sohrab;
 ok(sohrab.id === 'sohrab', 'sohrab.json id');
-ok(sohrab.maxHp === 110, 'sohrab maxHp is 110');
+ok(sohrab.maxHp === 145, 'sohrab maxHp is 145');
 ok(sohrab.speed === 145, 'sohrab speed is 145');
 ok(sohrab.radius === 13, 'sohrab radius is 13');
 ok(sohrab.color === '#0ea5e9', 'sohrab color is #0ea5e9');
