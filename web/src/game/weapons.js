@@ -18,6 +18,7 @@ export function updateWeapons(world, dt, data) {
     const def = data.weapons[w.id];
     const s = def.levels[w.level - 1];
     if (def.kind === 'orbit') {
+      w.orbit = { count: s.count, radius: s.radius };
       // Simorgh: continuous orbit damage, no cooldown
       w.angle += s.spin * dt;
       const hit = w.hitSet;

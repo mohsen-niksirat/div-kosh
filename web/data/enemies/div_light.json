@@ -5,8 +5,8 @@
   "color": "#ef4444",
   "radius": 11,
   "hp": 20,
-  "speed": 78,
-  "damage": 5,
+  "speed": 70,
+  "damage": 4,
   "xp": 1,
   "score": 10
 }

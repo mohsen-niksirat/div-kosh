@@ -59,17 +59,35 @@ export function createRenderer(canvas) {
     }
 
     // enemies
-    for (const e of world.enemies) drawEnemy(ctx, e, world.hero);
+    for (const e of world.enemies) drawEnemy(ctx, e, world.hero, world.time);
 
     // bullets
     for (const b of world.bullets) drawBullet(ctx, b);
 
+    // simorgh: orbiting bird (body + wing triangles)
+    for (const w of world.hero.weapons) {
+      if (w.angle === undefined || !w.orbit) continue;
+      const s = w.orbit;
+      for (let i = 0; i < s.count; i++) {
+        drawBird(ctx, world.hero.x + Math.cos(w.angle + (i / s.count) * TAU) * s.radius, world.hero.y + Math.sin(w.angle + (i / s.count) * TAU) * s.radius, w.angle + (i / s.count) * TAU + Math.PI / 2);
+      }
+    }
+
     // hero
     drawHero(ctx, world);
 
-    // particles
+    // particles (dots) + kill rings
     for (const p of world.particles) {
       const k = 1 - p.t / p.life;
+      if (p.ring) {
+        ctx.globalAlpha = k * 0.8;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2 + 3 * k;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r + (1 - k) * 26, 0, TAU);
+        ctx.stroke();
+        continue;
+      }
       ctx.globalAlpha = k;
       ctx.fillStyle = p.color;
       ctx.beginPath();
@@ -80,9 +98,9 @@ export function createRenderer(canvas) {
 
     // floaters
     ctx.textAlign = 'center';
-    ctx.font = 'bold 13px system-ui, sans-serif';
     for (const f of world.floaters) {
-      ctx.globalAlpha = 1 - f.t / 0.9;
+      ctx.globalAlpha = Math.min(1, 2 - f.t / 0.45);
+      ctx.font = f.dmg ? 'bold 12px system-ui, sans-serif' : 'bold 13px system-ui, sans-serif';
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
     }
@@ -103,6 +121,18 @@ export function createRenderer(canvas) {
     }
 
     ctx.restore();
+
+    // hero hurt: white flash + red vignette (screen-space, after the world)
+    const hurt = world.hero.hurt > 0 ? world.hero.hurt / 0.3 : 0;
+    if (hurt > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(0.35, hurt * 0.5)})`;
+      ctx.fillRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.7);
+      g.addColorStop(0, 'rgba(239,68,68,0)');
+      g.addColorStop(1, `rgba(239,68,68,${0.55 * hurt})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
 
   function drawGrid(ctx, camera, w, h) {
@@ -165,7 +195,7 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  function drawEnemy(ctx, e, hero) {
+  function drawEnemy(ctx, e, hero, time) {
     ctx.save();
     ctx.translate(e.x, e.y);
     const flash = e.flash > 0;
@@ -187,7 +217,7 @@ export function createRenderer(canvas) {
         break;
       }
       case 'square': {
-        ctx.rotate(world.time * 0.6);
+        ctx.rotate(time * 0.6);
         ctx.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
         ctx.strokeRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
         break;
@@ -224,6 +254,40 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(e.x - w / 2, e.y - e.r - 18, w * Math.max(0, e.hp / e.maxHp), 7);
     }
+  }
+
+  function drawBird(ctx, x, y, dir) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(dir);
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 1.5;
+    // body
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-6, 5);
+    ctx.lineTo(-6, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // wings (flap)
+    const flap = Math.sin(world.time * 18) * 5;
+    ctx.beginPath();
+    ctx.moveTo(-2, 0);
+    ctx.lineTo(-8, -9 - flap);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-2, 0);
+    ctx.lineTo(-8, 9 + flap);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawBullet(ctx, b) {

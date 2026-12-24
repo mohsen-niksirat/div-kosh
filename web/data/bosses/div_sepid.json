@@ -5,10 +5,10 @@
   "color": "#e5e7eb",
   "stroke": "#374151",
   "radius": 34,
-  "hp": 1200,
+  "hp": 1600,
   "speed": 55,
-  "damage": 25,
-  "xp": 40,
+  "damage": 20,
+  "xp": 60,
   "score": 500,
   "boss": true,
   "charge": {

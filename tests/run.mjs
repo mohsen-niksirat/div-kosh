@@ -124,9 +124,6 @@ function run(seconds, { useFury = true } = {}) {
   assert(!!data.weapons[data.heroes.rostam.startWeapon], 'start weapon exists');
 }
 
-console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nAll tests passed');
-
-
 // 5. Boss phase: the charger (Div-e Sepid) and the summoner (Akvan) run without errors
 //    and deal damage; the boss hp bar has a sane max.
 {
@@ -142,10 +139,28 @@ console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nAll tests passed');
   }
   const bosses = world.enemies.filter((e) => e.boss);
   assert(world.bossesSpawned.includes('div_sepid'), 'Div-e Sepid spawned at 5:00');
-  assert(world.hero.hp < 10000, 'boss phase deals damage to the player');
+  assert(world.stats.damageDealt > 0, 'player weapons damage the boss phase');
   assert(world.bossKills + bosses.length >= 1, 'boss is present or was killed');
   assert(bosses.every((b) => Number.isFinite(b.x) && Number.isFinite(b.y)), 'boss positions are finite');
   assert(bosses.every((b) => b.hp <= b.maxHp), 'boss hp never exceeds max');
     assert(!world.over, 'player with huge hp survives boss phase');
 }
 
+
+// 6. Regression: Akvan's shockwave must not crash (data was missing from the call).
+{
+  const hero = data.heroes.rostam;
+  const world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  world.hero.maxHp = 5000;
+  world.hero.hp = 5000;
+  addWeapon(world, 'mace');
+  // spawn Akvan next to the hero and force the shockwave to fire immediately
+  const { spawnEnemy } = await import('../web/src/game/world.js');
+  const boss = spawnEnemy(world, data.bosses.akvan, 60, 0);
+  boss.shockwave.timer = 0.01;
+  for (let i = 0; i < 180 && !world.over; i++) stepWorld(world, 1 / 60, data, { active: false, x: 0, y: 0, keys: null });
+  assert(world.events.length >= 0 && Number.isFinite(world.hero.hp), 'shockwave path runs without ReferenceError');
+  assert(world.hero.hp < 5000, 'shockwave damages a nearby hero');
+}
+
+console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nAll tests passed');

@@ -1,7 +1,7 @@
 // Bullets (player + hostile), pickups (xp / coin / heal) and timed effects.
 
 import { dist2 } from '../core/engine.js';
-import { damageEnemy, heroMods } from './world.js';
+import { damageEnemy, heroMods, emit } from './world.js';
 import { hurtHero } from './hero.js';
 
 export function updateBullets(world, dt, data) {
@@ -51,6 +51,7 @@ export function updatePickups(world, dt, data) {
       if (p.kind === 'xp') gainXp(world, p.value, data);
       else if (p.kind === 'coin') world.coins += p.value;
       else if (p.kind === 'heal') h.hp = Math.min(h.maxHp, h.hp + p.value);
+      emit(world, 'pickup', { kind: p.kind });
       world.floaters.push({ x: p.x, y: p.y, text: p.kind === 'xp' ? '' : p.kind === 'coin' ? `+${p.value} سکه` : `+${p.value} جان`, t: 0, color: p.kind === 'heal' ? '#4ade80' : '#fbbf24' });
     }
   }

@@ -5,21 +5,21 @@
   "color": "#1f2937",
   "stroke": "#fbbf24",
   "radius": 44,
-  "hp": 3200,
+  "hp": 2400,
   "speed": 48,
-  "damage": 35,
-  "xp": 100,
+  "damage": 28,
+  "xp": 150,
   "score": 1500,
   "boss": true,
   "summon": {
-    "cooldown": 9,
-    "count": 8,
+    "cooldown": 11,
+    "count": 5,
     "enemy": "div_light"
   },
   "shockwave": {
     "cooldown": 7,
     "windup": 0.9,
     "radius": 170,
-    "damage": 30
+    "damage": 24
   }
 }

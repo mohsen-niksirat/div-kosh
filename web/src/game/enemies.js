@@ -54,7 +54,7 @@ export function updateEnemies(world, dt, data) {
         emit(world, 'summon', { name: e.def.name });
       }
     }
-    if (e.shockwave) updateShockwave(world, e, dt);
+    if (e.shockwave) updateShockwave(world, e, dt, data);
 
     // contact damage
     if (!e.exploder && d < e.r + h.r && e.charge?.state !== 'windup') {
@@ -135,7 +135,7 @@ function updateCharger(world, e, dt, d, nx, ny, data) {
   }
 }
 
-function updateShockwave(world, e, dt) {
+function updateShockwave(world, e, dt, data) {
   const s = e.shockwave;
   if (s.state === 'idle') {
     s.timer -= dt;

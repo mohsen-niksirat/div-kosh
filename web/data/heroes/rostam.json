@@ -3,7 +3,7 @@
   "name": "رستم",
   "title": "پهلوان ایران",
   "color": "#d97706",
-  "maxHp": 100,
+  "maxHp": 160,
   "speed": 120,
   "radius": 14,
   "startWeapon": "mace",

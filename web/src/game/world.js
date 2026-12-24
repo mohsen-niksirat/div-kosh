@@ -126,6 +126,16 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0) {
   e.hp -= dmg;
   e.flash = 0.12;
   world.stats.damageDealt += dmg;
+  // floating damage number; merge with a recent one on the same enemy to avoid spam
+  const prev = e.floater;
+  if (prev && world.time - prev.t0 < 0.15) {
+    prev.text = String(Math.round((Number(prev.text) || 0) + dmg));
+    prev.t = 0;
+    prev.t0 = world.time;
+  } else {
+    e.floater = { x: e.x, y: e.y - e.r, text: String(Math.round(dmg)), t: 0, t0: world.time, color: '#f8fafc', dmg: true };
+    world.floaters.push(e.floater);
+  }
   if (knockback && !e.boss) {
     const len = Math.hypot(e.x - srcX, e.y - srcY) || 1;
     e.kbx = ((e.x - srcX) / len) * knockback;
@@ -147,6 +157,8 @@ export function killEnemy(world, e, data) {
     world.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.4, t: 0, color: e.def.color, r: 2 + Math.random() * 3 });
   }
   world.floaters.push({ x: e.x, y: e.y - e.r, text: `+${e.def.score}`, t: 0, color: '#fbbf24' });
+  // short expanding ring marking the kill
+  world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.6 : 0.3, t: 0, color: '#fde68a', r: e.r, ring: true });
   world.pickups.push({ x: e.x, y: e.y, kind: 'xp', value: e.def.xp, r: 5, t: 0 });
   if (e.boss) {
     world.bossKills++;

@@ -3,6 +3,10 @@
 
 import { writeSave } from '../core/save.js';
 
+// Persian names for weapon ids (fallback when data.weapons has no entry).
+const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ' };
+const MAX_FURY_CHARGES = 3;
+
 export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
   const $ = (id) => document.getElementById(id);
   const screens = {
@@ -21,24 +25,61 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
     return Number(n || 0).toLocaleString('fa-IR');
   }
 
+  /** m:ss clock with Persian digits */
+  function clock(t) {
+    const s = Math.floor(t);
+    return `${fmt(Math.floor(s / 60))}:${fmt(String(s % 60).padStart(2, '0'))}`;
+  }
+
+  function weaponName(id) {
+    return data.weapons?.[id]?.name || WEAPON_NAMES[id] || id;
+  }
+
+  function weaponMax(id) {
+    return data.weapons?.[id]?.maxLevel || 5;
+  }
+
+  /** level of a meta upgrade, clamped to its maxLevel */
+  function metaLevel(u) {
+    return Math.min(save.meta[u.id] || 0, u.maxLevel);
+  }
+
+  /** "۵۰٪ جان" style description of the effect at a given level */
+  function metaEffect(u, lv) {
+    if (u.id === 'second_weapon') return lv > 0 ? 'سلاح دوم فعال است' : 'غیرفعال';
+    return `${fmt(Math.round(u.value * lv * 100))}٪ ${u.name}`;
+  }
+
   function renderHome() {
     $('coins').textContent = fmt(save.coins);
     $('best').textContent = fmt(save.bestScore);
-    $('best-time').textContent = `${Math.floor(save.bestTime / 60)}:${String(Math.floor(save.bestTime % 60)).padStart(2, '0')}`;
+    $('best-time').textContent = clock(save.bestTime);
     $('total-kills').textContent = fmt(save.totalKills);
     const list = $('meta-list');
     list.innerHTML = '';
     for (const u of data.meta.upgrades) {
-      const lv = save.meta[u.id] || 0;
+      const lv = metaLevel(u);
+      const maxed = lv >= u.maxLevel;
       const cost = Math.round(u.baseCost * Math.pow(u.costGrowth, lv));
+      const affordable = save.coins >= cost;
       const row = document.createElement('div');
-      row.className = 'meta-row' + (lv >= u.maxLevel ? ' maxed' : '');
+      row.className = 'meta-row' + (maxed ? ' maxed' : '');
+      const effect = lv === 0 ? 'اثر فعلی: ندارد' : `اثر فعلی: ${metaEffect(u, lv)}`;
+      const next = maxed
+        ? ''
+        : `<span class="meta-next">سطح بعد: ${metaEffect(u, lv + 1)} — <b>${fmt(cost)} سکه</b></span>`;
       row.innerHTML = `
-        <div class="meta-info"><strong>${u.name}</strong><span>${u.desc}</span></div>
-        <div class="meta-lv">${'●'.repeat(lv)}${'○'.repeat(u.maxLevel - lv)}</div>
-        <button class="btn small" ${lv >= u.maxLevel || save.coins < cost ? 'disabled' : ''}>${lv >= u.maxLevel ? 'کامل' : `${fmt(cost)} سکه`}</button>`;
+        <div class="meta-info">
+          <strong>${u.name}</strong>
+          <span class="meta-effect">${effect}</span>
+          ${next}
+        </div>
+        <div class="meta-buy">
+          <span class="meta-lv">${'●'.repeat(lv)}${'○'.repeat(u.maxLevel - lv)}</span>
+          <button class="btn small" ${maxed || !affordable ? 'disabled' : ''}>${maxed ? 'کامل' : `${fmt(cost)} سکه`}</button>
+        </div>`;
       row.querySelector('button').onclick = () => {
-        if (lv >= u.maxLevel || save.coins < cost) return;
+        if (maxed || save.coins < cost) return;
         save.coins -= cost;
         save.meta[u.id] = lv + 1;
         writeSave(save);
@@ -61,13 +102,18 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
     $('hud-fury-face').textContent = f.active ? '🔥' : '⚔️';
     $('hud-fury').classList.toggle('active', f.active);
     $('hud-fury').classList.toggle('empty', f.charges <= 0 && !f.active);
-    const charges = 3;
-    $('hud-fury-count').textContent = '●'.repeat(f.charges) + '○'.repeat(Math.max(0, charges - f.charges));
-  }
-
-  function clock(t) {
-    const s = Math.floor(t);
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('hud-fury-count').textContent = '●'.repeat(f.charges) + '○'.repeat(Math.max(0, MAX_FURY_CHARGES - f.charges));
+    // weapon chips under the XP bar (rebuilt only when the set or a level changes)
+    const box = $('hud-weapons');
+    if (box) {
+      const key = h.weapons.map((w) => `${w.id}:${w.level}`).join('|');
+      if (box.dataset.key !== key) {
+        box.dataset.key = key;
+        box.innerHTML = h.weapons
+          .map((w) => `<span class="hud-weapon">${weaponName(w.id)} <b>سطح ${fmt(w.level)}</b></span>`)
+          .join('');
+      }
+    }
   }
 
   function showLevelUp(choices) {
@@ -105,6 +151,18 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
     $('res-score').textContent = fmt(Math.floor(world.score));
     $('res-coins').textContent = `+${fmt(coinsEarned)}`;
     $('res-best').style.display = isBest ? 'block' : 'none';
+    // compact list of weapons acquired this run, with their levels
+    const box = $('res-weapons');
+    if (box) {
+      const list = world.hero?.weapons || [];
+      box.hidden = list.length === 0;
+      box.innerHTML = list
+        .map((w) => {
+          const max = weaponMax(w.id);
+          return `<span class="res-weapon${w.level >= max ? ' maxed' : ''}">${weaponName(w.id)} <span>سطح</span> <b>${fmt(w.level)}</b></span>`;
+        })
+        .join('');
+    }
     renderHome();
   }
 

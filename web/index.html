@@ -13,21 +13,33 @@
     <!-- HOME -->
     <section id="screen-home" class="screen active">
       <header class="home-head">
+        <svg class="ornament" viewBox="0 0 200 12" aria-hidden="true" focusable="false">
+          <path d="M4 6h72" stroke="#92400e" stroke-width="1" stroke-linecap="round" />
+          <path d="M124 6h72" stroke="#92400e" stroke-width="1" stroke-linecap="round" />
+          <path d="M100 0l9 6-9 6-9-6z" fill="#fbbf24" />
+          <circle cx="80" cy="6" r="2" fill="#d97706" />
+          <circle cx="120" cy="6" r="2" fill="#d97706" />
+        </svg>
         <h1 class="logo">دیوکُش</h1>
         <p class="tagline">نبرد رستم با دیوان شاهنامه</p>
       </header>
+      <p class="howto">
+        <span><b>حرکت:</b> انگشت یا کلیدهای WASD</span>
+        <span><b>سلاح‌ها:</b> خودکار شلیک می‌کنند</span>
+        <span><b>هر سطح:</b> یکی از ۳ ارتقا را انتخاب کن</span>
+        <span><b>دکمه‌ی خشم:</b> سه بار در هر دست</span>
+      </p>
       <div class="stats">
         <div><span class="label">سکه</span><strong id="coins">۰</strong></div>
         <div><span class="label">بهترین امتیاز</span><strong id="best">۰</strong></div>
-        <div><span class="label">طولانی‌ترین بقا</span><strong id="best-time">0:00</strong></div>
+        <div><span class="label">طولانی‌ترین بقا</span><strong id="best-time">۰:۰۰</strong></div>
         <div><span class="label">کشتار کل</span><strong id="total-kills">۰</strong></div>
       </div>
-      <button id="btn-play" class="btn primary big">⚔️ شروع نبرد</button>
+      <button id="btn-play" class="btn primary big">شروع نبرد</button>
       <h2 class="section-title">ارتقای دائمی</h2>
       <div id="meta-list" class="meta-list"></div>
       <footer class="home-foot">
         <button id="btn-sound" class="btn small">🔊 صدا</button>
-        <span class="hint">با انگشت بکش یا با کلیدهای WASD حرکت کن</span>
       </footer>
     </section>
 
@@ -37,15 +49,16 @@
       <div class="hud top">
         <div class="hp-bar"><div id="hud-hp"></div></div>
         <div class="xp-bar"><div id="hud-xp"></div></div>
+        <div id="hud-weapons" class="hud-weapons"></div>
         <div class="hud-row">
-          <span id="hud-time">0:00</span>
+          <span id="hud-time">۰:۰۰</span>
           <span>🪙 <b id="hud-coins">۰</b></span>
           <span>💀 <b id="hud-kills">۰</b></span>
           <span>⭐ <b id="hud-score">۰</b></span>
           <span>سطح <b id="hud-level">۱</b></span>
         </div>
       </div>
-      <button id="hud-fury" class="fury" title="خشم رستم">
+      <button id="hud-fury" class="fury" title="خشم رستم" aria-label="خشم رستم">
         <span id="hud-fury-face">🔥</span>
         <span id="hud-fury-count">●●●</span>
       </button>
@@ -61,10 +74,11 @@
       <h2 id="res-title">پایان نبرد</h2>
       <p id="res-sub"></p>
       <div id="res-best" class="new-best">🏆 رکورد جدید!</div>
+      <div id="res-weapons" class="res-weapons"></div>
       <div class="stats">
         <div><span class="label">امتیاز</span><strong id="res-score">۰</strong></div>
         <div><span class="label">کشتار</span><strong id="res-kills">۰</strong></div>
-        <div><span class="label">زمان</span><strong id="res-time">0:00</strong></div>
+        <div><span class="label">زمان</span><strong id="res-time">۰:۰۰</strong></div>
         <div><span class="label">سکه</span><strong id="res-coins">۰</strong></div>
       </div>
       <button id="btn-again" class="btn primary big">دوباره</button>

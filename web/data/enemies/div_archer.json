@@ -14,6 +14,6 @@
     "keepDistance": 170,
     "cooldown": 2.2,
     "arrowSpeed": 220,
-    "arrowDamage": 8
+    "arrowDamage": 6
   }
 }

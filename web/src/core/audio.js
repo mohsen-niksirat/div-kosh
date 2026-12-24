@@ -26,6 +26,8 @@ function tone(freq, dur, type = 'square', gain = 0.05, slide = 0) {
   o.stop(t + dur);
 }
 
+let lastPickup = 0;
+
 export const sfx = {
   mute() {
     muted = true;
@@ -45,5 +47,16 @@ export const sfx = {
   },
   explode() {
     tone(60, 0.35, 'square', 0.08, -40);
+  },
+  levelup() {
+    tone(523, 0.12, 'square', 0.05);
+    setTimeout(() => tone(784, 0.22, 'square', 0.05), 110);
+  },
+  pickup() {
+    if (!ctx || muted) return;
+    const now = ctx.currentTime;
+    if (now - lastPickup < 0.08) return;
+    lastPickup = now;
+    tone(880, 0.07, 'sine', 0.04, 440);
   },
 };

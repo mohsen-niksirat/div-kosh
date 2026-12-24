@@ -91,6 +91,7 @@ function main(data) {
         stepWorld(world, dt, data, input());
         if (world.pendingLevelUps > 0 && !world.over) {
           loop.pause();
+          if (audioOn) sfx.levelup();
           (async () => {
             while (world.pendingLevelUps > 0 && !world.over) {
               const choice = await ui.choose(rollChoices(world, data));
@@ -105,6 +106,7 @@ function main(data) {
             else if (ev.type === 'bossSpawn') sfx.boss();
             else if (ev.type === 'fury') sfx.fury();
             else if (ev.type === 'explode') sfx.explode();
+            else if (ev.type === 'pickup') sfx.pickup();
           }
           if (ev.type === 'death' || ev.type === 'victory') endRun();
         }
