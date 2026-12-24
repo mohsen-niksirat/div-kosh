@@ -190,11 +190,17 @@ export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocke
       const el = document.createElement('button');
       el.className = 'choice';
       el.innerHTML = `<span class="choice-kind">${c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی'}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
-      el.onclick = () => {
+      let picked = false;
+      const pick = (e) => {
+        if (picked) return;
+        picked = true;
+        e.preventDefault();
         modal.classList.remove('active');
         choiceResolve?.(i);
         choiceResolve = null;
       };
+      el.addEventListener('pointerup', pick);
+      el.addEventListener('click', pick);
       box.appendChild(el);
     });
   }
@@ -202,7 +208,8 @@ export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocke
   function choose(choices) {
     showLevelUp(choices);
     return new Promise((resolve) => {
-      choiceResolve = resolve;
+      // resolve with the chosen object (not its index) — main.js passes it to applyChoice
+      choiceResolve = (i) => resolve(choices[i]);
     });
   }
 

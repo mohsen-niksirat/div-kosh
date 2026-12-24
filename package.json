@@ -5,9 +5,10 @@
   "type": "module",
   "description": "Ø¯ÛŒÙˆÚ©ÙØ´ â€” Ù†Ø¨Ø±Ø¯ Ø±Ø³ØªÙ… Ø¨Ø§ Ø¯ÛŒÙˆØ§Ù† Ø´Ø§Ù‡Ù†Ø§Ù…Ù‡ (web arcade, Telegram Mini App later)",
   "scripts": {
-    "test": "node tests/run.mjs && node tests/hero.test.mjs && node tests/daily.test.mjs && node tests/records.test.mjs && node tests/camera.test.mjs",
+    "test": "node tests/run.mjs && node tests/hero.test.mjs && node tests/daily.test.mjs && node tests/records.test.mjs && node tests/camera.test.mjs && node tests/picker.test.mjs && node tests/picker-e2e.test.mjs",
     "dev": "npx --yes serve web -l 5173"
   }
 }
+
 
 

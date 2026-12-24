@@ -61,18 +61,28 @@ export function rollChoices(world, data, rng = Math.random) {
     if (w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 3 });
   }
   const owned = new Set(h.weapons.map((w) => w.id));
+  const newWeapons = [];
   if (h.weapons.length < 4) {
     for (const id of Object.keys(data.weapons)) {
-      if (!owned.has(id)) pool.push({ type: 'new-weapon', id, name: data.weapons[id].name, desc: 'سلاح جدید', weight: 2 });
+      if (!owned.has(id)) newWeapons.push({ type: 'new-weapon', id, name: data.weapons[id].name, desc: 'سلاح جدید', weight: 2 });
     }
+    pool.push(...newWeapons);
   }
   for (const p of data.upgrades.passives) {
     const lv = h.passives[p.id] || 0;
     if (lv < p.maxLevel) pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1 });
   }
 
+  // Guarantee: until the hero holds 3 weapons, a level-up always offers a new weapon.
+  // (Otherwise a player can be stuck with one weapon if the weighted roll skips it.)
   const out = [];
   const copy = pool.slice();
+  if (h.weapons.length < 3 && newWeapons.length) {
+    const pick = newWeapons[Math.floor(rng() * newWeapons.length)];
+    out.push(pick);
+    const idx = copy.indexOf(pick);
+    if (idx >= 0) copy.splice(idx, 1);
+  }
   while (out.length < 3 && copy.length) {
     let total = 0;
     for (const c of copy) total += c.weight;

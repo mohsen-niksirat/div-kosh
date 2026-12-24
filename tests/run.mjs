@@ -163,4 +163,20 @@ function run(seconds, { useFury = true } = {}) {
   assert(world.hero.hp < 5000, 'shockwave damages a nearby hero');
 }
 
+
+// 7. Level-up always offers a new weapon until the hero holds 3 (fixes "only one weapon")
+{
+  const hero = data.heroes.rostam;
+  const world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  addWeapon(world, 'mace');
+  for (let round = 0; round < 2; round++) {
+    const c = rollChoices(world, data);
+    assert(c.some((x) => x.type === 'new-weapon'), `level-up ${round + 1} offers a new weapon`);
+    applyChoice(world, c.find((x) => x.type === 'new-weapon'), data);
+  }
+  assert(world.hero.weapons.length === 3, 'hero reaches 3 weapons after two level-ups');
+  const c3 = rollChoices(world, data);
+  assert(c3.length === 3, 'three choices offered');
+}
+
 console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nAll tests passed');
