@@ -1,6 +1,6 @@
 // Hero movement, fury (special) and damage intake.
 
-import { heroMods, emit, burst } from './world.js';
+import { heroMods, emit, burst, nearestEnemy, damageEnemy } from './world.js';
 
 export function moveHero(world, dt, data, input) {
   const h = world.hero;
@@ -34,19 +34,41 @@ export function moveHero(world, dt, data, input) {
     h.moveY = my;
   }
 
-  // Fury
-  if (h.fury.active) {
+  // Fury (Rostam)
+  if (h.fury?.active) {
     h.fury.timer -= dt;
     if (h.fury.timer <= 0) h.fury.active = false;
   }
+  // Charge dash (Sohrab): the hero flies a fixed distance in a straight line, is
+  // invulnerable, and damages every enemy passed through.
+  if (h.charge?.active) {
+    const c = h.charge;
+    const step = Math.min(dt, c.timer);
+    h.x += c.dirX * c.speed * step;
+    h.y += c.dirY * c.speed * step;
+    c.timer -= dt;
+    for (const e of world.enemies) {
+      if (e.dead || c.hit.has(e)) continue;
+      const reach = h.r + e.r + 4;
+      if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 < reach * reach) {
+        c.hit.add(e);
+        damageEnemy(world, e, c.dmg, data, h.x - c.dirX * 20, h.y - c.dirY * 20, 60);
+      }
+    }
+    if (c.timer <= 0) {
+      c.active = false;
+      c.hit = new Set();
+      burst(world, h.x, h.y, '#0ea5e9', 10, 180);
+    }
+  }
+  if (h.charge && !h.charge.active && h.charge.cooldown > 0) h.charge.cooldown -= dt;
   h.invuln = Math.max(0, h.invuln - dt);
   h.hurt = Math.max(0, h.hurt - dt);
 }
 
 export function activateFury(world) {
   const f = world.hero.fury;
-  if (f.active || f.charges <= 0 || world.over) return false;
-  f.charges--;
+  if (f.active || f.charges <= 0 || world.over) return false;  f.charges--;
   f.active = true;
   f.timer = f.duration;
   world.stats.furyUsed++;
@@ -56,9 +78,46 @@ export function activateFury(world) {
   return true;
 }
 
+/**
+ * Sohrab's special «یال‌تازان»: dash forward ~`distance` px over `duration` s,
+ * invulnerable, damaging enemies passed through. Costs one of `charges` charges
+ * (no regeneration) and must wait `cooldown` s between uses.
+ */
+export function activateCharge(world) {
+  const h = world.hero;
+  const c = h.charge;
+  if (!c || c.active || c.charges <= 0 || c.cooldown > 0 || world.over) return false;
+  // Face the movement direction; when idle, face the nearest enemy (like the mace).
+  let dx = h.moveX;
+  let dy = h.moveY;
+  if (!dx && !dy) {
+    const t = nearestEnemy(world, h.x, h.y);
+    if (t) {
+      const d = Math.hypot(t.x - h.x, t.y - h.y) || 1;
+      dx = (t.x - h.x) / d;
+      dy = (t.y - h.y) / d;
+    }
+  }
+  const len = Math.hypot(dx, dy) || 1;
+  c.dirX = dx / len;
+  c.dirY = dy / len;
+  c.speed = c.distance / c.duration;
+  c.timer = c.duration;
+  c.active = true;
+  c.hit = new Set();
+  c.charges--;
+  c.cooldown = c.cooldownMax;
+  h.invuln = Math.max(h.invuln, c.duration + 0.05);
+  h.chargeDir = { x: c.dirX, y: c.dirY };
+  world.shake = 0.25;
+  burst(world, h.x, h.y, '#0ea5e9', 14, 200);
+  emit(world, 'charge');
+  return true;
+}
+
 export function hurtHero(world, amount, data) {
   const h = world.hero;
-  if (h.invuln > 0 || h.fury.active || world.over) return false;
+  if (h.invuln > 0 || h.fury?.active || h.charge?.active || world.over) return false;
   h.hp -= amount;
   h.invuln = 0.5;
   h.hurt = 0.3;

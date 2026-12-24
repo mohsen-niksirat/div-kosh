@@ -4,17 +4,20 @@ import { startLoop, createPointer, keyboard } from './core/engine.js';
 import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice } from './game/step.js';
-import { activateFury } from './game/hero.js';
+import { activateFury, activateCharge } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
 import { createUI } from './ui/ui.js';
 import { initAudio, sfx } from './core/audio.js';
+import { getDailyKey, getDailyConfig, applyDaily, dailyScore } from './game/daily.js';
 
 const INDEX = [
   'heroes/rostam.json',
+  'heroes/sohrab.json',
   'weapons/mace.json',
   'weapons/bow.json',
   'weapons/dagger.json',
   'weapons/simorgh.json',
+  'weapons/spear.json',
   'enemies/div_light.json',
   'enemies/div_heavy.json',
   'enemies/div_archer.json',
@@ -24,7 +27,30 @@ const INDEX = [
   'waves.json',
   'upgrades.json',
   'meta.json',
+  'daily.json',
+  'heroes/sohrab.json',
+  'weapons/spear.json',
 ];
+
+const HERO_KEY = 'divkosh.heroId';
+
+/** Selected hero id from localStorage ('divkosh.heroId'); defaults to rostam. */
+function loadHeroId() {
+  try {
+    const id = localStorage.getItem(HERO_KEY);
+    return id === 'sohrab' || id === 'rostam' ? id : 'rostam';
+  } catch {
+    return 'rostam';
+  }
+}
+
+function saveHeroId(id) {
+  try {
+    localStorage.setItem(HERO_KEY, id);
+  } catch {
+    /* storage unavailable: selection lasts for this session only */
+  }
+}
 
 async function loadData() {
   const data = { heroes: {}, weapons: {}, enemies: {}, bosses: {} };
@@ -34,7 +60,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily') data[dir] = j;
       else data[dir][file] = j;
     })
   );
@@ -51,13 +77,25 @@ function main(data) {
   let loop = null;
   let coinsEarned = 0;
   let audioOn = save.sound;
+  let dailyCfg = null; // set for the duration of a daily-challenge run
+  const dailyOfToday = () => getDailyConfig(getDailyKey(), data.daily);
 
   initAudio();
-  const heroDef = data.heroes.rostam;
+  let heroId = loadHeroId();
+  const heroDef = () => data.heroes[heroId] || data.heroes.rostam;
+  const isUnlocked = (id) => id === 'rostam' || !!save.meta.unlock_sohrab;
 
   const ui = createUI({
     save,
     data,
+    getHeroId: () => heroId,
+    isHeroUnlocked: isUnlocked,
+    onSelectHero: (id) => {
+      if (!isUnlocked(id)) return;
+      heroId = id;
+      saveHeroId(id);
+      ui.renderHome();
+    },
     onPlay: startRun,
     onSoundToggle: (on) => {
       audioOn = on;
@@ -69,20 +107,36 @@ function main(data) {
   ui.show('home');
   ui.renderHome();
   showTutorialOnce();
+  const dailyBtn = document.getElementById('btn-daily');
+  if (dailyBtn) {
+    const d = dailyOfToday();
+    const mult = d.modifiers?.scoreMult ?? 1;
+    dailyBtn.innerHTML = `<span class="daily-title">${d.label}</span><span class="daily-desc">${d.name} · امتیاز ×${fmtDaily(mult)} · ${heroNameOf(d.hero)}</span>`;
+  }
+
+  function fmtDaily(n) {
+    return Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 1 });
+  }
+  function heroNameOf(id) {
+    return data.heroes[id]?.name || 'رستم';
+  }
 
   function input() {
     return { active: pointer.active, x: pointer.x - canvas.clientWidth / 2 + (world?.hero.x ?? 0), y: pointer.y - canvas.clientHeight / 2 + (world?.hero.y ?? 0), keys };
   }
 
 
-  function startRun() {
-    const hero = heroDef;
+  function startRun(mode = 'normal') {
+    const cfg = mode === 'daily' ? dailyOfToday() : null;
+    const hero = cfg && data.heroes[cfg.hero] && isUnlocked(cfg.hero) ? data.heroes[cfg.hero] : heroDef();
     world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: save.meta });
     const mods = heroMods(world, data);
     world.hero.maxHp = Math.round(hero.maxHp * mods.maxHp);
     world.hero.hp = world.hero.maxHp;
     addWeapon(world, hero.startWeapon);
     if (save.meta.second_weapon) addWeapon(world, 'bow');
+    dailyCfg = cfg;
+    if (cfg) applyDaily(world, cfg);
     coinsEarned = 0;
     ui.show('game');
     renderer.resize();
@@ -106,7 +160,7 @@ function main(data) {
           if (audioOn) {
             if (ev.type === 'hurt') sfx.hit();
             else if (ev.type === 'bossSpawn') sfx.boss();
-            else if (ev.type === 'fury') sfx.fury();
+            else if (ev.type === 'fury' || ev.type === 'charge') sfx.fury();
             else if (ev.type === 'explode') sfx.explode();
             else if (ev.type === 'pickup') sfx.pickup();
           }
@@ -126,8 +180,12 @@ function main(data) {
     loop?.stop();
     loop = null;
     const w = world;
-    const score = Math.floor(w.score);
-    coinsEarned = Math.round(w.coins * (1 + (save.meta.greed || 0) * 0.1));
+    const rawScore = Math.floor(w.score);
+    const score = dailyCfg ? Math.floor(dailyScore(rawScore, dailyCfg)) : rawScore;
+    const cfg = dailyCfg;
+    dailyCfg = null;
+    const mult = cfg ? cfg.modifiers.scoreMult : 1;
+    coinsEarned = Math.round(w.coins * mult * (1 + (save.meta.greed || 0) * 0.1));
     const isBest = score > save.bestScore;
     save.coins += coinsEarned;
     save.runs++;
@@ -135,10 +193,14 @@ function main(data) {
     if (isBest) save.bestScore = score;
     if (w.time > save.bestTime) save.bestTime = w.time;
     writeSave(save);
-    setTimeout(() => ui.showResult(w, coinsEarned, isBest), 900);
+    setTimeout(() => ui.showResult(w, coinsEarned, isBest, { daily: cfg, score }), 900);
   }
 
-  window.__game = { activateFury: () => world && activateFury(world) };
+  window.__game = {
+    activateFury: () => world && activateFury(world),
+    // used by the HUD special button: runs whichever special the active hero has
+    activateSpecial: () => world && (world.hero.charge ? activateCharge(world) : activateFury(world)),
+  };
 }
 
 // One-time first-run hint. Hidden until dismissed; never blocks the home screen afterwards.

@@ -1,0 +1,19 @@
+{
+  "id": "sohrab",
+  "name": "سهراب",
+  "title": "یال‌تازان توران",
+  "color": "#0ea5e9",
+  "maxHp": 110,
+  "speed": 145,
+  "radius": 13,
+  "startWeapon": "spear",
+  "special": {
+    "id": "charge",
+    "name": "یال‌تازان",
+    "charges": 3,
+    "damage": 45,
+    "distance": 220,
+    "duration": 0.25,
+    "cooldown": 8
+  }
+}

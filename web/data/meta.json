@@ -5,6 +5,7 @@
     { "id": "might", "name": "آسیب", "desc": "۵٪ آسیب بیشتر", "maxLevel": 5, "value": 0.05, "baseCost": 50, "costGrowth": 1.6 },
     { "id": "swiftness", "name": "سرعت", "desc": "۳٪ سرعت بیشتر", "maxLevel": 5, "value": 0.03, "baseCost": 40, "costGrowth": 1.6 },
     { "id": "greed", "name": "جذب گنج", "desc": "۱۰٪ سکه بیشتر", "maxLevel": 5, "value": 0.1, "baseCost": 60, "costGrowth": 1.6 },
-    { "id": "second_weapon", "name": "سلاح دوم", "desc": "شروع با یک سلاح اضافه", "maxLevel": 1, "value": 1, "baseCost": 300, "costGrowth": 1 }
+    { "id": "second_weapon", "name": "سلاح دوم", "desc": "شروع با یک سلاح اضافه", "maxLevel": 1, "value": 1, "baseCost": 300, "costGrowth": 1 },
+    { "id": "unlock_sohrab", "name": "سهراب", "desc": "قهرمان دوم: نیزه‌باز تند و کم‌جان با یال‌تازان", "maxLevel": 1, "value": 1, "baseCost": 400, "costGrowth": 1 }
   ]
 }

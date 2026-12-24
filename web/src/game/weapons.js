@@ -9,6 +9,7 @@ const FIRE = {
   'projectile-nearest': fireNearest,
   'projectile-direction': fireDirection,
   orbit: fireOrbit,
+  'spear-thrust': fireSpearThrust,
 };
 
 export function updateWeapons(world, dt, data) {
@@ -95,5 +96,32 @@ function fireDirection(world, w, def, s, data) {
 
 function fireOrbit() {
   // handled continuously in updateWeapons
+}
+
+// Sohrab's spear: a quick piercing thrust in the facing direction.
+// Like the mace it aims at the nearest enemy when one is close; otherwise it thrusts
+// straight ahead. The thrust is a short, fast, wide "lunge" bullet so the renderer
+// draws it like any other projectile.
+function fireSpearThrust(world, w, def, s, data) {
+  const h = world.hero;
+  const target = nearestEnemy(world, h.x, h.y, s.range + 80);
+  const base = target ? Math.atan2(target.y - h.y, target.x - h.x) : Math.atan2(h.moveY, h.moveX);
+  for (let i = 0; i < s.count; i++) {
+    const off = s.count > 1 ? (i - (s.count - 1) / 2) * 18 : 0;
+    world.bullets.push({
+      x: h.x - Math.sin(base) * off,
+      y: h.y + Math.cos(base) * off,
+      vx: Math.cos(base) * def.thrustSpeed,
+      vy: Math.sin(base) * def.thrustSpeed,
+      r: s.width / 2,
+      dmg: s.damage,
+      life: s.range / def.thrustSpeed,
+      pierce: 99,
+      hostile: false,
+      color: '#7dd3fc',
+      shape: 'knife',
+      angle: base,
+    });
+  }
 }
 

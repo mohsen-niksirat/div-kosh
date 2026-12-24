@@ -2,6 +2,7 @@
 // and releases bosses at their scheduled times.
 
 import { spawnAtEdge, emit } from './world.js';
+import { dailySpawnHook } from './daily.js';
 
 export function waveFor(waves, time) {
   const list = waves.minutes;
@@ -39,6 +40,6 @@ export function updateWaves(world, dt, data, rng = Math.random) {
   if (world.spawnTimer <= 0 && world.enemies.length < cfg.maxEnemies) {
     world.spawnTimer = cfg.spawnEvery;
     const id = pickWeighted(cfg.mix, rng);
-    spawnAtEdge(world, data.enemies[id], rng);
+    spawnAtEdge(world, dailySpawnHook(world, data.enemies[id]), rng);
   }
 }

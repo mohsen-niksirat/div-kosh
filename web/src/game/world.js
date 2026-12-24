@@ -14,6 +14,7 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
       hp: hero.maxHp,
       maxHp: hero.maxHp,
       speed: hero.speed,
+      color: hero.color || '#d97706',
       moveX: 1,
       moveY: 0,
       level: 1,
@@ -21,7 +22,31 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
       xpNext: upgrades.xpToLevel[0],
       weapons: [],
       passives: {},
-      fury: { charges: hero.special.charges, active: false, timer: 0, duration: hero.special.duration, mult: hero.special.damageMultiplier },
+      // Both special slots always exist (the renderer reads h.fury.active directly);
+      // only the hero's own special is armed, the other stays inactive with 0 charges.
+      fury: {
+        charges: hero.special.id === 'fury' ? hero.special.charges : 0,
+        active: false,
+        timer: 0,
+        duration: hero.special.id === 'fury' ? hero.special.duration : 0,
+        mult: hero.special.id === 'fury' ? hero.special.damageMultiplier : 1,
+      },
+      charge: hero.special.id === 'charge'
+        ? {
+            charges: hero.special.charges,
+            active: false,
+            timer: 0,
+            duration: hero.special.duration,
+            distance: hero.special.distance,
+            dmg: hero.special.damage,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            dirX: 0,
+            dirY: 0,
+            speed: 0,
+            hit: new Set(),
+          }
+        : null,
       invuln: 0,
       hurt: 0,
     },
@@ -56,6 +81,8 @@ export function emit(world, type, data = {}) {
 export function heroMods(world, data) {
   const p = world.hero.passives;
   const m = world.meta;
+  // only the fury hero (Rostam) has a damage multiplier while the special is active
+  const furyMult = world.hero.fury.active ? world.hero.fury.mult : 1;
   const metaVal = (id) => {
     const def = data.meta.upgrades.find((u) => u.id === id);
     return def ? def.value * (m[id] || 0) : 0;
@@ -63,7 +90,7 @@ export function heroMods(world, data) {
   const passiveVal = (id, per) => (p[id] || 0) * per;
   return {
     maxHp: 1 + metaVal('vitality') + passiveVal('max_hp', 0.15),
-    damage: (1 + metaVal('might') + passiveVal('damage', 0.1)) * (world.hero.fury.active ? world.hero.fury.mult : 1),
+    damage: (1 + metaVal('might') + passiveVal('damage', 0.1)) * furyMult,
     speed: 1 + metaVal('swiftness') + passiveVal('speed', 0.08),
     magnet: 1 + metaVal('greed') + passiveVal('magnet', 0.2),
     cooldown: 1 - passiveVal('cooldown', 0.08),

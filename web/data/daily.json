@@ -1,0 +1,12 @@
+{
+  "heroes": ["rostam", "sohrab"],
+  "templates": [
+    { "name": "تعادل روز",   "desc": "روز آرام؛ فقط با هوش بازی کن.",                                 "enemySpeed": 1.0,  "spawnRate": 1.0,  "scoreMult": 1.0 },
+    { "name": "دیوان تند",   "desc": "دیوها سریع‌تر می‌دودند؛ امتیاز بیشتر است.",                        "enemySpeed": 1.15, "spawnRate": 1.0,  "scoreMult": 1.5 },
+    { "name": "هجوم انبوه",  "desc": "دیو بیشتر و مکرر سبک‌تراند.",                                    "enemySpeed": 1.0,  "spawnRate": 1.15, "scoreMult": 1.5 },
+    { "name": "تعقیب و گریز", "desc": "دیو سریع‌ترند و کمتر از هم جدا می‌شوند.",                         "enemySpeed": 1.08, "spawnRate": 1.08, "scoreMult": 1.35 },
+    { "name": "نفس راحت",    "desc": "دیو کند و کم‌تعداد؛ فرصت خوبی برای رکورد.",                       "enemySpeed": 0.9,  "spawnRate": 0.95, "scoreMult": 0.8 },
+    { "name": "شب دیوان",    "desc": "دیو کندند اما در گروه‌های بزرگ می‌آیند.",                         "enemySpeed": 0.95, "spawnRate": 1.12, "scoreMult": 1.25 },
+    { "name": "خشم اکوان",   "desc": "دیو تندتر و متراکم‌تر؛ بالاترین امتیاز.",                          "enemySpeed": 1.12, "spawnRate": 1.12, "scoreMult": 1.6 }
+  ]
+}

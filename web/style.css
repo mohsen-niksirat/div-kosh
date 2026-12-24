@@ -226,6 +226,50 @@ body {
 }
 .fury.active { animation: pulse 0.4s infinite alternate; }
 .fury.empty { filter: grayscale(1) brightness(0.6); }
+/* Sohrab's charge dash shares the special button but wears his sky-blue */
+.fury.cooling { filter: saturate(0.5) brightness(0.85); }
+.hero-picker {
+  width: min(480px, 100%);
+  display: flex;
+  gap: 10px;
+}
+.hero-card {
+  --hero-color: #d97706;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+.hero-card .hero-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8, transparent 55%), var(--hero-color);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+}
+.hero-card.selected {
+  border-color: var(--hero-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--hero-color) 45%, transparent), 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.hero-card.locked { cursor: default; }
+.hero-card.locked .hero-badge,
+.hero-card.locked .hero-info { opacity: 0.5; filter: grayscale(0.6); }
+.hero-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hero-info strong { font-size: 18px; }
+.hero-title { font-size: 12.5px; color: var(--accent-2); }
+.hero-traits { font-size: 12px; color: var(--muted); }
+.hero-special { font-size: 12px; color: var(--text); }
+.hero-card.selected .hero-special { color: var(--good); }
+.hero-card .btn.small { margin-top: 4px; white-space: nowrap; }
 .fury span:last-child { font-size: 11px; letter-spacing: 2px; color: #1c1002; font-weight: 900; }
 @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
 
@@ -386,3 +430,18 @@ body {
   .home-foot { margin-top: 8px; }
   .screen { -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
 }
+
+/* ---------- daily challenge ---------- */
+.daily-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 20px;
+  background: var(--panel);
+  border: 1px solid #7c2d12;
+  font-size: 15px;
+  width: min(480px, 100%);
+}
+.daily-btn .daily-title { font-weight: 800; color: var(--accent-2); }
+.daily-btn .daily-desc { font-size: 12px; color: var(--muted); font-weight: 400; }

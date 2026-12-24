@@ -189,7 +189,7 @@ export function createRenderer(canvas) {
       ctx.arc(h.x, h.y, h.r + 8 + Math.sin(world.time * 12) * 3, 0, TAU);
       ctx.stroke();
     }
-    ctx.fillStyle = HERO;
+    ctx.fillStyle = h.color || HERO;
     ctx.beginPath();
     ctx.moveTo(h.x + h.moveX * 18, h.y + h.moveY * 18);
     ctx.lineTo(h.x - h.moveX * 10 - h.moveY * 12, h.y - h.moveY * 10 + h.moveX * 12);

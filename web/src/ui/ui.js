@@ -5,10 +5,10 @@ import { writeSave, recordRun, makeRun } from '../core/save.js';
 import { renderRecords } from './records.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
-const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ' };
+const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه' };
 const MAX_FURY_CHARGES = 3;
 
-export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
+export function createUI({ save, data, getHeroId = () => 'rostam', isHeroUnlocked = () => true, onSelectHero, onPlay, onMetaBuy, onSoundToggle }) {
   const $ = (id) => document.getElementById(id);
   const screens = {
     home: $('screen-home'),
@@ -51,11 +51,16 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
     return `${fmt(Math.round(u.value * lv * 100))}٪ ${u.name}`;
   }
 
+  function heroName() {
+    return data.heroes?.[getHeroId()]?.name || 'رستم';
+  }
+
   function renderHome() {
     $('coins').textContent = fmt(save.coins);
     $('best').textContent = fmt(save.bestScore);
     $('best-time').textContent = clock(save.bestTime);
     $('total-kills').textContent = fmt(save.totalKills);
+    renderHeroPicker();
     const list = $('meta-list');
     list.innerHTML = '';
     for (const u of data.meta.upgrades) {
@@ -93,6 +98,52 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
     if (records) renderRecords(save, records, data);
   }
 
+  function renderHeroPicker() {
+    const box = $('hero-picker');
+    if (!box) return;
+    const current = getHeroId();
+    box.innerHTML = '';
+    for (const hero of Object.values(data.heroes || {})) {
+      const unlocked = isHeroUnlocked(hero.id);
+      const selected = hero.id === current;
+      const unlockDef = data.meta.upgrades.find((u) => u.id === `unlock_${hero.id}`);
+      const card = document.createElement('div');
+      card.className = `hero-card${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`;
+      card.style.setProperty('--hero-color', hero.color);
+      if (selected) card.setAttribute('aria-checked', 'true');
+      else card.setAttribute('aria-checked', 'false');
+      card.innerHTML = `
+        <div class="hero-badge" aria-hidden="true"></div>
+        <div class="hero-info">
+          <strong>${hero.name}</strong>
+          <span class="hero-title">${hero.title}</span>
+          <span class="hero-traits">${fmt(hero.maxHp)} جان · سرعت ${fmt(hero.speed)} · ${weaponName(hero.startWeapon)}</span>
+          <span class="hero-special">قوّت ویژه: ${hero.special.name}</span>
+        </div>`;
+      if (!unlocked && unlockDef) {
+        const cost = Math.round(unlockDef.baseCost * Math.pow(unlockDef.costGrowth, metaLevel(unlockDef)));
+        const affordable = save.coins >= cost;
+        const btn = document.createElement('button');
+        btn.className = 'btn small';
+        btn.disabled = !affordable;
+        btn.textContent = `بازکردن با ${fmt(cost)} سکه`;
+        btn.onclick = () => {
+          if (save.coins < cost) return;
+          save.coins -= cost;
+          save.meta[unlockDef.id] = 1;
+          writeSave(save);
+          renderHome();
+        };
+        card.appendChild(btn);
+      } else if (!selected) {
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.onclick = () => onSelectHero?.(hero.id);
+      }
+      box.appendChild(card);
+    }
+  }
+
   function renderHud(world) {
     $('hud-time').textContent = clock(world.time);
     $('hud-kills').textContent = fmt(world.kills);
@@ -103,10 +154,19 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
     $('hud-xp').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     $('hud-level').textContent = fmt(h.level);
     const f = h.fury;
-    $('hud-fury-face').textContent = f.active ? '🔥' : '⚔️';
-    $('hud-fury').classList.toggle('active', f.active);
-    $('hud-fury').classList.toggle('empty', f.charges <= 0 && !f.active);
-    $('hud-fury-count').textContent = '●'.repeat(f.charges) + '○'.repeat(Math.max(0, MAX_FURY_CHARGES - f.charges));
+    // the special button shows fury for Rostam and the charge dash for Sohrab
+    const isCharge = !!h.charge;
+    const charges = isCharge ? h.charge.charges : f.charges;
+    const active = isCharge ? h.charge.active : f.active;
+    const maxCharges = isCharge ? 3 : MAX_FURY_CHARGES;
+    $('hud-fury-face').textContent = isCharge ? '🐎' : active ? '🔥' : '⚔️';
+    $('hud-fury').classList.toggle('active', active);
+    $('hud-fury').classList.toggle('empty', charges <= 0 && !active);
+    $('hud-fury').classList.toggle('cooling', isCharge && !active && h.charge.cooldown > 0);
+    $('hud-fury-count').textContent = '●'.repeat(Math.max(0, charges)) + '○'.repeat(Math.max(0, maxCharges - charges));
+    const btn = $('hud-fury');
+    btn.title = isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
+    btn.setAttribute('aria-label', btn.title);
     // weapon chips under the XP bar (rebuilt only when the set or a level changes)
     const box = $('hud-weapons');
     if (box) {
@@ -146,16 +206,17 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
     });
   }
 
-  function showResult(world, coinsEarned, isBest) {
+  function showResult(world, coinsEarned, isBest, opts = {}) {
     // history push happens here (main.js is frozen): pure record + one write
     recordRun(save, makeRun(world, coinsEarned));
     writeSave(save);
     show('result');
-    $('res-title').textContent = world.won ? 'پیروزی!' : 'رستم از پا درآمد';
-    $('res-sub').textContent = world.won ? 'اکوان دیو شکست خورد' : `${clock(world.time)} دوام آوردی`;
+    const isDaily = !!opts.daily;
+    $('res-title').textContent = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
+    $('res-sub').textContent = (isDaily ? `${opts.daily.name} · ` : '') + (world.won ? 'اکوان دیو شکست خورد' : `${clock(world.time)} دوام آوردی`);
     $('res-kills').textContent = fmt(world.kills);
     $('res-time').textContent = clock(world.time);
-    $('res-score').textContent = fmt(Math.floor(world.score));
+    $('res-score').textContent = fmt(opts.score ?? Math.floor(world.score));
     $('res-coins').textContent = `+${fmt(coinsEarned)}`;
     $('res-best').style.display = isBest ? 'block' : 'none';
     // compact list of weapons acquired this run, with their levels
@@ -176,6 +237,8 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
   function bind() {
     $('btn-play').onclick = onPlay;
     $('btn-again').onclick = onPlay;
+    const daily = $('btn-daily');
+    if (daily) daily.onclick = () => onPlay('daily');
     $('btn-home').onclick = () => {
       show('home');
       renderHome();
@@ -187,7 +250,7 @@ export function createUI({ save, data, onPlay, onMetaBuy, onSoundToggle }) {
       onSoundToggle?.(save.sound);
     };
     $('btn-sound').textContent = save.sound ? '🔊 صدا' : '🔇 بی‌صدا';
-    $('hud-fury').onclick = () => window.__game?.activateFury();
+    $('hud-fury').onclick = () => window.__game?.activateSpecial?.();
   }
 
   return { show, renderHome, renderHud, choose, showResult, bind, fmt, clock };
