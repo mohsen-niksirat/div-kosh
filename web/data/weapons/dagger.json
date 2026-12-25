@@ -1,7 +1,7 @@
 {
   "id": "dagger",
   "name": "خنجر",
-  "kind": "projectile-direction",
+  "kind": "projectile-aimed",
   "maxLevel": 5,
   "cooldown": 1.0,
   "levels": [

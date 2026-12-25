@@ -54,12 +54,12 @@ for (const id of ['mace', 'bow', 'spear']) {
   ok(w.stats.damageDealt > before, `${id}: damages an enemy in reach`);
 }
 
-// Dagger needs a target ahead in the movement cone
+// Dagger aims at the nearest enemy in reach, whichever side it stands on
 {
   const w = makeWorld('dagger');
   spawnEnemy(w, data.enemies.div_light, -120, 0); // behind the hero (moving +x)
   run(w, 2, true);
-  ok(w.bullets.length === 0, 'dagger: does not throw when the enemy is behind');
+  ok(w.stats.damageDealt > 0, 'dagger: turns around and hits an enemy behind');
   const w2 = makeWorld('dagger');
   spawnEnemy(w2, data.enemies.div_light, 120, 0); // ahead
   run(w2, 2, true);

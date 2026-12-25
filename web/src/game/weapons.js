@@ -7,7 +7,7 @@ import { damageEnemy, nearestEnemy, heroMods, burst } from './world.js';
 const FIRE = {
   'melee-arc': fireMeleeArc,
   'projectile-nearest': fireNearest,
-  'projectile-direction': fireDirection,
+  'projectile-aimed': fireAimed,
   orbit: fireOrbit,
   'spear-thrust': fireSpearThrust,
   'lance-shield': fireSpearThrust,
@@ -89,24 +89,16 @@ function fireNearest(world, w, def, s, data) {
   }
 }
 
-function fireDirection(world, w, def, s, data) {
+// Daggers throw at the nearest enemy in reach (aiming by movement direction made
+// them fly past enemies whenever the player circled around).
+function fireAimed(world, w, def, s, data) {
   const h = world.hero;
-  // Daggers fly in the facing direction: throw only if an enemy sits in that cone.
-  const base = Math.atan2(h.moveY, h.moveX);
   const reach = s.speed * 1.4;
-  const halfCone = 0.6; // ~35° on each side
-  const hasTargetAhead = world.enemies.some((e) => {
-    if (e.dead) return false;
-    const dx = e.x - h.x;
-    const dy = e.y - h.y;
-    const d = Math.hypot(dx, dy);
-    if (d > reach + e.r) return false;
-    const a = Math.atan2(dy, dx);
-    return Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI) <= halfCone;
-  });
-  if (!hasTargetAhead) return;
+  const target = nearestEnemy(world, h.x, h.y, reach);
+  if (!target) return;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
   for (let i = 0; i < s.count; i++) {
-    const a = base + (i - (s.count - 1) / 2) * 0.22;
+    const a = base + (i - (s.count - 1) / 2) * 0.12;
     world.bullets.push({ x: h.x, y: h.y, vx: Math.cos(a) * s.speed, vy: Math.sin(a) * s.speed, r: 4, dmg: s.damage, life: 1.4, pierce: s.pierce, hostile: false, color: '#93c5fd', shape: 'knife', angle: a });
   }
 }
