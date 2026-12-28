@@ -62,6 +62,7 @@ export function createUI({
   let swRegistered = false;
   let postfxOn = Boolean(postfxEnabled);
   let postfxSupported = typeof onTogglePostFx === 'function';
+  let lastChallengeUrl = '';
 
   function setPostFxState(on) {
     postfxOn = Boolean(on);
@@ -167,12 +168,11 @@ export function createUI({
     try {
       const cfg = getDailyConfig(getDailyKey(), data.daily);
       const hero = data.heroes?.[cfg.hero];
+      note.hidden = false;
       if (hero && !isHeroUnlocked(cfg.hero)) {
-        note.hidden = false;
-        note.textContent = `قهرمان امروز: ${hero.name} (آزاد در چالش روزانه)`;
+        note.textContent = `شرایط برابر · بدون ارتقای دائمی · قهرمان امروز: ${hero.name} (آزاد در چالش روزانه)`;
       } else {
-        note.hidden = true;
-        note.textContent = '';
+        note.textContent = 'شرایط برابر · بدون ارتقای دائمی';
       }
     } catch {
       note.hidden = true;
@@ -711,9 +711,34 @@ export function createUI({
     showBossWarning('', false);
     nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;
+    const attacker = opts.lastAttacker || world.lastAttacker || '';
     const titleText = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
     $('res-title').innerHTML = `${world.won ? crownSvg(26) : skullSvg(24)}<span>${titleText}</span>`;
-    $('res-sub').textContent = (isDaily ? `${opts.daily.name} · ` : '') + (world.won ? 'اکوان دیو شکست خورد' : `${clock(world.time)} دوام آوردی`);
+    const subParts = [];
+    if (isDaily && opts.daily.name) subParts.push(opts.daily.name);
+    if (world.won) {
+      subParts.push('اکوان دیو شکست خورد');
+    } else {
+      if (attacker) subParts.push(`ضربه‌ی آخر: ${attacker}`);
+      subParts.push(`${clock(world.time)} دوام آوردی`);
+    }
+    $('res-sub').textContent = subParts.join(' · ');
+    const hintEl = $('res-hint');
+    if (hintEl) {
+      const hint = typeof opts.hint === 'string' ? opts.hint.trim() : '';
+      hintEl.hidden = !hint;
+      hintEl.textContent = hint;
+    }
+    lastChallengeUrl = typeof opts.challengeUrl === 'string' && opts.challengeUrl.trim()
+      ? opts.challengeUrl.trim()
+      : (typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : '');
+    const shareStatus = $('res-share-status');
+    if (shareStatus) {
+      shareStatus.hidden = true;
+      shareStatus.innerHTML = '';
+    }
+    const shareBtn = $('btn-share');
+    if (shareBtn) shareBtn.hidden = !lastChallengeUrl;
     $('res-kills').textContent = fmt(world.kills);
     $('res-time').textContent = clock(world.time);
     $('res-score').textContent = fmt(opts.score ?? Math.floor(world.score));
@@ -776,6 +801,50 @@ export function createUI({
       onTap(daily, () => startFromMenu('daily'));
     }
     onTap($('btn-home'), () => goHome());
+    const shareBtn = $('btn-share');
+    if (shareBtn) {
+      onTap(shareBtn, async () => {
+        const url = lastChallengeUrl || (typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : '');
+        const status = $('res-share-status');
+        if (!url) return;
+        const showFallback = () => {
+          if (!status) return;
+          status.hidden = false;
+          status.innerHTML = '<span>لینک نبرد را انتخاب و کپی کن:</span><input type="text" id="res-share-url" class="res-share-url" readonly dir="ltr" aria-label="لینک دعوت دوست" />';
+          const inp = $('res-share-url');
+          if (inp) {
+            inp.value = url;
+            inp.focus?.();
+            inp.select?.();
+          }
+        };
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            await navigator.share({ title: 'دیوکُش', text: 'بیا در همین نبرد دیوکُش رکورد من را بزن!', url });
+            if (status) {
+              status.hidden = false;
+              status.textContent = 'لینک دعوت آماده ارسال شد!';
+            }
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(url);
+            if (status) {
+              status.hidden = false;
+              status.textContent = 'لینک نبرد کپی شد!';
+            }
+            return;
+          }
+        } catch {
+          /* fall back to selectable input below */
+        }
+        showFallback();
+      }, { cooldownMs: 400 });
+    }
     onTap($('btn-pause'), () => onPauseToggle?.());
     onTap($('btn-resume'), () => {
       if ($('modal-pause')?.hidden) return;

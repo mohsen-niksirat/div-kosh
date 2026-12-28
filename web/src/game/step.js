@@ -104,7 +104,10 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
   const newWeapons = [];
   if (h.weapons.length < 4) {
     for (const id of Object.keys(data.weapons)) {
-      if (!owned.has(id)) newWeapons.push({ type: 'new-weapon', id, name: data.weapons[id].name, desc: 'سلاح جدید', weight: 2 });
+      if (!owned.has(id)) {
+        const wDef = data.weapons[id];
+        newWeapons.push({ type: 'new-weapon', id, name: wDef.name, desc: wDef.summary || 'سلاح جدید', weight: 2 });
+      }
     }
     pool.push(...newWeapons);
   }

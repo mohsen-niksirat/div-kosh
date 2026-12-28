@@ -1,6 +1,7 @@
 {
   "id": "spear",
   "name": "نیزه",
+  "summary": "ضربه‌ی خطی بلند و نفوذگر",
   "kind": "spear-thrust",
   "maxLevel": 5,
   "cooldown": 0.65,

@@ -1,6 +1,7 @@
 {
   "id": "lanceshield",
   "name": "نیزه و سپر",
+  "summary": "نیزه با کاهش ۵۰٪ آسیب از روبه‌رو",
   "kind": "lance-shield",
   "maxLevel": 5,
   "cooldown": 0.95,

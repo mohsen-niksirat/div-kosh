@@ -110,6 +110,89 @@ export function canShowRunResult(run, lastEndedRunId) {
   return Boolean(run && !run.abandoned && run.ended && !run.resultShown && lastEndedRunId === run.id);
 }
 
+const VALID_HEROES = new Set(['rostam', 'sohrab', 'gordafarid']);
+const MAX_UINT32 = 0xffffffff;
+
+function fmtFa(n) {
+  return Number(n || 0).toLocaleString('fa-IR');
+}
+
+/** Equal-conditions configuration for daily challenge runs. */
+export function buildDailyOptions() {
+  return { meta: {}, goldenHands: false, rerolls: 0, secondWeapon: false };
+}
+
+/** Safely parse invite/challenge query params, rejecting invalid or hostile values. */
+export function parseChallengeParams(search = '') {
+  const out = { mode: null, seed: null, hero: null };
+  if (typeof search !== 'string' || !search) return out;
+  let params;
+  try {
+    params = new URLSearchParams(search);
+  } catch {
+    return out;
+  }
+  const mode = params.get('mode');
+  if (mode === 'daily') out.mode = 'daily';
+  const rawSeed = params.get('seed');
+  if (typeof rawSeed === 'string' && /^\d+$/.test(rawSeed)) {
+    const n = Number(rawSeed);
+    if (Number.isSafeInteger(n) && n >= 0 && n <= MAX_UINT32) out.seed = n;
+  }
+  const rawHero = params.get('hero');
+  if (typeof rawHero === 'string' && VALID_HEROES.has(rawHero)) out.hero = rawHero;
+  return out;
+}
+
+/** Build a deterministic shareable challenge URL from a finished or active run context. */
+export function buildChallengeUrl(baseUrl, run) {
+  let url;
+  try {
+    url = new URL(String(baseUrl || 'http://localhost/'));
+  } catch {
+    return '';
+  }
+  url.search = '';
+  url.hash = '';
+  if (run?.mode === 'daily') url.searchParams.set('mode', 'daily');
+  const seed = Number(run?.seed);
+  if (Number.isFinite(seed) && seed >= 0) url.searchParams.set('seed', String(seed >>> 0));
+  const heroId = run?.heroId || run?.world?.hero?.id;
+  if (typeof heroId === 'string' && VALID_HEROES.has(heroId)) url.searchParams.set('hero', heroId);
+  return url.toString();
+}
+
+/** Grounded 1-line Persian improvement tip tied to affordable upgrades or the last threat. */
+export function buildImprovementHint(save, run, data) {
+  const w = run?.world;
+  if (w?.won) return 'پیروزی کامل! چالش روزانه یا قهرمان بعدی را امتحان کن.';
+
+  const coins = Math.max(0, Math.floor(Number(save?.coins) || 0));
+  const upgrades = Array.isArray(data?.meta?.upgrades) ? data.meta.upgrades : [];
+  let cheapest = null;
+  for (const u of upgrades) {
+    if (!u || typeof u.id !== 'string') continue;
+    const lv = Math.max(0, Math.floor(Number(save?.meta?.[u.id]) || 0));
+    const maxLv = Math.max(0, Math.floor(Number(u.maxLevel) || 0));
+    if (lv >= maxLv) continue;
+    const cost = Math.round((Number(u.baseCost) || 0) * Math.pow(Number(u.costGrowth) || 1, lv));
+    if (cost > 0 && cost <= coins && (!cheapest || cost < cheapest.cost)) {
+      cheapest = { name: u.name, nextLv: lv + 1, cost };
+    }
+  }
+  if (cheapest) {
+    return `با ${fmtFa(coins)} سکه می‌توانی «${cheapest.name}» را به سطح ${fmtFa(cheapest.nextLv)} برسانی (${fmtFa(cheapest.cost)} سکه).`;
+  }
+
+  const last = typeof w?.lastAttacker === 'string' ? w.lastAttacker.trim() : '';
+  if (last.includes('کمان')) return 'تیر دیو کمان‌دار را با پناه گرفتن پشت ستون‌های سنگی بشکن.';
+  if (last.includes('انتحار') || last.includes('انفجار')) return 'پیش از انفجار دیو انتحاری فاصله بگیر تا موج ضربه به تو نرسد.';
+  if (last.includes('سپر')) return 'دیو سپردار از روبه‌رو کمتر آسیب می‌بیند؛ از پهلو یا پشت حمله کن.';
+  if (last.includes('سپید') || last.includes('اکوان')) return 'پیش از یورش یا موج باس از دایره‌ی هشدار خارج شو و خشم را نگه دار.';
+  if (last) return `در برابر «${last}» دور ستون‌ها حرکت کن و سلاح دوم را زودتر ارتقا بده.`;
+  return 'سکه‌های بیشتری جمع کن تا ارتقای دائمی جان یا آسیب را فعال کنی.';
+}
+
 export function applyPauseOnHide(run) {
   if (!run || run.abandoned || run.ended || !run.world || run.world.over) {
     return { action: 'none' };

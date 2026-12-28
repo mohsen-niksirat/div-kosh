@@ -1,6 +1,7 @@
 {
   "id": "simorgh",
   "name": "سیمرغ",
+  "summary": "پرنده‌ی مداری محافظ پیرامون پهلوان",
   "kind": "orbit",
   "maxLevel": 5,
   "levels": [

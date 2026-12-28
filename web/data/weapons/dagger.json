@@ -1,6 +1,7 @@
 {
   "id": "dagger",
   "name": "خنجر",
+  "summary": "پرتاب سریع به نزدیک‌ترین هدف",
   "kind": "projectile-aimed",
   "maxLevel": 5,
   "cooldown": 1.0,

@@ -122,6 +122,7 @@ export function createPointer(canvas, { radius = 70, dead = 6 } = {}) {
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (state.active) return; // single stick: ignore a second finger
     e.preventDefault();
     state.active = true;

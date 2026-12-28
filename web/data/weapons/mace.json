@@ -1,6 +1,7 @@
 {
   "id": "mace",
   "name": "گرز",
+  "summary": "ضربه‌ی نزدیک سنگین با عقب‌زنی",
   "kind": "melee-arc",
   "maxLevel": 5,
   "cooldown": 0.8,

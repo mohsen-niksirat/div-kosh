@@ -1,6 +1,7 @@
 {
   "id": "bow",
   "name": "کمان",
+  "summary": "تیر دوربرد به نزدیک‌ترین دشمن",
   "kind": "projectile-nearest",
   "maxLevel": 5,
   "cooldown": 1.2,

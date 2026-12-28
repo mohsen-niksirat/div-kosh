@@ -238,6 +238,7 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     lastBossHitstop: -99,
     lastFinisherHitstop: -99,
     bossWarning: null,
+    lastAttacker: null,
     bossWarned: {},
     kills: 0,
     score: 0,

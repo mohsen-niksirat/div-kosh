@@ -16,7 +16,8 @@ const world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, me
 addWeapon(world, 'mace');
 const dt = 1 / 60;
 const SECS = Number(process.argv[2] || 90);
-for (let i = 0; i < 60 * SECS && !world.over; i++) {
+let i = 0;
+while (world.time < SECS && !world.over && i < 60 * SECS * 2) {
   const h = world.hero;
   // nearest enemy
   let best = null, bd = Infinity;
@@ -51,5 +52,6 @@ for (let i = 0; i < 60 * SECS && !world.over; i++) {
   }
   if (h.hp < h.maxHp * 0.3 && h.fury.charges > 0) activateFury(world);
   if (i % (60 * 15) === 0) console.log(`t=${world.time.toFixed(0).padStart(3)}s hp=${h.hp.toFixed(0).padStart(3)} en=${world.enemies.length} kills=${world.kills} lvl=${h.level} w=${h.weapons.map((w) => w.id + w.level).join(',')}`);
+  i++;
 }
 console.log(`END over=${world.over} won=${world.won} time=${world.time.toFixed(0)}s kills=${world.kills} score=${Math.floor(world.score)} coins=${world.coins} bossKills=${world.bossKills}`);

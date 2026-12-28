@@ -172,15 +172,18 @@
       <div class="home-col result-col">
         <h2 id="res-title">پایان نبرد</h2>
         <p id="res-sub"></p>
+        <p id="res-hint" class="res-hint" hidden></p>
         <div id="res-best" class="new-best">رکورد جدید!</div>
         <div id="res-weapons" class="res-weapons"></div>
         <div class="stats">
           <div><span class="label">امتیاز</span><strong id="res-score">۰</strong></div>
           <div><span class="label">کشتار</span><strong id="res-kills">۰</strong></div>
           <div><span class="label">زمان</span><strong id="res-time">۰:۰۰</strong></div>
-          <div><span class="label">سکه</span><strong id="res-coins">۰</strong></div>
+          <div><span class="label">سکه</span><strong id="res-coins" dir="ltr">۰</strong></div>
         </div>
         <button type="button" id="btn-again" class="btn primary big">دوباره</button>
+        <button type="button" id="btn-share" class="btn secondary big">دعوت دوست به همین نبرد</button>
+        <p id="res-share-status" class="res-share-status" role="status" aria-live="polite" hidden></p>
         <button type="button" id="btn-home" class="btn">بازگشت</button>
       </div>
     </section>

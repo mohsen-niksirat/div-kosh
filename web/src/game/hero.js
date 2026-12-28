@@ -162,9 +162,12 @@ export function activateShield(world) {
   return true;
 }
 
-export function hurtHero(world, amount, data, srcX, srcY) {
+export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   const h = world.hero;
   if (h.invuln > 0 || h.fury?.active || h.charge?.active || world.over) return false;
+  if (typeof attackerName === 'string' && attackerName.trim()) {
+    world.lastAttacker = attackerName.trim();
+  }
   let dmg = amount;
   // Passive shield (Gordafarid): blows landing on the front 180° deal 50%.
   // attackerDir = travel direction of the incoming hit (source -> hero); it points

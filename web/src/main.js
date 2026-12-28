@@ -22,6 +22,10 @@ import {
   canRefreshHomeAfterRunEnd,
   canShowRunResult,
   applyPauseOnHide,
+  buildDailyOptions,
+  parseChallengeParams,
+  buildChallengeUrl,
+  buildImprovementHint,
 } from './game/run-commit.js';
 
 const INDEX = [
@@ -95,6 +99,7 @@ async function main(data) {
   const save = loadSave();
   const tg = await initTelegram();
   const tgAvailable = Boolean(tg?.available);
+  let pendingChallenge = parseChallengeParams(window.location?.search || '');
   let runSeq = 0;
   let activeRun = null;
   let lastEndedRunId = null;
@@ -260,6 +265,7 @@ async function main(data) {
     isHeroUnlocked: isUnlocked,
     onSelectHero: (id) => {
       if (!isUnlocked(id)) return;
+      pendingChallenge = { mode: null, seed: null, hero: null };
       heroId = id;
       saveHeroId(id);
       ui.renderHome();
@@ -355,6 +361,10 @@ async function main(data) {
     const d = dailyOfToday();
     const mult = d.modifiers?.scoreMult ?? 1;
     dailyBtn.innerHTML = `<span class="daily-title">${d.label}</span><span class="daily-desc">${d.name} · امتیاز ×${fmtDaily(mult)} · ${heroNameOf(d.hero)}</span>`;
+    if (pendingChallenge.mode === 'daily') {
+      dailyBtn.setAttribute?.('data-challenge', 'daily');
+      dailyBtn.focus?.();
+    }
   }
 
   function fmtDaily(n) {
@@ -379,20 +389,41 @@ async function main(data) {
     sfx.setInGame?.(true);
     sfx.setPaused?.(false);
     const cfg = runMode === 'daily' ? dailyOfToday() : null;
-    // Daily featured hero loan: allow playing today's featured hero temporarily without unlocking permanently.
-    const hero = cfg && data.heroes[cfg.hero] ? data.heroes[cfg.hero] : heroDef();
-    const runSeed = cfg ? cfg.seed : (Date.now() >>> 0);
+    // Daily challenge and invite URLs may loan a hero temporarily without permanently unlocking it.
+    const dailyHero = cfg && data.heroes[cfg.hero] ? data.heroes[cfg.hero] : null;
+    const challengeHero =
+      pendingChallenge.hero && data.heroes[pendingChallenge.hero]
+        ? data.heroes[pendingChallenge.hero]
+        : null;
+    const hero = (runMode === 'daily' ? challengeHero || dailyHero : challengeHero) || heroDef();
+    const runSeed =
+      pendingChallenge.seed !== null
+        ? pendingChallenge.seed
+        : cfg
+          ? cfg.seed
+          : Date.now() >>> 0;
+    const runOpts =
+      runMode === 'daily'
+        ? buildDailyOptions()
+        : {
+            meta: save.meta,
+            goldenHands: save.goldenHands,
+            rerolls: save.rerolls,
+            secondWeapon: Boolean(save.meta.second_weapon),
+          };
     const w = createWorld({
       hero,
       waves: data.waves,
       upgrades: data.upgrades,
-      meta: save.meta,
+      meta: runOpts.meta,
       weapons: data.weapons,
-      goldenHands: save.goldenHands,
-      rerolls: save.rerolls,
+      goldenHands: runOpts.goldenHands,
+      rerolls: runOpts.rerolls,
       seed: runSeed,
     });
     const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
+    run.seed = runSeed;
+    run.heroId = hero.id;
     activeRun = run;
 
     if (tgAvailable) {
@@ -410,7 +441,7 @@ async function main(data) {
     w.hero.maxHp = Math.round(hero.maxHp * mods.maxHp);
     w.hero.hp = w.hero.maxHp;
     addWeapon(w, hero.startWeapon, data.weapons?.[hero.startWeapon] || null);
-    if (save.meta.second_weapon) addWeapon(w, 'bow', data.weapons?.bow || null);
+    if (runOpts.secondWeapon) addWeapon(w, 'bow', data.weapons?.bow || null);
     if (cfg) applyDaily(w, cfg);
     camera.x = w.hero.x;
     camera.y = w.hero.y;
@@ -594,9 +625,16 @@ async function main(data) {
       resultTimer = null;
       if (!canShowRunResult(run, lastEndedRunId)) return;
       run.resultShown = true;
+      const baseUrl =
+        typeof location !== 'undefined' && location.origin && location.pathname
+          ? location.origin + location.pathname
+          : '';
       ui.showResult(w, summary.coinsEarned, summary.isBest, {
         daily: summary.daily,
         score: summary.score,
+        lastAttacker: w.lastAttacker,
+        hint: buildImprovementHint(save, run, data),
+        challengeUrl: buildChallengeUrl(baseUrl, run),
       });
     }, 900);
   }
