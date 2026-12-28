@@ -9,16 +9,19 @@ export function moveHero(world, dt, data, input) {
   let mx = 0;
   let my = 0;
   let mag = 1;
-  if (input.active && (input.vx || input.vy)) {
-    // Floating thumbstick: direction + how far the finger is pulled (speed).
-    mx = input.vx;
-    my = input.vy;
-    mag = Math.hypot(mx, my);
+  const isVector = input.mode === 'vector' || typeof input.vx === 'number' || typeof input.vy === 'number';
+  if (input.active && isVector) {
+    // Floating thumbstick vector mode: direction + drag magnitude (never falls through
+    // to screen x/y or WASD; holding the stick at center intentionally keeps the hero still).
+    const vx = Number(input.vx) || 0;
+    const vy = Number(input.vy) || 0;
+    mag = Math.hypot(vx, vy);
     if (mag > 0) {
-      mx /= mag;
-      my /= mag;
+      mx = vx / mag;
+      my = vy / mag;
+      mag = Math.min(1, mag);
     }
-  } else if (input.active && typeof input.x === 'number') {
+  } else if (input.active && typeof input.x === 'number' && typeof input.y === 'number') {
     // Legacy target-point input (tests/simulations): walk toward the point at full speed.
     const dx = input.x - h.x;
     const dy = input.y - h.y;

@@ -318,8 +318,8 @@ async function main(data) {
   }
 
   function input() {
-    // Touch: thumbstick vector. Keys: physical key codes (layout-independent).
-    return { active: pointer.active, vx: pointer.vx, vy: pointer.vy, x: pointer.x, y: pointer.y, keys };
+    // Pure thumbstick vector mode (never pass CSS screen x/y into world simulation).
+    return { mode: 'vector', active: pointer.active, vx: pointer.vx, vy: pointer.vy, keys };
   }
 
 
