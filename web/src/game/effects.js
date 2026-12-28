@@ -1,11 +1,23 @@
-// Bullets (player + hostile), pickups (xp / coin / heal) and timed effects.
+// Bullets (player + hostile), pickups (xp / coin / heal), timed VFX,
+// pillar/wall projectile impact decals, tumbling debris, and flung corpse slides.
 // Uses in-place compaction loops to avoid per-frame array allocations.
 
 import { dist2 } from '../core/engine.js';
-import { damageEnemy, heroMods, emit, ARENA_RADIUS } from './world.js';
+import {
+  damageEnemy,
+  heroMods,
+  emit,
+  ARENA_RADIUS,
+  PILLARS,
+  resolveWorldBounds,
+  addDecal,
+  addSparks,
+  addDebris,
+} from './world.js';
 import { hurtHero } from './hero.js';
 
 const BULLET_BOUND = ARENA_RADIUS + 800;
+const MAX_TRAIL = 5;
 
 function compactInPlace(arr, keep) {
   if (!arr || !arr.length) return;
@@ -16,12 +28,61 @@ function compactInPlace(arr, keep) {
   arr.length = w;
 }
 
+function handleWorldBulletHit(world, b, surface, hx, hy, normalAngle) {
+  b.life = 0;
+  addSparks(world, hx, hy, normalAngle, 5, '#fde68a', 0.85, 155);
+  addDebris(world, hx, hy, normalAngle, 'chip', 2, '#9e8d77');
+  addDecal(world, {
+    kind: b.shape === 'arrow' || b.shape === 'spear' ? 'embedded' : 'chip',
+    x: hx,
+    y: hy,
+    r: b.shape === 'spear' ? 12 : b.shape === 'arrow' ? 9 : 4.5,
+    rot: Number.isFinite(b.angle) ? b.angle : Math.atan2(b.vy, b.vx),
+    color: b.shape === 'arrow' || b.shape === 'spear' ? '#8b6a44' : '#7a6c5d',
+    alpha: 0.52,
+  });
+  emit(world, 'wallHit', { x: hx, y: hy, surface });
+}
+
 export function updateBullets(world, dt, data) {
   const h = world.hero;
   for (const b of world.bullets) {
+    if (b.trail) {
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > MAX_TRAIL) b.trail.shift();
+    }
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.life -= dt;
+    if (b.life <= 0) continue;
+
+    // Catch bullets on the 4 diagonal sandstone pillars.
+    let hitSolid = false;
+    for (let i = 0; i < PILLARS.length; i++) {
+      const p = PILLARS[i];
+      const hitR = p.r + (b.r || 4) * 0.4;
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      if (dx * dx + dy * dy <= hitR * hitR) {
+        const d = Math.hypot(dx, dy) || 1;
+        const hx = p.x + (dx / d) * p.r;
+        const hy = p.y + (dy / d) * p.r;
+        handleWorldBulletHit(world, b, 'pillar', hx, hy, Math.atan2(dy, dx));
+        hitSolid = true;
+        break;
+      }
+    }
+    if (hitSolid) continue;
+
+    // Catch bullets on the arena perimeter stone wall.
+    const distOrigin = Math.hypot(b.x, b.y);
+    if (distOrigin >= ARENA_RADIUS) {
+      const ux = b.x / distOrigin;
+      const uy = b.y / distOrigin;
+      handleWorldBulletHit(world, b, 'wall', ux * ARENA_RADIUS, uy * ARENA_RADIUS, Math.atan2(-uy, -ux));
+      continue;
+    }
+
     if (b.hostile) {
       if (dist2(b.x, b.y, h.x, h.y) < (b.r + h.r) ** 2) {
         hurtHero(world, b.dmg, data, b.x - b.vx * dt, b.y - b.vy * dt);
@@ -32,10 +93,13 @@ export function updateBullets(world, dt, data) {
     for (const e of world.enemies) {
       if (e.dead || (b.hitSet && b.hitSet.has(e))) continue;
       if (dist2(b.x, b.y, e.x, e.y) < (b.r + e.r) ** 2) {
-        damageEnemy(world, e, b.dmg, data, b.x - b.vx, b.y - b.vy, 30);
+        damageEnemy(world, e, b.dmg, data, b.x - b.vx, b.y - b.vy, b.kb ?? 55, { weight: b.weight ?? 0.85 });
         (b.hitSet ||= new Set()).add(e);
         b.pierce--;
         if (b.pierce <= 0) {
+          if (b.shape === 'arrow' || b.shape === 'knife') {
+            addDebris(world, b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI, 'shaft', 1, b.shape === 'arrow' ? '#9a6b38' : '#cbd5e1');
+          }
           b.life = 0;
           break;
         }
@@ -121,8 +185,9 @@ export function updateEffects(world, dt) {
     p.t += dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vx *= 0.92;
-    p.vy *= 0.92;
+    const drag = p.spark ? 0.85 : 0.92;
+    p.vx *= drag;
+    p.vy *= drag;
   }
   compactInPlace(world.particles, (p) => p.t < p.life);
   if (world.particles.length > MAX_PARTICLES) world.particles.splice(0, world.particles.length - MAX_PARTICLES);
@@ -136,6 +201,75 @@ export function updateEffects(world, dt) {
     d.vy *= 0.9;
   }
   compactInPlace(dust, (d) => d.t < d.life);
+
+  // Brief muzzle / weapon release flashes
+  const flashes = world.muzzleFlashes || (world.muzzleFlashes = []);
+  for (const fl of flashes) fl.t += dt;
+  compactInPlace(flashes, (fl) => fl.t < fl.dur);
+
+  // Tumbling spent debris (arrow shafts, shards, stone chips) that settle permanently into decals
+  const debris = world.debris || (world.debris = []);
+  for (const db of debris) {
+    db.t += dt;
+    db.x += db.vx * dt;
+    db.y += db.vy * dt;
+    db.vx *= Math.pow(0.08, dt);
+    db.vy *= Math.pow(0.08, dt);
+    db.vz -= 260 * dt;
+    db.z += db.vz * dt;
+    db.rot += db.vrot * dt;
+    if (db.z <= 0) {
+      db.z = 0;
+      db.vz = Math.abs(db.vz) * 0.35;
+      db.vrot *= 0.5;
+      db.bounces++;
+    }
+    if (db.t >= db.life || db.bounces >= 2) {
+      db.settled = true;
+      addDecal(world, {
+        kind: db.kind,
+        x: db.x,
+        y: db.y,
+        r: db.size,
+        rot: db.rot,
+        color: db.color,
+        alpha: 0.42,
+      });
+    }
+  }
+  compactInPlace(debris, (db) => !db.settled);
+
+  // Flung lethal corpses slide rapidly, leave a smear decal, and slam into pillars/walls.
+  const corpses = world.corpses || (world.corpses = []);
+  for (const c of corpses) {
+    c.t += dt;
+    const speed = Math.hypot(c.vx, c.vy);
+    if (speed > 2) {
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vrot * dt;
+      const damp = Math.pow(0.03, dt);
+      c.vx *= damp;
+      c.vy *= damp;
+      c.vrot *= damp;
+      if (!c.smeared && c.t >= 0.08) {
+        c.smeared = true;
+        addDecal(world, { kind: 'smear', x: c.x, y: c.y, r: c.r * 1.1, rot: Math.atan2(c.vy, c.vx), color: c.splatColor, alpha: 0.36 });
+      }
+      const hit = resolveWorldBounds(c, c.r * 0.7);
+      if ((hit.hitPillar || hit.hitWall) && !c.slammed && speed > 70) {
+        c.slammed = true;
+        c.vx = 0;
+        c.vy = 0;
+        c.vrot = 0;
+        addDust(world, c.x, c.y, 4, 'rgba(214,193,157,0.52)');
+        addSparks(world, c.x, c.y, Math.atan2(hit.ny, hit.nx), 4, '#fde68a', 0.9, 120);
+        addDecal(world, { kind: 'splatter', x: c.x, y: c.y, r: c.r * 0.95, rot: Math.atan2(hit.ny, hit.nx), color: c.splatColor, alpha: 0.48 });
+        emit(world, 'wallHit', { x: c.x, y: c.y, surface: hit.hitPillar ? 'pillar' : 'wall' });
+      }
+    }
+  }
+  compactInPlace(corpses, (c) => c.t < c.life);
 
   for (const f of world.floaters) {
     f.t += dt;

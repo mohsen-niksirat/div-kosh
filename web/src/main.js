@@ -449,7 +449,10 @@ async function main(data) {
             shockAtWorld(boss ? boss.x : world.hero.x, boss ? boss.y : world.hero.y, 1.1);
             if (audioOn) sfx.boss();
           } else if (ev.type === 'bossKill') {
-            shockAtWorld(world.hero.x, world.hero.y, 1.4);
+            shockAtWorld(ev.x ?? world.hero.x, ev.y ?? world.hero.y, 1.4);
+          } else if (ev.type === 'finisher') {
+            if (ev.boss || ev.heavy) shockAtWorld(ev.x ?? world.hero.x, ev.y ?? world.hero.y, ev.boss ? 1.35 : 0.45);
+            if (audioOn) sfx.finisher?.(Boolean(ev.boss));
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') {
             world.hitstop = Math.max(world.hitstop || 0, 0.035);
             shockAtWorld(world.hero.x, world.hero.y, 1.0);
@@ -457,6 +460,10 @@ async function main(data) {
           } else if (audioOn) {
             if (ev.type === 'hurt') sfx.hit();
             else if (ev.type === 'kill') sfx.kill?.();
+            else if (ev.type === 'dagger') sfx.dagger?.();
+            else if (ev.type === 'whiz') sfx.whiz?.();
+            else if (ev.type === 'wallHit') sfx.wallHit?.();
+            else if (ev.type === 'shieldHit') sfx.shieldHit?.();
             else if (ev.type === 'explode') sfx.explode();
             else if (ev.type === 'pickup') sfx.pickup();
           }

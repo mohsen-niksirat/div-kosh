@@ -172,6 +172,11 @@ function drawBody(ctx, world, h, kind, look) {
   if (h.charge?.active) Object.assign(pose, lungePose(), { chest: [0.35, 1] });
   if (whirl) pose = { ...pose, ...guardPose() };
   if (fury) pose.chest = [-0.08, 1];
+  const kick = Math.max(0, Math.min(1, Number(h.recoilKick) || 0));
+  if (kick > 0.01) {
+    pose.shoulderR = [(pose.shoulderR?.[0] || 0) - kick * 0.42, 1];
+    pose.chest = [(pose.chest?.[0] || 0) - kick * 0.16, 1];
+  }
 
   const j = SKELETON.solve(pose);
   const hipX = 0;
@@ -256,7 +261,12 @@ export function drawHeroSprite(ctx, world) {
   const kind = heroKind(h);
   const look = LOOKS[kind];
   const faceLeft = h.moveX < 0;
+  const kick = Math.max(0, Math.min(1, Number(h.recoilKick) || 0));
   ctx.save();
+  if (kick > 0.01) {
+    const ang = Number.isFinite(h.recoilAngle) ? h.recoilAngle : faceLeft ? Math.PI : 0;
+    ctx.translate(-Math.cos(ang) * kick * 4.5, -Math.sin(ang) * kick * 4.5);
+  }
   if (faceLeft) ctx.scale(-1, 1);
   ctx.scale(1.6, 1.6); // fills the hp ring; readable at phone size
   // squash & stretch: tiny bob while moving

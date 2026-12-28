@@ -109,6 +109,10 @@ export function initAudio() {
   document.addEventListener('visibilitychange', handleVisibility);
 }
 
+function vary(val, pct = 0.12) {
+  return val * (1 + (Math.random() * 2 - 1) * pct);
+}
+
 function allowThrottled(name, minGapSec) {
   if (!canPlay()) return false;
   const now = ctx.currentTime;
@@ -288,33 +292,65 @@ export const sfx = {
     if (!inGame) stopAmbient();
     else if (shouldAmbientPlay()) startAmbient();
   },
+  // Channel 3: Enemy / player hit (meaty low thud + pitch-varied crunch)
   hit() {
     if (!allowThrottled('hit', 0.06)) return;
-    tone(115, 0.16, { type: 'sawtooth', gain: 0.08, slide: -65, filterFreq: 680 });
-    noiseBurst(0.08, { gain: 0.055, filterType: 'lowpass', freq: 520, q: 0.9 });
+    tone(vary(115, 0.12), 0.16, { type: 'sawtooth', gain: 0.08, slide: -65, filterFreq: vary(680, 0.12) });
+    noiseBurst(0.08, { gain: 0.055, filterType: 'lowpass', freq: vary(520, 0.15), q: 0.9 });
   },
   kill() {
     if (!allowThrottled('kill', 0.07)) return;
-    tone(130, 0.07, { type: 'triangle', gain: 0.032, slide: -75 });
-    noiseBurst(0.065, { gain: 0.028, filterType: 'bandpass', freq: 620, q: 1.6 });
+    tone(vary(130, 0.12), 0.075, { type: 'triangle', gain: 0.035, slide: -75 });
+    noiseBurst(0.065, { gain: 0.03, filterType: 'bandpass', freq: vary(620, 0.15), q: 1.6 });
   },
+  // Channel 1: Fire / release (mace, bow, dagger)
   mace() {
-    if (!allowThrottled('mace', 0.14)) return;
-    // Metallic clang: slightly detuned bright partials + airy swing whoosh.
-    tone(520, 0.14, { type: 'triangle', gain: 0.024, slide: -90, filterFreq: 1800 });
-    tone(795, 0.11, { type: 'square', gain: 0.012, slide: -140, filterFreq: 1500 });
-    noiseBurst(0.07, { gain: 0.024, filterType: 'bandpass', freq: 980, q: 1.2 });
+    if (!allowThrottled('mace', 0.13)) return;
+    tone(vary(520, 0.1), 0.14, { type: 'triangle', gain: 0.026, slide: -95, filterFreq: vary(1800, 0.12) });
+    tone(vary(795, 0.11), 0.11, { type: 'square', gain: 0.013, slide: -145, filterFreq: vary(1500, 0.12) });
+    noiseBurst(0.075, { gain: 0.028, filterType: 'bandpass', freq: vary(980, 0.14), q: 1.2 });
   },
   bow() {
-    if (!allowThrottled('bow', 0.12)) return;
-    // Crisp string twang + feather snap.
-    tone(360, 0.09, { type: 'triangle', gain: 0.028, slide: -160, filterFreq: 1600 });
-    noiseBurst(0.045, { gain: 0.02, filterType: 'highpass', freq: 1800, q: 0.8 });
+    if (!allowThrottled('bow', 0.11)) return;
+    tone(vary(360, 0.11), 0.095, { type: 'triangle', gain: 0.03, slide: -165, filterFreq: vary(1600, 0.12) });
+    noiseBurst(0.045, { gain: 0.022, filterType: 'highpass', freq: vary(1800, 0.12), q: 0.8 });
+  },
+  dagger() {
+    if (!allowThrottled('dagger', 0.09)) return;
+    tone(vary(920, 0.14), 0.055, { type: 'triangle', gain: 0.022, slide: -420, filterFreq: 2400 });
+    noiseBurst(0.04, { gain: 0.018, filterType: 'highpass', freq: vary(2200, 0.12), q: 1.0 });
+  },
+  // Channel 2: Projectile whiz (soft throttled air swoosh)
+  whiz() {
+    if (!allowThrottled('whiz', 0.09)) return;
+    noiseBurst(0.09, { gain: 0.018, filterType: 'bandpass', freq: vary(1450, 0.15), q: 2.4 });
+  },
+  // Channel 4: Wall / stone chip tick and resonant shield metallic clank
+  wallHit() {
+    if (!allowThrottled('wallHit', 0.07)) return;
+    tone(vary(240, 0.15), 0.055, { type: 'square', gain: 0.02, slide: -120, filterFreq: vary(850, 0.15) });
+    noiseBurst(0.05, { gain: 0.024, filterType: 'bandpass', freq: vary(1250, 0.15), q: 2.0 });
+  },
+  shieldHit() {
+    if (!allowThrottled('shieldHit', 0.08)) return;
+    // Resonant metallic "ding" ring for div_shield frontal blocks.
+    tone(vary(1180, 0.09), 0.16, { type: 'triangle', gain: 0.032, slide: -40 });
+    tone(vary(1780, 0.09), 0.12, { type: 'sine', gain: 0.02, slide: -30, delay: 0.004 });
+    noiseBurst(0.035, { gain: 0.018, filterType: 'highpass', freq: 2100, q: 1.2 });
+  },
+  // Heavy killing-blow finisher boom (layered sub + crunch + metallic ring)
+  finisher(isBoss = false) {
+    if (!isBoss && !allowThrottled('finisher', 0.12)) return;
+    if (isBoss && !canPlay()) return;
+    const scale = isBoss ? 1.35 : 0.78;
+    tone(vary(isBoss ? 68 : 92, 0.1), isBoss ? 0.45 : 0.2, { type: 'sine', gain: Math.min(0.14, 0.09 * scale), slide: -36 });
+    tone(vary(isBoss ? 196 : 260, 0.1), isBoss ? 0.28 : 0.12, { type: 'triangle', gain: 0.035 * scale, slide: -110, filterFreq: 900 });
+    noiseBurst(isBoss ? 0.34 : 0.13, { gain: Math.min(0.11, 0.065 * scale), filterType: 'bandpass', freq: vary(420, 0.14), q: 0.85 });
   },
   fury() {
     if (!canPlay()) return;
-    tone(146.83, 0.45, { type: 'sawtooth', gain: 0.06, slide: 146, filterFreq: 950 });
-    tone(220.0, 0.42, { type: 'triangle', gain: 0.05, slide: 110, delay: 0.03 });
+    tone(vary(146.83, 0.06), 0.45, { type: 'sawtooth', gain: 0.06, slide: 146, filterFreq: 950 });
+    tone(vary(220.0, 0.06), 0.42, { type: 'triangle', gain: 0.05, slide: 110, delay: 0.03 });
     noiseBurst(0.26, { gain: 0.045, filterType: 'bandpass', freq: 700, q: 1.1 });
   },
   boss() {
@@ -334,8 +370,8 @@ export const sfx = {
   },
   explode() {
     if (!allowThrottled('explode', 0.08)) return;
-    tone(84, 0.34, { type: 'sine', gain: 0.095, slide: -50 });
-    noiseBurst(0.28, { gain: 0.085, filterType: 'bandpass', freq: 360, q: 0.85 });
+    tone(vary(84, 0.1), 0.34, { type: 'sine', gain: 0.095, slide: -50 });
+    noiseBurst(0.28, { gain: 0.085, filterType: 'bandpass', freq: vary(360, 0.12), q: 0.85 });
   },
   levelup() {
     if (!canPlay()) return;
@@ -346,6 +382,6 @@ export const sfx = {
   },
   pickup() {
     if (!allowThrottled('pickup', 0.08)) return;
-    tone(880, 0.07, { type: 'sine', gain: 0.032, slide: 290 });
+    tone(vary(880, 0.08), 0.07, { type: 'sine', gain: 0.032, slide: 290 });
   },
 };

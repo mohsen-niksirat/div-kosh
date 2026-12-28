@@ -6,7 +6,7 @@ import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust } from './effects.js';
-import { emit, addWeapon, ARENA_RADIUS } from './world.js';
+import { emit, addWeapon, ARENA_RADIUS, resolveWorldBounds } from './world.js';
 
 export { ARENA_RADIUS };
 
@@ -53,13 +53,10 @@ export function stepWorld(world, dt, data, input) {
 
   moveHero(world, dt, data, input);
   const h = world.hero;
+  h.recoilKick = Math.max(0, (h.recoilKick || 0) - dt * 9.5);
+  resolveWorldBounds(h, h.r);
   if (h.vel > 40 && Math.floor(world.time * 9) !== Math.floor((world.time - dt) * 9)) {
     addDust(world, h.x - (h.moveX || 0) * 6, h.y + 8, 1);
-  }
-  const d = Math.hypot(h.x, h.y);
-  if (d > ARENA_RADIUS) {
-    h.x = (h.x / d) * ARENA_RADIUS;
-    h.y = (h.y / d) * ARENA_RADIUS;
   }
 
   updateWaves(world, dt, data, world.rng || Math.random);
@@ -70,6 +67,10 @@ export function stepWorld(world, dt, data, input) {
   updateEffects(world, dt);
 
   world.shake = Math.max(0, world.shake - dt * 2.2);
+  world.camKickX = (world.camKickX || 0) * Math.exp(-18 * dt);
+  world.camKickY = (world.camKickY || 0) * Math.exp(-18 * dt);
+  if (Math.abs(world.camKickX) < 0.05) world.camKickX = 0;
+  if (Math.abs(world.camKickY) < 0.05) world.camKickY = 0;
   world.score += dt * 2; // survival time component
 
   // End of run: survived the full duration and killed the final boss

@@ -3,7 +3,155 @@
 import { TAU, makeRng } from '../core/engine.js';
 
 export const ARENA_RADIUS = 720; // single source of truth for world boundary & renderer
+export const PILLAR_RADIUS = 22; // collision radius for the 4 diagonal sandstone pillars
+export const INNER_PILLAR_DIST = 330;
+export const PILLARS = Object.freeze([
+  Object.freeze({ x: Math.cos(Math.PI / 4) * INNER_PILLAR_DIST, y: Math.sin(Math.PI / 4) * INNER_PILLAR_DIST, r: PILLAR_RADIUS }),
+  Object.freeze({ x: Math.cos((3 * Math.PI) / 4) * INNER_PILLAR_DIST, y: Math.sin((3 * Math.PI) / 4) * INNER_PILLAR_DIST, r: PILLAR_RADIUS }),
+  Object.freeze({ x: Math.cos((5 * Math.PI) / 4) * INNER_PILLAR_DIST, y: Math.sin((5 * Math.PI) / 4) * INNER_PILLAR_DIST, r: PILLAR_RADIUS }),
+  Object.freeze({ x: Math.cos((7 * Math.PI) / 4) * INNER_PILLAR_DIST, y: Math.sin((7 * Math.PI) / 4) * INNER_PILLAR_DIST, r: PILLAR_RADIUS }),
+]);
+
 export const MAX_PICKUPS = 160; // cap XP gems by merging into the nearest orb
+export const MAX_DECALS = 220; // persistent ground/wall scar ring buffer
+export const MAX_CORPSES = 24; // flung lethal body pool
+export const MAX_DEBRIS = 40; // tumbling splinters/chips before settling into decals
+export const MAX_FLASHES = 20; // brief weapon release/muzzle flashes
+
+function splatterColorFor(enemy) {
+  if (!enemy) return 'rgba(110,24,34,0.46)';
+  if (enemy.id === 'div_sepid') return 'rgba(130,115,180,0.44)';
+  if (enemy.id === 'akvan') return 'rgba(92,70,28,0.5)';
+  return 'rgba(112,24,36,0.44)';
+}
+
+function massScaleFor(enemy) {
+  if (!enemy) return 1;
+  if (enemy.boss) return 0.2;
+  if (enemy.id === 'div_heavy') return 0.55;
+  if (enemy.id === 'div_shield') return 0.5;
+  return 1;
+}
+
+/**
+ * Push an actor/corpse smoothly out of the 4 stone pillars and inside ARENA_RADIUS.
+ * Returns collision details so flung bodies can trigger wall-slam dust/decal/audio.
+ */
+export function resolveWorldBounds(obj, radius = obj?.r || 12) {
+  let hitPillar = null;
+  let hitWall = false;
+  let nx = 0;
+  let ny = 0;
+
+  for (let i = 0; i < PILLARS.length; i++) {
+    const p = PILLARS[i];
+    const dx = obj.x - p.x;
+    const dy = obj.y - p.y;
+    const minD = p.r + radius;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < minD * minD) {
+      const d = Math.sqrt(d2) || 0.001;
+      const ux = dx / d;
+      const uy = dy / d;
+      obj.x = p.x + ux * minD;
+      obj.y = p.y + uy * minD;
+      hitPillar = p;
+      nx = ux;
+      ny = uy;
+    }
+  }
+
+  const maxR = ARENA_RADIUS;
+  const dist = Math.hypot(obj.x, obj.y);
+  if (dist > maxR) {
+    nx = -obj.x / dist;
+    ny = -obj.y / dist;
+    obj.x = (obj.x / dist) * maxR;
+    obj.y = (obj.y / dist) * maxR;
+    hitWall = true;
+  }
+
+  return { hitPillar, hitWall, nx, ny };
+}
+
+/** Bounded ring-buffer writer for persistent decals (overwrites oldest slot, zero GC churn). */
+export function addDecal(world, decal) {
+  const list = (world.decals ||= []);
+  const cursor = (world.decalCursor || 0) % MAX_DECALS;
+  if (list.length < MAX_DECALS) list.push(decal);
+  else list[cursor] = decal;
+  world.decalCursor = (cursor + 1) % MAX_DECALS;
+  return decal;
+}
+
+export function addMuzzleFlash(world, { x, y, angle = 0, size = 14, color = '#ffe8a3', dur = 0.085, kind = 'burst' }) {
+  const list = (world.muzzleFlashes ||= []);
+  if (list.length >= MAX_FLASHES) list.shift();
+  list.push({ x, y, angle, size, color, t: 0, dur, kind });
+}
+
+export function addSparks(world, x, y, dirAngle, count = 6, color = '#fde68a', spread = 0.9, speed = 175) {
+  const rnd = world.rng || Math.random;
+  const list = (world.particles ||= []);
+  for (let i = 0; i < count; i++) {
+    const a = dirAngle + (rnd() - 0.5) * spread * 2;
+    const s = speed * (0.45 + rnd() * 0.75);
+    list.push({
+      x,
+      y,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s,
+      life: 0.14 + rnd() * 0.14,
+      t: 0,
+      color,
+      r: 1.8 + rnd() * 1.4,
+      spark: true,
+    });
+  }
+}
+
+export function addDebris(world, x, y, dirAngle, kind = 'shaft', count = 2, color = '#9a6b38') {
+  const rnd = world.rng || Math.random;
+  const list = (world.debris ||= []);
+  for (let i = 0; i < count; i++) {
+    const a = dirAngle + (rnd() - 0.5) * 1.8;
+    const sp = 55 + rnd() * 95;
+    if (list.length >= MAX_DEBRIS) list.shift();
+    list.push({
+      x,
+      y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      z: 6 + rnd() * 8,
+      vz: 45 + rnd() * 65,
+      rot: rnd() * TAU,
+      vrot: (rnd() - 0.5) * 18,
+      life: 0.45 + rnd() * 0.35,
+      t: 0,
+      bounces: 0,
+      kind,
+      color,
+      size: kind === 'chip' ? 3 + rnd() * 2.5 : kind === 'shard' ? 4 + rnd() * 2 : 9 + rnd() * 4,
+    });
+  }
+}
+
+export function addCameraKick(world, dx, dy, amount = 4) {
+  const len = Math.hypot(dx, dy) || 1;
+  world.camKickX = Math.max(-18, Math.min(18, (world.camKickX || 0) + (dx / len) * amount));
+  world.camKickY = Math.max(-18, Math.min(18, (world.camKickY || 0) + (dy / len) * amount));
+}
+
+export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
+  const h = world.hero;
+  h.recoilKick = Math.min(1, Math.max(h.recoilKick || 0, Math.min(1, dist / 3.2)));
+  h.recoilAngle = aimAngle;
+  if (dist > 0) {
+    h.x -= Math.cos(aimAngle) * dist;
+    h.y -= Math.sin(aimAngle) * dist;
+    resolveWorldBounds(h, h.r);
+  }
+}
 
 export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now() }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
@@ -25,13 +173,13 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
       color: hero.color || '#d97706',
       moveX: 1,
       moveY: 0,
+      recoilKick: 0,
+      recoilAngle: 0,
       level: 1,
       xp: 0,
       xpNext: upgrades.xpToLevel[0],
       weapons: [],
       passives: {},
-      // Both special slots always exist (the renderer reads h.fury.active directly);
-      // only the hero's own special is armed, the other stays inactive with 0 charges.
       fury: {
         charges: hero.special.id === 'fury' ? hero.special.charges : 0,
         active: false,
@@ -55,8 +203,6 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
             hit: new Set(),
           }
         : null,
-      // Gordafarid whirling shield: while active, touching enemies take `dmg` and all
-      // incoming damage is multiplied by `mult` (no invulnerability).
       whirl: hero.special.id === 'whirl'
         ? {
             charges: hero.special.charges,
@@ -69,7 +215,6 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
             cooldownMax: hero.special.cooldown,
           }
         : null,
-      // Passive front shield driven by weapon def `frontReduce` (e.g. lanceshield.json).
       shieldFront: startFrontReduce,
       invuln: 0,
       hurt: 0,
@@ -81,9 +226,17 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     floaters: [],
     dust: [],
     slashArcs: [],
+    decals: [],
+    decalCursor: 0,
+    corpses: [],
+    debris: [],
+    muzzleFlashes: [],
     shake: 0,
+    camKickX: 0,
+    camKickY: 0,
     hitstop: 0,
     lastBossHitstop: -99,
+    lastFinisherHitstop: -99,
     bossWarning: null,
     bossWarned: {},
     kills: 0,
@@ -161,7 +314,7 @@ export function spawnEnemy(world, def, x, y) {
       : null,
   };
   world.enemies.push(e);
-  if (def.boss) emit(world, 'bossSpawn', { name: def.name });
+  if (def.boss) emit(world, 'bossSpawn', { name: def.name, x: e.x, y: e.y });
   return e;
 }
 
@@ -214,42 +367,80 @@ export function addXpPickup(world, x, y, value) {
   return orb;
 }
 
-export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0) {
+export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, opts = null) {
   if (!e || e.dead) return 0;
   let mult = 1;
+  let blocked = false;
   if (e.frontal && Number.isFinite(srcX) && Number.isFinite(srcY)) {
     const h = world.hero;
     const fd = Math.hypot(h.x - e.x, h.y - e.y) || 1;
     const dot = ((h.x - e.x) / fd) * (srcX - e.x) + ((h.y - e.y) / fd) * (srcY - e.y);
-    if (dot > 0) mult = 1 - e.frontal.reduction;
+    if (dot > 0) {
+      mult = 1 - e.frontal.reduction;
+      blocked = true;
+    }
   }
   const dmg = amount * mult * heroMods(world, data).damage;
   e.hp -= dmg;
-  e.flash = 0.12;
+  e.flash = 0.085;
   world.stats.damageDealt += dmg;
+
+  const hasSrc = Number.isFinite(srcX) && Number.isFinite(srcY);
+  const hxRaw = hasSrc ? e.x - srcX : 1;
+  const hyRaw = hasSrc ? e.y - srcY : 0;
+  const hLen = Math.hypot(hxRaw, hyRaw) || 1;
+  const hx = hxRaw / hLen;
+  const hy = hyRaw / hLen;
+  const hitAngle = Math.atan2(hy, hx);
+  const weight = opts?.weight ?? 1;
+
+  // Directional impact sparks (metallic cyan/silver on frontal shield block).
+  if (blocked) {
+    addSparks(world, e.x - hx * e.r * 0.6, e.y - hy * e.r * 0.6, hitAngle + Math.PI, 5, '#bae6fd', 0.9, 190);
+    emit(world, 'shieldHit', { x: e.x, y: e.y });
+  } else {
+    addSparks(world, e.x - hx * e.r * 0.4, e.y - hy * e.r * 0.4, hitAngle, Math.min(8, 3 + Math.round(weight * 2)), '#fde68a', 0.75, 165);
+    // Light grounded droplet decal on strong hits.
+    if (weight >= 0.8) {
+      const rnd = world.rng || Math.random;
+      addDecal(world, {
+        kind: 'droplet',
+        x: e.x + hx * (e.r * 0.6 + rnd() * 14),
+        y: e.y + hy * (e.r * 0.6 + rnd() * 14),
+        r: 2.5 + rnd() * 3.5,
+        rot: hitAngle,
+        color: splatterColorFor(e),
+        alpha: 0.34,
+      });
+    }
+  }
+
   const prev = e.floater;
   if (prev && world.time - prev.t0 < 0.15) {
     prev.text = String(Math.round((Number(prev.text) || 0) + dmg));
     prev.t = 0;
     prev.t0 = world.time;
   } else {
-    e.floater = { x: e.x, y: e.y - e.r, text: String(Math.round(dmg)), t: 0, t0: world.time, color: '#f8fafc', dmg: true };
+    e.floater = { x: e.x, y: e.y - e.r, text: String(Math.round(dmg)), t: 0, t0: world.time, color: blocked ? '#93c5fd' : '#f8fafc', dmg: true };
     world.floaters.push(e.floater);
   }
-  if (knockback && !e.boss) {
-    const len = Math.hypot(e.x - srcX, e.y - srcY) || 1;
-    e.kbx = ((e.x - srcX) / len) * knockback;
-    e.kby = ((e.y - srcY) / len) * knockback;
+
+  if (knockback) {
+    const scaled = Math.min(340, knockback * massScaleFor(e) * (blocked ? 0.55 : 1));
+    e.kbx = e.kbx * 0.35 + hx * scaled;
+    e.kby = e.kby * 0.35 + hy * scaled;
   }
-  if (e.hp <= 0 && !e.dead) killEnemy(world, e, data);
+
+  if (e.hp <= 0 && !e.dead) killEnemy(world, e, data, hx, hy, weight);
   else if (e.boss && !e.dead && world.time - (world.lastBossHitstop ?? -99) > 0.6) {
     world.lastBossHitstop = world.time;
     world.hitstop = Math.max(world.hitstop || 0, 0.035);
+    addCameraKick(world, hx, hy, 5);
   }
   return dmg;
 }
 
-export function killEnemy(world, e, data) {
+export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
   if (e.dead) return;
   const rnd = world.rng || Math.random;
   e.dead = true;
@@ -258,6 +449,57 @@ export function killEnemy(world, e, data) {
   const baseCoins = e.boss ? 25 : e.def.xp >= 4 ? 2 : 1;
   const coins = world.goldenHands ? baseCoins * 2 : baseCoins;
   world.coins += coins;
+
+  const hLen = Math.hypot(hitDx, hitDy) || 1;
+  const dx = hitDx / hLen;
+  const dy = hitDy / hLen;
+  const killAngle = Math.atan2(dy, dx);
+  const splatColor = splatterColorFor(e);
+
+  // Persistent demon splatter puddle + scattered debris
+  addDecal(world, {
+    kind: 'splatter',
+    x: e.x + dx * 6,
+    y: e.y + dy * 6,
+    r: e.boss ? e.r * 1.15 : e.r * (0.95 + rnd() * 0.45),
+    rot: killAngle,
+    color: splatColor,
+    alpha: e.boss ? 0.52 : 0.4,
+  });
+  addDebris(
+    world,
+    e.x,
+    e.y,
+    killAngle,
+    e.id === 'div_shield' ? 'shard' : 'splinter',
+    e.boss ? 7 : 2,
+    e.boss ? '#e5a43a' : e.id === 'div_shield' ? '#cbd5e1' : e.def.color,
+  );
+
+  // Flung corpse slide (pool capped at MAX_CORPSES)
+  const corpses = (world.corpses ||= []);
+  if (corpses.length >= MAX_CORPSES) corpses.shift();
+  const launch = e.boss ? 210 : Math.min(420, 230 + 115 * weight);
+  corpses.push({
+    id: e.id,
+    x: e.x,
+    y: e.y,
+    r: e.r,
+    vx: dx * launch,
+    vy: dy * launch,
+    rot: killAngle,
+    vrot: (rnd() - 0.5) * 10,
+    color: e.def.color,
+    splatColor,
+    boss: !!e.boss,
+    slammed: false,
+    smeared: false,
+    t: 0,
+    life: e.boss ? 4.0 : 2.6,
+  });
+
+  // Heavy finisher spark + ember burst
+  addSparks(world, e.x, e.y, killAngle, e.boss ? 16 : 6, e.boss ? '#f5c15d' : '#fde68a', 1.15, e.boss ? 250 : 190);
   for (let i = 0; i < (e.boss ? 12 : Math.min(4, e.def.xp)); i++) {
     const a = rnd() * TAU;
     const s = 40 + rnd() * 120;
@@ -266,13 +508,24 @@ export function killEnemy(world, e, data) {
   world.floaters.push({ x: e.x, y: e.y - e.r, text: `+${e.def.score}`, t: 0, color: '#fbbf24' });
   world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.6 : 0.3, t: 0, color: '#fde68a', r: e.r, ring: true });
   addXpPickup(world, e.x, e.y, e.def.xp);
+
+  const isHeavy = e.def.xp >= 4;
   if (e.boss) {
     world.bossKills++;
-    world.shake = 0.6;
-    world.hitstop = Math.max(world.hitstop || 0, 0.045);
-    emit(world, 'bossKill', { name: e.def.name });
+    world.shake = Math.max(world.shake, 0.72);
+    addCameraKick(world, dx, dy, 12);
+    world.hitstop = Math.max(world.hitstop || 0, 0.06);
+    emit(world, 'bossKill', { name: e.def.name, x: e.x, y: e.y });
+    emit(world, 'finisher', { x: e.x, y: e.y, boss: true, heavy: true });
   } else {
+    world.shake = Math.max(world.shake, isHeavy ? 0.2 : 0.08);
+    addCameraKick(world, dx, dy, isHeavy ? 5 : 2.2);
+    if (isHeavy && world.time - (world.lastFinisherHitstop ?? -99) > 0.45) {
+      world.lastFinisherHitstop = world.time;
+      world.hitstop = Math.max(world.hitstop || 0, 0.025);
+    }
     emit(world, 'kill', { x: e.x, y: e.y, boss: false });
+    emit(world, 'finisher', { x: e.x, y: e.y, boss: false, heavy: isHeavy });
   }
 }
 

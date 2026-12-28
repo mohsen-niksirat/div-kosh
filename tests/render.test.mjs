@@ -196,6 +196,30 @@ ok(nan === 0, 'no NaN coordinates in demon drawing');
   ops = 0;
   renderer.draw(p2World, 0, { x: 0, y: 0, zoom: 1 }, null);
   ok(ops > 60 && nan === 0, `renderer draws inner r=330 pillars and boss <50% HP phase halo cleanly (${ops} ops)`);
+
+  // Phase 6: decals, debris, flung corpses, muzzle flashes, sparks, recoilKick, bullet trails
+  const p6World = {
+    ...p2World,
+    camKickX: 4.5,
+    camKickY: -2.0,
+    hero: { ...hero, recoilKick: 0.85, recoilAngle: 0.2 },
+    decals: [
+      { kind: 'splatter', x: 0, y: 0, r: 14, rot: 0.5, color: 'rgba(112,24,36,0.45)', alpha: 0.45 },
+      { kind: 'embedded', x: 20, y: 10, r: 10, rot: 1.0, color: '#8b6a44', alpha: 0.5 },
+      { kind: 'scorch', x: -30, y: 20, r: 24, rot: 0, color: 'rgba(18,12,20,0.55)', alpha: 0.42 },
+      { kind: 'smear', x: 15, y: -15, r: 12, rot: 0.3, color: 'rgba(112,24,36,0.36)', alpha: 0.36 },
+      { kind: 'chip', x: -10, y: -10, r: 4, rot: 0.2, color: '#7a6c5d', alpha: 0.45 },
+    ],
+    debris: [{ x: 12, y: 14, z: 4, rot: 0.9, kind: 'shaft', color: '#9a6b38', size: 10 }],
+    corpses: [{ x: 35, y: -20, r: 12, rot: 0.4, color: '#ef4444', splatColor: 'rgba(112,24,36,0.45)', t: 0.5, life: 2.6 }],
+    muzzleFlashes: [{ x: 22, y: 0, angle: 0, size: 18, color: '#ffe8a3', t: 0.02, dur: 0.085, kind: 'burst' }],
+    particles: [{ x: 50, y: 0, vx: 180, vy: 20, t: 0.05, life: 0.2, color: '#fde68a', r: 2.2, spark: true }],
+    bullets: [{ x: 80, y: 0, vx: 400, vy: 0, r: 4, life: 1, hostile: false, color: '#fbbf24', shape: 'arrow', angle: 0, trail: [{ x: 60, y: 0 }, { x: 70, y: 0 }] }],
+  };
+  nan = 0;
+  ops = 0;
+  renderer.draw(p6World, 0, { x: 0, y: 0, zoom: 1 }, null);
+  ok(ops > 100 && nan === 0, `renderer draws all Phase 6 combat-juice layers cleanly (${ops} ops)`);
 }
 
 console.log(`\n${n} render checks passed`);

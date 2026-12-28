@@ -19,10 +19,10 @@ const LOOKS = {
   akvan: { shade: '#374151', horn: '#fbbf24', eye: '#fbbf24' },
 };
 
-// A hit paints the whole demon white with a grey outline and dark eyes.
+// A hit paints the whole demon crisp warm-white with a gold rim and dark eyes.
 const FLASHED = {
-  body: '#ffffff', ink: '#9ca3af', shade: '#e5e7eb', horn: '#9ca3af', eye: INK,
-  bow: '#cbd5e1', belly: '#ffffff', spark: '#fef08a', plate: '#ffffff', cape: '#e5e7eb',
+  body: '#fffdf7', ink: '#fde68a', shade: '#fef3c7', horn: '#ffffff', eye: '#1c1002',
+  bow: '#ffffff', belly: '#fffdf7', spark: '#fef08a', plate: '#ffffff', cape: '#fef3c7',
 };
 
 const DRAW = {

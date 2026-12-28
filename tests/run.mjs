@@ -286,4 +286,99 @@ function run(seconds, { useFury = true } = {}) {
   assert(sMeta.goldenHands === true && sMeta.rerolls === 0, 'migrateSave syncs meta.golden_hands and clamps negative rerolls');
 }
 
+// 10. Phase 6 invariants: all 8 lethal combat-juice pillars
+{
+  const {
+    PILLARS, PILLAR_RADIUS, ARENA_RADIUS, MAX_DECALS, MAX_CORPSES,
+    resolveWorldBounds, addDecal, damageEnemy, killEnemy, spawnEnemy,
+  } = await import('../web/src/game/world.js');
+  const { updateWeapons } = await import('../web/src/game/weapons.js');
+  const { updateBullets, updateEffects } = await import('../web/src/game/effects.js');
+  const { sfx } = await import('../web/src/core/audio.js');
+
+  // Pillar 1 & 5: Weapon fire kick, muzzle flash, hero recoil pushback, directional camera kick
+  const w1 = createWorld({ hero: data.heroes.rostam, waves: { minutes: [{ t: 0, spawnEvery: 999, maxEnemies: 0, mix: {} }], bosses: [] }, upgrades: data.upgrades, meta: {}, seed: 99 });
+  addWeapon(w1, 'bow', data.weapons.bow);
+  spawnEnemy(w1, data.enemies.div_light, 160, 0);
+  const hx0 = w1.hero.x;
+  updateWeapons(w1, 1 / 60, data);
+  assert(w1.hero.recoilKick > 0 && w1.muzzleFlashes.length === 1, 'fire triggers hero recoilKick and muzzle flash');
+  assert(w1.hero.x < hx0 && w1.camKickX > 0, 'bow applies recoil pushback and directional camera kick');
+
+  // Pillar 2: Seeded angular spread (deterministic for identical seeds) + bullet trail history + impact sparks
+  const fireAngles = (seed) => {
+    const wt = createWorld({ hero: data.heroes.rostam, waves: { minutes: [{ t: 0, spawnEvery: 999, maxEnemies: 0, mix: {} }], bosses: [] }, upgrades: data.upgrades, meta: {}, seed });
+    addWeapon(wt, 'bow', data.weapons.bow);
+    spawnEnemy(wt, data.enemies.div_light, 200, 0);
+    const out = [];
+    for (let k = 0; k < 3; k++) {
+      wt.hero.weapons[0].timer = 0;
+      updateWeapons(wt, 1 / 60, data);
+      out.push(wt.bullets.at(-1).angle);
+    }
+    return out;
+  };
+  const a1 = fireAngles(1234);
+  const a2 = fireAngles(1234);
+  assert(JSON.stringify(a1) === JSON.stringify(a2), 'seeded projectile spread is deterministic');
+  assert(a1[0] !== a1[1] || a1[1] !== a1[2], 'consecutive shots vary slightly via spread');
+  updateBullets(w1, 1 / 60, data);
+  assert(w1.bullets[0]?.trail?.length >= 1, 'flying projectile records trail points');
+
+  // Pillar 3: Crisp hit-flash (~0.085s) + mass-scaled knockback (boss resists knockback) + shieldHit event
+  const w3 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, seed: 5 });
+  const light = spawnEnemy(w3, data.enemies.div_light, 100, 0);
+  const boss = spawnEnemy(w3, data.bosses.div_sepid, 100, 50);
+  const shield = spawnEnemy(w3, data.enemies.div_shield, 200, 0);
+  damageEnemy(w3, light, 5, data, 0, 0, 120, { weight: 1.2 });
+  damageEnemy(w3, boss, 5, data, 0, 50, 120, { weight: 1.2 });
+  damageEnemy(w3, shield, 10, data, 0, 0, 100, { weight: 1.0 });
+  assert(light.flash > 0.05 && light.kbx > boss.kbx * 3, 'light enemy gets crisp hit-flash and heavier knockback than boss');
+  assert(w3.particles.some((p) => p.spark), 'hits emit directional spark particles');
+  assert(w3.events.some((e) => e.type === 'shieldHit'), 'div_shield frontal block emits shieldHit event');
+
+  // Pillar 4 & 6: Pillar/wall collision, projectile catch + embedded decal, MAX_DECALS ring cap, debris settles
+  const w4 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, seed: 11 });
+  const pil = PILLARS[0];
+  const actor = { x: pil.x + 2, y: pil.y, r: 14 };
+  const bRes = resolveWorldBounds(actor, actor.r);
+  assert(bRes.hitPillar !== null && Math.hypot(actor.x - pil.x, actor.y - pil.y) >= PILLAR_RADIUS + 14 - 1e-6, 'actor pushed cleanly outside stone pillar');
+
+  w4.bullets.push({ x: pil.x - PILLAR_RADIUS - 4, y: pil.y, vx: 500, vy: 0, r: 4, dmg: 10, life: 1, pierce: 1, hostile: false, shape: 'arrow', angle: 0, trail: [] });
+  updateBullets(w4, 0.02, data);
+  assert(w4.bullets.length === 0 && w4.events.some((e) => e.type === 'wallHit' && e.surface === 'pillar'), 'arrow stopped by pillar emits wallHit');
+  assert(w4.decals.some((d) => d.kind === 'embedded'), 'pillar impact stamps embedded arrow decal');
+
+  w4.bullets.push({ x: ARENA_RADIUS - 3, y: 0, vx: 500, vy: 0, r: 4, dmg: 10, life: 1, pierce: 1, hostile: false, shape: 'arrow', angle: 0, trail: [] });
+  updateBullets(w4, 0.02, data);
+  assert(w4.events.some((e) => e.type === 'wallHit' && e.surface === 'wall'), 'arrow stopped by arena perimeter wall emits wallHit');
+
+  for (let i = 0; i < MAX_DECALS + 30; i++) addDecal(w4, { kind: 'chip', x: i, y: 0, r: 3, rot: 0, color: '#777', alpha: 0.4 });
+  assert(w4.decals.length === MAX_DECALS, `decals ring buffer strictly capped at ${MAX_DECALS}`);
+
+  w4.debris.length = 0;
+  w4.debris.push({ x: 10, y: 10, vx: 0, vy: 0, z: 1, vz: -50, rot: 0, vrot: 0, life: 0.05, t: 0.04, bounces: 1, kind: 'shaft', color: '#9a6b38', size: 8 });
+  updateEffects(w4, 0.02);
+  assert(w4.debris.length === 0 && w4.decals.some((d) => d.kind === 'shaft'), 'tumbling debris settles permanently into decal buffer');
+
+  // Pillar 7: 4-channel audio exports safe in Node (zero throws without AudioContext)
+  for (const fn of ['mace', 'bow', 'dagger', 'whiz', 'hit', 'wallHit', 'shieldHit', 'finisher']) {
+    assert(typeof sfx[fn] === 'function', `audio channel sfx.${fn} exists`);
+    sfx[fn](fn === 'finisher' ? true : undefined);
+  }
+  assert(true, 'all 4 combat audio channels + finisher execute safely without AudioContext');
+
+  // Pillar 8: Lethal finisher spawns flung corpse sliding & slamming into pillar/wall
+  const w8 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, seed: 21 });
+  const victim = spawnEnemy(w8, data.enemies.div_light, ARENA_RADIUS - 12, 0);
+  killEnemy(w8, victim, data, 1, 0, 1.4);
+  assert(w8.corpses.length === 1 && w8.events.some((e) => e.type === 'finisher'), 'killEnemy spawns flung corpse and finisher event');
+  for (let s = 0; s < 10; s++) updateEffects(w8, 0.02);
+  assert(w8.corpses[0].slammed === true && w8.events.some((e) => e.type === 'wallHit'), 'flung corpse slams arena wall and emits wallHit');
+  for (let i = 0; i < MAX_CORPSES + 10; i++) {
+    killEnemy(w8, spawnEnemy(w8, data.enemies.div_light, 0, 0), data, 1, 0, 1);
+  }
+  assert(w8.corpses.length === MAX_CORPSES, `corpse pool strictly capped at ${MAX_CORPSES}`);
+}
+
 console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nAll tests passed');

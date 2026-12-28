@@ -1,7 +1,7 @@
 // Enemy behaviours: chase, ranged keep-distance, exploder, and boss patterns.
 
 import { TAU } from '../core/engine.js';
-import { killEnemy, spawnEnemy, emit, burst } from './world.js';
+import { killEnemy, spawnEnemy, emit, burst, resolveWorldBounds, addDecal, addDebris, addMuzzleFlash, addCameraKick } from './world.js';
 import { hurtHero } from './hero.js';
 import { waveFor } from './waves.js';
 
@@ -42,6 +42,9 @@ export function updateEnemies(world, dt, data) {
     else if (e.flank) updateFlanker(world, e, dt, d);
     else moveTowards(e, h.x, h.y, e.speed, dt);
 
+    // Keep every enemy outside the 4 sandstone pillars and inside the arena rim.
+    resolveWorldBounds(e, e.r);
+
     // Boss summons + shockwave (respect wave maxEnemies + small explicit boss headroom)
     if (e.summon) {
       e.summon.timer -= dt;
@@ -78,7 +81,11 @@ function updateRanged(world, e, dt, d, nx, ny, data) {
   r.timer -= dt;
   if (r.timer <= 0 && d < r.range) {
     r.timer = r.cooldown;
-    world.bullets.push({ x: e.x, y: e.y, vx: nx * r.arrowSpeed, vy: ny * r.arrowSpeed, r: 4, dmg: r.arrowDamage, hostile: true, life: 3, pierce: 1, color: e.def.color });
+    const rnd = world.rng || Math.random;
+    const base = Math.atan2(ny, nx);
+    const a = base + (rnd() - 0.5) * 0.09;
+    addMuzzleFlash(world, { x: e.x + Math.cos(base) * (e.r + 8), y: e.y + Math.sin(base) * (e.r + 8), angle: base, size: 10, color: '#86efac', dur: 0.07, kind: 'burst' });
+    world.bullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * r.arrowSpeed, vy: Math.sin(a) * r.arrowSpeed, r: 4, dmg: r.arrowDamage, hostile: true, life: 3, pierce: 1, color: e.def.color, angle: a, shape: 'arrow', trail: [] });
   }
 }
 
@@ -90,6 +97,9 @@ function updateBomber(world, e, dt, d, nx, ny, data) {
       e.dead = true;
       // Self-destruct is not counted as a player kill (no phantom XP/score/coin drift).
       world.shake = 0.4;
+      addCameraKick(world, nx, ny, 7);
+      addDecal(world, { kind: 'scorch', x: e.x, y: e.y, r: x.blastRadius * 0.7, rot: 0, color: 'rgba(18,12,20,0.62)', alpha: 0.46 });
+      addDebris(world, e.x, e.y, 0, 'chip', 5, '#6b5c4d');
       burst(world, e.x, e.y, '#fb923c', 24, 260);
       emit(world, 'explode', { x: e.x, y: e.y, r: x.blastRadius });
       const dh = Math.hypot(world.hero.x - e.x, world.hero.y - e.y);

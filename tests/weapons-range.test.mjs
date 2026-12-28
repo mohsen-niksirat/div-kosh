@@ -37,12 +37,13 @@ for (const id of ['mace', 'bow', 'dagger', 'spear']) {
   ok((w.swings || []).length === 0, `${id}: no swing animation with no enemies`);
 }
 
-// Enemy far away (beyond every weapon's reach) -> still nothing
+// Enemy far away (stationary beyond bow reach 380*1.6=608px, inside arena wall 720px) -> still nothing
 {
   const w = makeWorld('bow');
-  spawnEnemy(w, data.enemies.div_light, 900, 0);
+  const far = spawnEnemy(w, data.enemies.div_light, 700, 0);
+  far.speed = 0;
   run(w, 3);
-  ok(w.bullets.length === 0, 'bow: does not fire at an enemy 900px away');
+  ok(w.bullets.length === 0, 'bow: does not fire at a stationary enemy 700px away');
 }
 
 // Enemy in range -> the weapon fires

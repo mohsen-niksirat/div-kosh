@@ -4,18 +4,11 @@
 import { TAU } from '../core/engine.js';
 import { drawDemon } from './demons.js';
 import { drawHeroSprite } from './heroes.js';
-import { ARENA_RADIUS } from '../game/world.js';
+import { ARENA_RADIUS, PILLARS } from '../game/world.js';
 
 const BG = '#0d0b10';
 const ARENA_R = ARENA_RADIUS;
 const BRAZIER_COUNT = 8;
-const INNER_PILLAR_R = 330;
-const INNER_PILLARS = [
-  { x: Math.cos(Math.PI / 4) * INNER_PILLAR_R, y: Math.sin(Math.PI / 4) * INNER_PILLAR_R },
-  { x: Math.cos((3 * Math.PI) / 4) * INNER_PILLAR_R, y: Math.sin((3 * Math.PI) / 4) * INNER_PILLAR_R },
-  { x: Math.cos((5 * Math.PI) / 4) * INNER_PILLAR_R, y: Math.sin((5 * Math.PI) / 4) * INNER_PILLAR_R },
-  { x: Math.cos((7 * Math.PI) / 4) * INNER_PILLAR_R, y: Math.sin((7 * Math.PI) / 4) * INNER_PILLAR_R },
-];
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
 function toFaDigits(value) {
@@ -222,10 +215,13 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 0, w, h);
 
     const zoom = camera.zoom || 1;
-    const shakeX = world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
-    const shakeY = world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
-    const ox = w / 2 + shakeX;
-    const oy = h / 2 + shakeY;
+    const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    const shakeX = !reduced && world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
+    const shakeY = !reduced && world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
+    const kickX = !reduced ? Number(world.camKickX) || 0 : 0;
+    const kickY = !reduced ? Number(world.camKickY) || 0 : 0;
+    const ox = w / 2 + shakeX - kickX;
+    const oy = h / 2 + shakeY - kickY;
 
     const toScreenX = (wx) => ox + (wx - camera.x) * zoom;
     const toScreenY = (wy) => oy + (wy - camera.y) * zoom;
@@ -235,8 +231,10 @@ export function createRenderer(canvas) {
     ctx.scale(zoom, zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    // Shahnameh stone arena ground + 4 inner courtyard sandstone pillars/braziers
+    // Shahnameh stone arena ground -> persistent low-contrast battle decals -> flung corpses -> landmarks
     drawArenaGround(ctx, camera, w / zoom, h / zoom);
+    drawDecals(ctx, world.decals || []);
+    drawCorpses(ctx, world.corpses || []);
     drawArenaEdge(ctx, world.time);
     drawInnerPillars(ctx, world.time);
 
@@ -269,6 +267,9 @@ export function createRenderer(canvas) {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Tumbling spent debris (arrow shafts, shards, stone chips)
+    drawDebris(ctx, world.debris || []);
 
     // swings (tapered Shahnameh golden slash ribbon arcs)
     for (const s of [...(world.swings || []), ...(world.slashArcs || [])]) {
@@ -303,7 +304,10 @@ export function createRenderer(canvas) {
     // hero
     drawHero(ctx, world, hPos);
 
-    // particles (dots + sparks + kill rings)
+    // Crisp weapon release / muzzle flashes
+    drawMuzzleFlashes(ctx, world.muzzleFlashes || []);
+
+    // particles (directional spark streaks + dots + kill rings)
     for (const p of world.particles) {
       const k = 1 - p.t / p.life;
       if (k <= 0) continue;
@@ -313,6 +317,17 @@ export function createRenderer(canvas) {
         ctx.lineWidth = 2 + 3 * k;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r + (1 - k) * 26, 0, TAU);
+        ctx.stroke();
+        continue;
+      }
+      if (p.spark) {
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.2, p.r * k);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 0.045, p.y - p.vy * 0.045);
         ctx.stroke();
         continue;
       }
@@ -536,9 +551,172 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
+  function drawDecals(ctx, decals) {
+    if (!decals.length) return;
+    ctx.save();
+    for (let i = 0; i < decals.length; i++) {
+      const d = decals[i];
+      if (!d) continue;
+      ctx.globalAlpha = clamp01(d.alpha ?? 0.4);
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot || 0);
+      if (d.kind === 'splatter' || d.kind === 'droplet') {
+        ctx.fillStyle = d.color || 'rgba(112,24,36,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, d.r, d.r * 0.68, 0, 0, TAU);
+        ctx.fill();
+        if (d.kind === 'splatter') {
+          ctx.beginPath();
+          ctx.arc(d.r * 0.75, d.r * 0.28, d.r * 0.28, 0, TAU);
+          ctx.arc(-d.r * 0.65, -d.r * 0.35, d.r * 0.22, 0, TAU);
+          ctx.fill();
+        }
+      } else if (d.kind === 'smear') {
+        ctx.fillStyle = d.color || 'rgba(112,24,36,0.38)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, d.r * 1.45, d.r * 0.36, 0, 0, TAU);
+        ctx.fill();
+      } else if (d.kind === 'scorch' || d.kind === 'crater') {
+        ctx.fillStyle = d.color || 'rgba(14,10,18,0.48)';
+        ctx.beginPath();
+        ctx.arc(0, 0, d.r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = d.kind === 'scorch' ? 'rgba(229,164,58,0.22)' : 'rgba(214,193,157,0.18)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, d.r * 0.72, 0, TAU);
+        ctx.stroke();
+      } else if (d.kind === 'embedded' || d.kind === 'shaft') {
+        ctx.strokeStyle = d.color || '#8b6a44';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-d.r * 0.6, 0);
+        ctx.lineTo(d.r * 0.5, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#d6d3d1';
+        ctx.beginPath();
+        ctx.moveTo(d.r * 0.65, 0);
+        ctx.lineTo(d.r * 0.3, -2);
+        ctx.lineTo(d.r * 0.3, 2);
+        ctx.closePath();
+        ctx.fill();
+      } else if (d.kind === 'shard' || d.kind === 'splinter') {
+        ctx.fillStyle = d.color || '#9a6b38';
+        ctx.beginPath();
+        ctx.moveTo(-d.r * 0.7, -d.r * 0.25);
+        ctx.lineTo(d.r * 0.7, 0);
+        ctx.lineTo(-d.r * 0.4, d.r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // stone chip
+        ctx.fillStyle = d.color || '#7a6c5d';
+        ctx.fillRect(-d.r * 0.5, -d.r * 0.4, d.r, d.r * 0.8);
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawDebris(ctx, debris) {
+    if (!debris.length) return;
+    for (let i = 0; i < debris.length; i++) {
+      const db = debris[i];
+      ctx.save();
+      ctx.translate(db.x, db.y - (db.z || 0) * 0.6);
+      ctx.rotate(db.rot || 0);
+      ctx.fillStyle = db.color || '#9a6b38';
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 0.8;
+      if (db.kind === 'shaft') {
+        ctx.fillRect(-db.size * 0.5, -1.2, db.size, 2.4);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-db.size * 0.6, -db.size * 0.3);
+        ctx.lineTo(db.size * 0.6, 0);
+        ctx.lineTo(-db.size * 0.3, db.size * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawCorpses(ctx, corpses) {
+    if (!corpses.length) return;
+    for (let i = 0; i < corpses.length; i++) {
+      const c = corpses[i];
+      const lifeRatio = c.t / (c.life || 2.6);
+      const alpha = lifeRatio > 0.65 ? Math.max(0, (1 - lifeRatio) / 0.35) * 0.72 : 0.72;
+      drawShadow(c.x, c.y + 4, c.r * 1.15, c.r * 0.45, alpha * 0.7);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot || 0);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = c.color || '#7f1d1d';
+      ctx.strokeStyle = '#140f18';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, c.r * 1.08, c.r * 0.56, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.splatColor || 'rgba(112,24,36,0.5)';
+      ctx.beginPath();
+      ctx.arc(-c.r * 0.3, 0, c.r * 0.38, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawMuzzleFlashes(ctx, flashes) {
+    if (!flashes.length) return;
+    ctx.save();
+    for (let i = 0; i < flashes.length; i++) {
+      const fl = flashes[i];
+      const k = 1 - clamp01(fl.t / (fl.dur || 0.085));
+      if (k <= 0) continue;
+      ctx.save();
+      ctx.translate(fl.x, fl.y);
+      ctx.rotate(fl.angle || 0);
+      ctx.globalAlpha = k * 0.92;
+      const sz = (fl.size || 14) * (0.65 + (1 - k) * 0.65);
+      ctx.fillStyle = fl.color || '#ffe8a3';
+      ctx.beginPath();
+      if (fl.kind === 'spearFlash') {
+        ctx.moveTo(sz * 1.25, 0);
+        ctx.lineTo(-sz * 0.3, sz * 0.38);
+        ctx.lineTo(-sz * 0.1, 0);
+        ctx.lineTo(-sz * 0.3, -sz * 0.38);
+      } else {
+        for (let p = 0; p < 8; p++) {
+          const ang = (p / 8) * TAU;
+          const rr = p % 2 === 0 ? sz : sz * 0.38;
+          const px = Math.cos(ang) * rr;
+          const py = Math.sin(ang) * rr;
+          if (p === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fffdf7';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2, sz * 0.28), 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   function drawInnerPillars(ctx, time) {
-    for (let i = 0; i < INNER_PILLARS.length; i++) {
-      const { x: px, y: py } = INNER_PILLARS[i];
+    for (let i = 0; i < PILLARS.length; i++) {
+      const { x: px, y: py } = PILLARS[i];
       const flicker = 0.86 + 0.14 * Math.sin(time * 8.5 + i * 2.2) * Math.cos(time * 12.1 + i);
 
       drawShadow(px + 2, py + 12, 26, 12, 0.8);
@@ -596,8 +774,8 @@ export function createRenderer(canvas) {
     if (typeof ctx.createRadialGradient !== 'function') return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < INNER_PILLARS.length; i++) {
-      const { x: bx, y: by } = INNER_PILLARS[i];
+    for (let i = 0; i < PILLARS.length; i++) {
+      const { x: bx, y: by } = PILLARS[i];
       const pulse = 0.88 + 0.12 * Math.sin(time * 7.5 + i * 1.9);
       const rad = 148 * pulse;
       const g = ctx.createRadialGradient(bx, by, 4, bx, by, rad);
@@ -984,6 +1162,25 @@ export function createRenderer(canvas) {
   }
 
   function drawBullet(ctx, b) {
+    // Tapered velocity-aligned motion trail behind fast projectiles
+    if (b.trail && b.trail.length > 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < b.trail.length; i++) {
+        const pt = b.trail[i];
+        const nxPt = i + 1 < b.trail.length ? b.trail[i + 1] : b;
+        const frac = (i + 1) / (b.trail.length + 1);
+        ctx.globalAlpha = frac * 0.42;
+        ctx.strokeStyle = b.color || '#f5c15d';
+        ctx.lineWidth = Math.max(1.2, (b.r || 4) * frac * 0.9);
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(nxPt.x, nxPt.y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
     ctx.fillStyle = b.color;
     if (b.shape === 'spear') {
       const len = Number(b.len) > 0 ? Number(b.len) : 28;
