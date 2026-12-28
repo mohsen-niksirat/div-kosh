@@ -146,17 +146,25 @@ export function createPointer(canvas, { radius = 70, dead = 6 } = {}) {
     e.preventDefault();
     update(e);
   });
-  const up = (e) => {
-    if (e && e.pointerId !== undefined && e.pointerId !== state.id) return;
+  const reset = () => {
     state.active = false;
     state.id = null;
     state.vx = 0;
     state.vy = 0;
     state.mag = 0;
   };
+  state.reset = reset;
+
+  const up = (e) => {
+    if (e && e.pointerId !== undefined && e.pointerId !== state.id) return;
+    reset();
+  };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('lostpointercapture', up);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('blur', reset);
+  }
 
   // Block the browser's own gestures (swipe-back, pull-to-refresh) during play.
   const block = (e) => {

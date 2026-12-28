@@ -1,11 +1,11 @@
 // UI: home screen, HUD, level-up modal, pause modal, result screen, meta upgrades.
 // Uses DOM for menus (text-heavy) and canvas only for the game.
 
-import { writeSave, recordRun, makeRun } from '../core/save.js';
+import { writeSave } from '../core/save.js';
 import { renderRecords } from './records.js';
-import { applyRun as applyQuestRun, questKey, questState } from '../game/quests.js';
+import { questKey, questState } from '../game/quests.js';
 import { renderQuests } from './quests.js';
-import { applyRunToStreak, streakKey, streakClaimable, weeklyClaimable } from '../game/streak.js';
+import { streakKey, streakClaimable, weeklyClaimable } from '../game/streak.js';
 import { renderStreak } from './streak.js';
 import { getDailyKey, getDailyConfig } from '../game/daily.js';
 import {
@@ -53,6 +53,7 @@ export function createUI({
     result: $('screen-result'),
   };
   let choiceResolve = null;
+  let modalSession = 0;
   let lastMode = 'normal';
   let activeTab = 'play';
   let levelupKeyHandler = null;
@@ -142,17 +143,17 @@ export function createUI({
     }
   }
 
-  function updateQuestsBadge() {
+  function updateQuestsBadge(src = save) {
     const dot = $('tab-quests-dot');
     if (!dot) return;
     let claimable = false;
     try {
       const qk = questKey();
-      const qState = save?.quests?.key === qk ? save.quests : questState(save, qk, data.quests);
+      const qState = src?.quests?.key === qk ? src.quests : questState(src, qk, data.quests);
       if (qState?.list?.some((q) => q.progress >= q.goal && !q.claimed)) claimable = true;
-      if (!claimable && save?.streak) {
+      if (!claimable && src?.streak) {
         const sk = streakKey();
-        if (streakClaimable(save, sk) > 0 || weeklyClaimable(save, sk) > 0) claimable = true;
+        if (streakClaimable(src, sk) > 0 || weeklyClaimable(src, sk) > 0) claimable = true;
       }
     } catch {
       claimable = false;
@@ -267,7 +268,8 @@ export function createUI({
     }
   }
 
-  function renderHome() {
+  function renderHome({ readOnly = false } = {}) {
+    const viewSave = readOnly && save ? structuredClone(save) : save;
     const homeScreen = screens.home;
     homeScreen?.classList?.remove('is-loading');
     homeScreen?.classList?.remove('is-error');
@@ -328,25 +330,29 @@ export function createUI({
     // daily quests panel: persist claimed coins immediately to localStorage
     const questsEl = $('quests');
     if (questsEl) {
-      renderQuests(save, questsEl, {
+      renderQuests(viewSave, questsEl, {
         data: data.quests,
-        onClaim: () => {
-          writeSave(save);
-          renderHome();
-        },
+        onClaim: readOnly
+          ? () => {}
+          : () => {
+              writeSave(save);
+              renderHome();
+            },
       });
     }
     // daily streak + weekly reward panel
     const streakEl = $('streak');
     if (streakEl) {
-      renderStreak(save, streakEl, {
-        onClaim: () => {
-          writeSave(save);
-          renderHome();
-        },
+      renderStreak(viewSave, streakEl, {
+        onClaim: readOnly
+          ? () => {}
+          : () => {
+              writeSave(save);
+              renderHome();
+            },
       });
     }
-    updateQuestsBadge();
+    updateQuestsBadge(viewSave);
     setTab(activeTab);
   }
 
@@ -497,7 +503,27 @@ export function createUI({
     }
   }
 
+  function cancelChoose() {
+    modalSession++;
+    clearLevelupKeys();
+    const modal = $('modal-levelup');
+    modal?.classList?.remove('active');
+    const rerollBtn = $('btn-reroll');
+    if (rerollBtn) {
+      rerollBtn.hidden = true;
+      rerollBtn.disabled = false;
+      rerollBtn.onclick = null;
+    }
+    const resolve = choiceResolve;
+    choiceResolve = null;
+    prevFocusBeforeModal?.focus?.();
+    prevFocusBeforeModal = null;
+    resolve?.(null);
+  }
+
   function showLevelUp(choices, opts = {}) {
+    showPause(false);
+    const sid = ++modalSession;
     prevFocusBeforeModal = document.activeElement || null;
     const modal = $('modal-levelup');
     modal.classList.add('active');
@@ -510,9 +536,15 @@ export function createUI({
     let busyReroll = false;
 
     const finishPick = (i) => {
+      if (sid !== modalSession || !modal.classList.contains('active')) return;
+      modalSession++;
       clearLevelupKeys();
       modal.classList.remove('active');
-      if (rerollBtn) rerollBtn.hidden = true;
+      if (rerollBtn) {
+        rerollBtn.hidden = true;
+        rerollBtn.disabled = false;
+        rerollBtn.onclick = null;
+      }
       const resolve = choiceResolve;
       choiceResolve = null;
       prevFocusBeforeModal?.focus?.();
@@ -530,7 +562,7 @@ export function createUI({
         el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی'}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
         let picked = false;
         const pick = (e) => {
-          if (picked) return;
+          if (picked || sid !== modalSession) return;
           picked = true;
           e?.preventDefault?.();
           finishPick(i);
@@ -544,7 +576,7 @@ export function createUI({
     };
 
     const updateRerollBtn = () => {
-      if (!rerollBtn) return;
+      if (!rerollBtn || sid !== modalSession) return;
       if (onReroll && rerollsLeft > 0) {
         rerollBtn.hidden = false;
         rerollBtn.disabled = busyReroll;
@@ -556,11 +588,12 @@ export function createUI({
 
     if (rerollBtn) {
       rerollBtn.onclick = async () => {
-        if (!onReroll || rerollsLeft <= 0 || busyReroll) return;
+        if (sid !== modalSession || !onReroll || rerollsLeft <= 0 || busyReroll) return;
         busyReroll = true;
         updateRerollBtn();
         try {
-          const next = await onReroll();
+          const next = await onReroll(currentChoices);
+          if (sid !== modalSession || !modal.classList.contains('active')) return;
           if (Array.isArray(next) && next.length) {
             currentChoices = next;
             rerollsLeft = Math.max(0, rerollsLeft - 1);
@@ -573,8 +606,10 @@ export function createUI({
         } catch {
           /* keep existing choices if reroll fails */
         } finally {
-          busyReroll = false;
-          updateRerollBtn();
+          if (sid === modalSession) {
+            busyReroll = false;
+            updateRerollBtn();
+          }
         }
       };
     }
@@ -584,7 +619,7 @@ export function createUI({
 
     clearLevelupKeys();
     levelupKeyHandler = (e) => {
-      if (!modal.classList.contains('active')) return;
+      if (sid !== modalSession || !modal.classList.contains('active')) return;
       if (e.key === 'Tab') {
         trapFocus(e, modal);
         return;
@@ -605,10 +640,12 @@ export function createUI({
   }
 
   function choose(choices, opts = {}) {
-    showLevelUp(choices, opts);
+    if (choiceResolve) cancelChoose();
     return new Promise((resolve) => {
-      // resolve with the chosen object (not its index): main.js passes it to applyChoice
-      choiceResolve = (i, latestChoices) => resolve((latestChoices || choices)[i]);
+      // Resolve with the chosen object (or null when cancelled via cancelChoose).
+      choiceResolve = (i, latestChoices) =>
+        resolve(i === null || i === undefined ? null : (latestChoices || choices)[i] ?? null);
+      showLevelUp(choices, opts);
     });
   }
 
@@ -623,6 +660,8 @@ export function createUI({
     const el = $('modal-pause');
     if (!el) return;
     const isPaused = Boolean(paused);
+    if (isPaused && $('modal-levelup')?.classList?.contains('active')) return;
+    const wasOpen = !el.hidden;
     el.hidden = !isPaused;
     el.classList.toggle('hidden', !isPaused);
     if (isPaused) {
@@ -635,8 +674,10 @@ export function createUI({
       window.addEventListener?.('keydown', pauseKeyHandler);
     } else {
       clearPauseKeys();
-      prevFocusBeforeModal?.focus?.();
-      prevFocusBeforeModal = null;
+      if (wasOpen) {
+        prevFocusBeforeModal?.focus?.();
+        prevFocusBeforeModal = null;
+      }
     }
   }
 
@@ -663,14 +704,11 @@ export function createUI({
   }
 
   function showResult(world, coinsEarned, isBest, opts = {}) {
+    // Display-only: all save mutations (coins, counters, history, quests, streak)
+    // happen synchronously and atomically inside commitRunResult() before any timer.
+    cancelChoose();
     showPause(false);
     showBossWarning('', false);
-    // history push happens here: pure record + one write
-    recordRun(save, makeRun(world, coinsEarned));
-    // daily quests: progress from this run (level/bossKills live on the world)
-    applyQuestRun(save, { ...makeRun(world, coinsEarned), level: world.hero?.level, bossKills: world.bossKills }, questKey(), data.quests);
-    applyRunToStreak(save); // daily streak: this run counts as today's play
-    writeSave(save);
     nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;
     const titleText = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
@@ -697,42 +735,55 @@ export function createUI({
         })
         .join('');
     }
-    renderHome();
+    renderHome({ readOnly: true });
   }
 
   function bind() {
     // pointerup fires instantly on touch (no 300ms click delay); timestamp dedupe
     // keeps keyboard Enter/Space and programmatic .click() repeatable every time.
-    const onTap = (el, fn) => {
+    const onTap = (el, fn, { cooldownMs = 0 } = {}) => {
       if (!el) return;
       let lastPointerUp = 0;
+      let lastFire = 0;
+      const fire = (e) => {
+        if (cooldownMs > 0) {
+          const now = Date.now();
+          if (now - lastFire < cooldownMs) return;
+          lastFire = now;
+        }
+        fn(e);
+      };
       el.addEventListener('pointerup', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         lastPointerUp = Date.now();
         e.preventDefault();
-        fn(e);
+        fire(e);
       });
       el.addEventListener('click', (e) => {
         if (Date.now() - lastPointerUp < 450) return;
-        fn(e);
+        fire(e);
       });
     };
-    onTap($('btn-play'), () => {
-      lastMode = 'normal';
-      onPlay?.('normal');
-    });
-    onTap($('btn-again'), () => onPlay?.(lastMode));
+    const startFromMenu = (mode) => {
+      if (nav?.current?.() === 'game') return;
+      lastMode = mode;
+      onPlay?.(mode);
+    };
+    onTap($('btn-play'), () => startFromMenu('normal'));
+    onTap($('btn-again'), () => startFromMenu(lastMode));
     const daily = $('btn-daily');
     if (daily) {
-      onTap(daily, () => {
-        lastMode = 'daily';
-        onPlay?.('daily');
-      });
+      onTap(daily, () => startFromMenu('daily'));
     }
     onTap($('btn-home'), () => goHome());
     onTap($('btn-pause'), () => onPauseToggle?.());
-    onTap($('btn-resume'), () => onPauseToggle?.());
+    onTap($('btn-resume'), () => {
+      if ($('modal-pause')?.hidden) return;
+      onPauseToggle?.();
+    });
     onTap($('btn-pause-restart'), () => {
+      const pauseModal = $('modal-pause');
+      if (pauseModal?.hidden) return;
       showPause(false);
       onPlay?.(lastMode);
     });
@@ -756,7 +807,7 @@ export function createUI({
       };
       updateSoundButton();
     }
-    onTap($('hud-fury'), () => window.__game?.activateSpecial?.());
+    onTap($('hud-fury'), () => window.__game?.activateSpecial?.(), { cooldownMs: 250 });
     // Home tablist clicks + RTL keyboard navigation (ArrowLeft moves visually left = next tab)
     TAB_IDS.forEach((tid, idx) => {
       const btn = $(`tab-${tid}`);
@@ -778,5 +829,5 @@ export function createUI({
     registerServiceWorker();
   }
 
-  return { show, renderHome, renderHud, choose, showLevelUp, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
+  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
 }

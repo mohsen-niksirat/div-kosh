@@ -13,7 +13,16 @@ import { createNav } from './core/nav.js';
 import { initTelegram } from './core/tg.js';
 import { createUI } from './ui/ui.js';
 import { initAudio, sfx } from './core/audio.js';
-import { getDailyKey, getDailyConfig, applyDaily, dailyScore } from './game/daily.js';
+import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
+import {
+  createRunContext,
+  commitRunResult,
+  canActivateSpecial,
+  canApplyRunStart,
+  canRefreshHomeAfterRunEnd,
+  canShowRunResult,
+  applyPauseOnHide,
+} from './game/run-commit.js';
 
 const INDEX = [
   'heroes/rostam.json',
@@ -86,8 +95,9 @@ async function main(data) {
   const save = loadSave();
   const tg = await initTelegram();
   const tgAvailable = Boolean(tg?.available);
-  let activeRunToken = null;
-  let activeMode = 'normal';
+  let runSeq = 0;
+  let activeRun = null;
+  let lastEndedRunId = null;
 
   const canvas = document.getElementById('game');
   const postfxCanvas = document.getElementById('postfx');
@@ -98,14 +108,8 @@ async function main(data) {
   const camera = createCamera(0, 0);
   const pointer = createPointer(canvas);
   const keys = keyboard();
-  let world = null;
-  let loop = null;
-  let coinsEarned = 0;
   let audioOn = save.sound;
-  let dailyCfg = null; // set for the duration of a daily-challenge run
   let resultTimer = null;
-  let paused = false;
-  let levelingUp = false;
   let seenSwings = new WeakSet();
   let seenArrows = new WeakSet();
   let chargingBosses = new WeakSet();
@@ -148,30 +152,84 @@ async function main(data) {
     }
   }
 
+  function abandonActiveRun({ hidePostfx = false } = {}) {
+    clearResultTimer();
+    const run = activeRun;
+    activeRun = null;
+    if (run) {
+      if (!run.ended) run.abandoned = true;
+      run.paused = false;
+      run.levelingUp = false;
+      run.pauseAfterLevelUp = false;
+      run.loop?.stop?.();
+      run.loop = null;
+    }
+    pointer.reset?.();
+    keys.clear();
+    ui.cancelChoose?.();
+    ui.showPause?.(false);
+    ui.showBossWarning?.('', false);
+    if (hidePostfx && postfxCanvas) postfxCanvas.hidden = true;
+    sfx.setInGame?.(false);
+    sfx.setPaused?.(false);
+  }
+
+  function handleVisibilityOrBlur() {
+    pointer.reset?.();
+    keys.clear();
+    const run = activeRun;
+    if (!run || nav.current() !== 'game') return;
+    const outcome = applyPauseOnHide(run);
+    if (outcome.action === 'none') return;
+    run.loop?.pause?.();
+    sfx.setPaused?.(true);
+    if (outcome.action === 'pause-modal') {
+      ui.showPause?.(true);
+    }
+  }
+
   function togglePause(force) {
+    const run = activeRun;
     if (force === false) {
-      if (!paused && !loop) {
+      if (!run || (!run.paused && !run.loop)) {
         ui.showPause?.(false);
         return;
       }
-      paused = false;
+      run.paused = false;
+      run.pauseAfterLevelUp = false;
       ui.showPause?.(false);
-      if (loop && !levelingUp && world && !world.over) loop.resume();
+      if (run.loop && !run.levelingUp && !run.ended && !run.abandoned && run.world && !run.world.over) {
+        sfx.setPaused?.(false);
+        run.loop.resume();
+      }
       return;
     }
-    if (!world || world.over || levelingUp || !loop || nav.current() !== 'game') return;
+    if (
+      !run ||
+      run.abandoned ||
+      run.ended ||
+      !run.world ||
+      run.world.over ||
+      run.levelingUp ||
+      !run.loop ||
+      nav.current() !== 'game'
+    ) {
+      return;
+    }
     const modal = document.getElementById('modal-levelup');
     if (modal?.classList.contains('active')) return;
-    paused = typeof force === 'boolean' ? force : !paused;
-    if (paused) {
-      loop.pause();
+    run.paused = typeof force === 'boolean' ? force : !run.paused;
+    if (run.paused) {
+      run.loop.pause();
+      pointer.reset?.();
       keys.clear();
       sfx.setPaused?.(true);
       ui.showPause?.(true);
     } else {
+      run.pauseAfterLevelUp = false;
       ui.showPause?.(false);
       sfx.setPaused?.(false);
-      loop.resume();
+      run.loop.resume();
     }
   }
 
@@ -189,17 +247,7 @@ async function main(data) {
     onScreen: (name) => {
       ui.show(name);
       if (name === 'home') {
-        clearResultTimer();
-        paused = false;
-        levelingUp = false;
-        ui.showPause?.(false);
-        ui.showBossWarning?.('', false);
-        if (postfxCanvas) postfxCanvas.hidden = true;
-        sfx.setInGame?.(false);
-        sfx.setPaused?.(false);
-        if (loop) loop.stop();
-        loop = null;
-        world = null;
+        abandonActiveRun({ hidePostfx: true });
         ui.renderHome();
       }
     },
@@ -250,13 +298,7 @@ async function main(data) {
       ? (scope = 'weekly', mode = 'normal') => tg.leaderboard({ scope, mode })
       : null,
     onHome: () => {
-      clearResultTimer();
-      paused = false;
-      levelingUp = false;
-      ui.showPause?.(false);
-      ui.showBossWarning?.('', false);
-      sfx.setInGame?.(false);
-      sfx.setPaused?.(false);
+      abandonActiveRun({ hidePostfx: true });
       nav.home();
     },
     onSoundToggle: (on) => {
@@ -264,12 +306,17 @@ async function main(data) {
       sfx.setMuted?.(!on);
     },
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) handleVisibilityOrBlur();
+  });
+  window.addEventListener('blur', handleVisibilityOrBlur);
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyP' || e.code === 'Escape') {
+      const run = activeRun;
       const modal = document.getElementById('modal-levelup');
-      if (modal?.classList.contains('active') || levelingUp) return;
-      if (!world || world.over || nav.current() !== 'game') return;
+      if (modal?.classList.contains('active') || run?.levelingUp) return;
+      if (!run || run.abandoned || run.ended || !run.world || run.world.over || nav.current() !== 'game') return;
       e.preventDefault();
       togglePause();
     }
@@ -325,23 +372,17 @@ async function main(data) {
 
   function startRun(mode = 'normal') {
     const runMode = mode === 'daily' ? 'daily' : 'normal';
-    clearResultTimer();
-    paused = false;
-    levelingUp = false;
+    abandonActiveRun();
     seenSwings = new WeakSet();
     seenArrows = new WeakSet();
     chargingBosses = new WeakSet();
-    ui.showPause?.(false);
-    ui.showBossWarning?.('', false);
     sfx.setInGame?.(true);
     sfx.setPaused?.(false);
     const cfg = runMode === 'daily' ? dailyOfToday() : null;
     // Daily featured hero loan: allow playing today's featured hero temporarily without unlocking permanently.
     const hero = cfg && data.heroes[cfg.hero] ? data.heroes[cfg.hero] : heroDef();
-    activeMode = runMode;
-    activeRunToken = null;
     const runSeed = cfg ? cfg.seed : (Date.now() >>> 0);
-    world = createWorld({
+    const w = createWorld({
       hero,
       waves: data.waves,
       upgrades: data.upgrades,
@@ -351,85 +392,96 @@ async function main(data) {
       rerolls: save.rerolls,
       seed: runSeed,
     });
+    const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
+    activeRun = run;
+
     if (tgAvailable) {
       tg.runStart({ mode: runMode, heroId: hero.id })
         .then((res) => {
-          if (res?.token) activeRunToken = res.token;
+          if (!canApplyRunStart(activeRun, run)) return;
+          if (res?.token) run.token = res.token;
         })
         .catch(() => {
-          activeRunToken = null;
+          if (canApplyRunStart(activeRun, run)) run.token = null;
         });
     }
-    const mods = heroMods(world, data);
-    world.hero.baseMaxHp = hero.maxHp;
-    world.hero.maxHp = Math.round(hero.maxHp * mods.maxHp);
-    world.hero.hp = world.hero.maxHp;
-    addWeapon(world, hero.startWeapon, data.weapons?.[hero.startWeapon] || null);
-    if (save.meta.second_weapon) addWeapon(world, 'bow', data.weapons?.bow || null);
-    dailyCfg = cfg;
-    if (cfg) applyDaily(world, cfg);
-    coinsEarned = 0;
-    camera.x = world.hero.x;
-    camera.y = world.hero.y;
+    const mods = heroMods(w, data);
+    w.hero.baseMaxHp = hero.maxHp;
+    w.hero.maxHp = Math.round(hero.maxHp * mods.maxHp);
+    w.hero.hp = w.hero.maxHp;
+    addWeapon(w, hero.startWeapon, data.weapons?.[hero.startWeapon] || null);
+    if (save.meta.second_weapon) addWeapon(w, 'bow', data.weapons?.bow || null);
+    if (cfg) applyDaily(w, cfg);
+    camera.x = w.hero.x;
+    camera.y = w.hero.y;
     camera.zoom = 1;
     camera.targetZoom = 1;
     nav.go('game');
     renderer.resize();
     syncPostfxSize();
     if (postfxCanvas) postfxCanvas.hidden = !postfx.active;
-    if (loop) loop.stop();
-    loop = startLoop({
+    run.loop = startLoop({
       update(dt) {
-        if (!world || world.over) return;
-        stepWorld(world, dt, data, input());
-    updateCamera(camera, world.hero, dt, { maxSpeed: world.hero.speed });
-        if (world.pendingLevelUps > 0 && !world.over) {
-          levelingUp = true;
-          loop.pause();
+        if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) return;
+        stepWorld(run.world, dt, data, input());
+        updateCamera(camera, run.world.hero, dt, { maxSpeed: run.world.hero.speed });
+        if (run.world.pendingLevelUps > 0 && !run.world.over) {
+          run.levelingUp = true;
+          run.loop?.pause?.();
           sfx.setPaused?.(true);
           if (audioOn) sfx.levelup();
           (async () => {
             try {
-              while (world && world.pendingLevelUps > 0 && !world.over) {
-                const currentChoices = rollChoices(world, data);
+              while (activeRun === run && !run.abandoned && !run.ended && run.world && run.world.pendingLevelUps > 0 && !run.world.over) {
+                const currentChoices = rollChoices(run.world, data);
                 const choice = await ui.choose(currentChoices, {
-                  rerolls: world.rerolls,
+                  rerolls: run.world.rerolls,
                   onReroll: (shown) => {
-                    const next = rerollChoices(world, data, shown);
+                    if (activeRun !== run || run.abandoned || run.ended) return null;
+                    const next = rerollChoices(run.world, data, shown);
                     if (!next) return null;
-                    save.rerolls = world.rerolls;
+                    save.rerolls = run.world.rerolls;
                     writeSave(save);
-                    return { choices: next, rerolls: world.rerolls };
+                    return { choices: next, rerolls: run.world.rerolls };
                   },
                 });
-                if (!world || world.over) break;
-                applyChoice(world, choice, data);
+                if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
+                if (!choice) break;
+                applyChoice(run.world, choice, data);
               }
             } finally {
-              levelingUp = false;
-              if (loop && world && !world.over && !paused) {
-                sfx.setPaused?.(false);
-                loop.resume();
+              run.levelingUp = false;
+              if (activeRun === run && !run.abandoned && !run.ended && run.world && !run.world.over) {
+                if (run.pauseAfterLevelUp || run.paused) {
+                  run.pauseAfterLevelUp = false;
+                  run.paused = true;
+                  run.loop?.pause?.();
+                  sfx.setPaused?.(true);
+                  ui.showPause?.(true);
+                } else if (run.loop) {
+                  sfx.setPaused?.(false);
+                  run.loop.resume();
+                }
               }
             }
           })();
         }
         // Subtle audio triggers for newly spawned mace swings and player arrows.
         if (audioOn) {
-          for (const sw of world.swings || []) {
+          for (const sw of run.world.swings || []) {
             if (!seenSwings.has(sw)) {
               seenSwings.add(sw);
               sfx.mace?.();
             }
           }
-          for (const b of world.bullets || []) {
+          for (const b of run.world.bullets || []) {
             if (!b.hostile && b.shape === 'arrow' && !seenArrows.has(b)) {
               seenArrows.add(b);
               sfx.bow?.();
             }
           }
         }
-        for (const e of world.enemies) {
+        for (const e of run.world.enemies) {
           if (e.boss && e.charge?.state === 'charge') {
             if (!chargingBosses.has(e)) {
               chargingBosses.add(e);
@@ -439,23 +491,23 @@ async function main(data) {
             chargingBosses.delete(e);
           }
         }
-        for (const ev of world.events) {
+        for (const ev of run.world.events) {
           if (ev.type === 'bossWarning') {
             ui.showBossWarning?.(ev.name, true);
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'bossSpawn') {
             ui.showBossWarning?.('', false);
-            const boss = world.enemies.find((e) => e.boss && e.def?.name === ev.name);
-            shockAtWorld(boss ? boss.x : world.hero.x, boss ? boss.y : world.hero.y, 1.1);
+            const boss = run.world.enemies.find((e) => e.boss && e.def?.name === ev.name);
+            shockAtWorld(boss ? boss.x : run.world.hero.x, boss ? boss.y : run.world.hero.y, 1.1);
             if (audioOn) sfx.boss();
           } else if (ev.type === 'bossKill') {
-            shockAtWorld(ev.x ?? world.hero.x, ev.y ?? world.hero.y, 1.4);
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 1.4);
           } else if (ev.type === 'finisher') {
-            if (ev.boss || ev.heavy) shockAtWorld(ev.x ?? world.hero.x, ev.y ?? world.hero.y, ev.boss ? 1.35 : 0.45);
+            if (ev.boss || ev.heavy) shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, ev.boss ? 1.35 : 0.45);
             if (audioOn) sfx.finisher?.(Boolean(ev.boss));
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') {
-            world.hitstop = Math.max(world.hitstop || 0, 0.035);
-            shockAtWorld(world.hero.x, world.hero.y, 1.0);
+            run.world.hitstop = Math.max(run.world.hitstop || 0, 0.035);
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 1.0);
             if (audioOn) sfx.fury();
           } else if (audioOn) {
             if (ev.type === 'hurt') sfx.hit();
@@ -467,64 +519,68 @@ async function main(data) {
             else if (ev.type === 'explode') sfx.explode();
             else if (ev.type === 'pickup') sfx.pickup();
           }
-          if (ev.type === 'death' || ev.type === 'victory') endRun();
+          if (ev.type === 'death' || ev.type === 'victory') {
+            endRun(run);
+            break;
+          }
         }
       },
       render(alpha) {
-        if (world) {
-          const clamped = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 0));
-          renderer.draw(world, clamped, camera, pointer);
-          if (postfx.active) {
-            postfx.render(canvas, {
-              time: world.time,
-              fury: world.hero.fury?.active ? 1 : 0,
-              bossWarn: world.bossWarning ? 1 : 0,
-              lowHp: world.hero.hp / Math.max(1, world.hero.maxHp) < 0.3 ? 1 : 0,
-              reducedMotion: Boolean(motionMq?.matches),
-            });
-          } else if (postfxCanvas) {
-            postfxCanvas.hidden = true;
-          }
-          ui.renderHud(world);
+        if (run.abandoned || !run.world) return;
+        const clamped = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 0));
+        renderer.draw(run.world, clamped, camera, pointer);
+        if (postfx.active) {
+          postfx.render(canvas, {
+            time: run.world.time,
+            fury: run.world.hero.fury?.active ? 1 : 0,
+            bossWarn: run.world.bossWarning ? 1 : 0,
+            lowHp: run.world.hero.hp / Math.max(1, run.world.hero.maxHp) < 0.3 ? 1 : 0,
+            reducedMotion: Boolean(motionMq?.matches),
+          });
+        } else if (postfxCanvas) {
+          postfxCanvas.hidden = true;
         }
+        ui.renderHud(run.world);
       },
     });
   }
 
-  function endRun() {
-    loop?.stop();
-    loop = null;
+  function endRun(run) {
+    if (!run || run.ended || run.abandoned || activeRun !== run) return;
+    run.loop?.stop?.();
+    run.loop = null;
+    ui.cancelChoose?.();
     ui.showBossWarning?.('', false);
     sfx.setInGame?.(false);
     sfx.setPaused?.(false);
-    const w = world;
-    const rawScore = Math.floor(w.score);
-    const score = dailyCfg ? Math.floor(dailyScore(rawScore, dailyCfg)) : rawScore;
-    const cfg = dailyCfg;
-    dailyCfg = null;
-    const mult = cfg ? cfg.modifiers.scoreMult : 1;
-    const greedDef = data?.meta?.upgrades?.find((u) => u.id === 'greed');
-    const greedRate = Number.isFinite(greedDef?.value) ? greedDef.value : 0.1;
-    coinsEarned = Math.round(w.coins * mult * (1 + (save.meta.greed || 0) * greedRate));
-    const isBest = score > save.bestScore;
-    save.coins += coinsEarned;
-    save.runs++;
-    save.totalKills += w.kills;
-    if (isBest) save.bestScore = score;
-    if (w.time > save.bestTime) save.bestTime = w.time;
-    const token = activeRunToken;
-    activeRunToken = null;
+
+    // Atomic synchronous commit BEFORE the 900ms result delay so Back/Home never drops data.
+    const summary = commitRunResult(save, run, data);
+    if (!summary) return;
+    activeRun = null;
+    lastEndedRunId = run.id;
+
+    const w = run.world;
+    const token = run.token;
+    run.token = null;
     if (tgAvailable && token) {
       tg.runEnd({
         token,
         seconds: Math.floor(w.time),
         kills: w.kills,
         bossKills: w.bossKills,
-        score,
-        mode: activeMode,
+        score: summary.score,
+        mode: run.mode,
       })
         .then((res) => {
-          if (res?.ok && Number.isFinite(res.coins)) {
+          if (
+            res?.ok &&
+            Number.isFinite(res.coins) &&
+            canRefreshHomeAfterRunEnd(
+              { activeRun, lastEndedRunId, currentScreen: nav.current() },
+              run
+            )
+          ) {
             ui.renderHome();
           }
         })
@@ -532,25 +588,32 @@ async function main(data) {
           /* keep local result intact when offline */
         });
     }
-    writeSave(save);
+
     clearResultTimer();
     resultTimer = setTimeout(() => {
       resultTimer = null;
-      ui.showResult(w, coinsEarned, isBest, { daily: cfg, score });
+      if (!canShowRunResult(run, lastEndedRunId)) return;
+      run.resultShown = true;
+      ui.showResult(w, summary.coinsEarned, summary.isBest, {
+        daily: summary.daily,
+        score: summary.score,
+      });
     }, 900);
   }
 
   window.__game = {
     camera, // exposed for debugging/tests
-    activateFury: () => world && activateFury(world),
+    activateFury: () => (canActivateSpecial(activeRun) ? activateFury(activeRun.world) : false),
     // used by the HUD special button: runs whichever special the active hero has
-    activateSpecial: () =>
-      world &&
-      (world.hero.whirl
-        ? activateShield(world)
-        : world.hero.charge
-          ? activateCharge(world)
-          : activateFury(world)),
+    activateSpecial: () => {
+      if (!canActivateSpecial(activeRun)) return false;
+      const w = activeRun.world;
+      return w.hero.whirl
+        ? activateShield(w)
+        : w.hero.charge
+          ? activateCharge(w)
+          : activateFury(w);
+    },
   };
 }
 
