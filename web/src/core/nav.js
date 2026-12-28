@@ -11,6 +11,7 @@ const HOME = 'home';
 export function createNav({ onScreen, initial = HOME } = {}) {
   let current = initial;
   let depth = 0; // how many history entries we pushed beyond the landing page
+  let ignorePop = false; // true while reconciling our own sentinel via history.back()
 
   function push(name) {
     if (name === current) return;
@@ -22,7 +23,7 @@ export function createNav({ onScreen, initial = HOME } = {}) {
         history.pushState({ divkosh: 'run' }, '', location.href);
         depth = 1;
       } catch {
-        /* history unavailable (e.g. file://) — Back will behave natively */
+        /* history unavailable (e.g. file://) - Back will behave natively */
       }
     }
     onScreen?.(name);
@@ -31,10 +32,25 @@ export function createNav({ onScreen, initial = HOME } = {}) {
   function backToHome() {
     if (current === HOME) return;
     current = HOME;
+    if (depth > 0) {
+      depth = 0;
+      if (typeof history !== 'undefined' && typeof history.back === 'function') {
+        ignorePop = true;
+        try {
+          history.back();
+        } catch {
+          ignorePop = false;
+        }
+      }
+    }
     onScreen?.(HOME);
   }
 
   window.addEventListener('popstate', () => {
+    if (ignorePop) {
+      ignorePop = false;
+      return;
+    }
     // We only ever add one entry; popping it means the user pressed Back.
     depth = 0;
     backToHome();

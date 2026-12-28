@@ -12,7 +12,7 @@ const sdk = createSdk();
 setAdapter(sdk);
 
 // backend modules import `sdk` -> resolved to the stub -> adapter (dynamic import AFTER setAdapter)
-const { weekKey, maxPlausibleScore, coinsForRun } = await import('../tgcloud/lib/rules.js');
+const { weekKey, maxPlausibleScore, maxPlausibleKills, maxPlausibleBossKills, coinsForRun } = await import('../tgcloud/lib/rules.js');
 const me = (await import('../tgcloud/endpoints/me.js')).default;
 const runStart = (await import('../tgcloud/endpoints/runStart.js')).default;
 const runEnd = (await import('../tgcloud/endpoints/runEnd.js')).default;
@@ -31,6 +31,24 @@ ok(weekKey('2026-12-24') === '2026-12-21', '2026-12-24 (Thu) belongs to week sta
 ok(maxPlausibleScore({ seconds: 0, waves: WAVES }) === 0, 'zero seconds -> zero max score');
 ok(maxPlausibleScore({ seconds: 60, waves: WAVES }) > 0, 'positive seconds -> positive cap');
 ok(coinsForRun({ kills: 10, bossKills: 0, won: false }) === 8, 'coins: 10 kills -> 8');
+const FULL_WAVES = {
+  bosses: [{ time: 300 }, { time: 600 }],
+  summon: { start: 600, cooldown: 14, count: 4 },
+  minutes: [
+    { t: 0, spawnEvery: 1.8, maxEnemies: 25 },
+    { t: 45, spawnEvery: 1.3, maxEnemies: 45 },
+    { t: 120, spawnEvery: 1.2, maxEnemies: 70 },
+    { t: 180, spawnEvery: 1.1, maxEnemies: 80 },
+    { t: 240, spawnEvery: 0.95, maxEnemies: 90 },
+    { t: 330, spawnEvery: 0.9, maxEnemies: 100 },
+    { t: 420, spawnEvery: 0.85, maxEnemies: 100 },
+    { t: 510, spawnEvery: 0.8, maxEnemies: 100 },
+  ],
+};
+ok(maxPlausibleKills({ seconds: 600, waves: FULL_WAVES }) >= 605, '600s kill budget allows legitimate 601-kill runs');
+ok(maxPlausibleBossKills({ seconds: 10, waves: FULL_WAVES }) === 0, 'no boss kills allowed at 10s');
+ok(maxPlausibleBossKills({ seconds: 300, waves: FULL_WAVES }) === 1, '1 boss kill allowed at 300s');
+ok(maxPlausibleBossKills({ seconds: 600, waves: FULL_WAVES }) === 2, '2 boss kills allowed at 600s');
 
 // profile
 const m1 = await me({}, ctx(1, 'رستم‌زاد'));
@@ -50,7 +68,14 @@ ok(!(e1.capped), 'plausible score is not capped');
 const s2 = await runStart({}, ctx(1));
 fakeNow += 300;
 const e2 = await runEnd({ token: s2.token, seconds: 300, kills: 99999, bossKills: 1, score: 99999999 }, ctx(1));
-ok(e2.capped === true, 'impossible score is capped');
+ok(e2.capped === true, 'impossible score and kills are capped');
+ok(e2.kills <= 260, `kills clamped to plausible budget (got ${e2.kills})`);
+ok(e2.coins === coinsForRun({ kills: e2.kills, bossKills: e2.bossKills, won: false }) && e2.coins < 500, `coins bounded by capped kills (got ${e2.coins})`);
+const sBoss = await runStart({}, ctx(1));
+fakeNow += 10;
+const eBoss = await runEnd({ token: sBoss.token, seconds: 10, kills: 500, bossKills: 2, score: 50000 }, ctx(1));
+ok(eBoss.capped === true && eBoss.bossKills === 0, `bossKills capped at 10s (got ${eBoss.bossKills})`);
+ok(eBoss.kills <= 10 && eBoss.coins <= 20, `early-exit kills/coins capped (kills=${eBoss.kills}, coins=${eBoss.coins})`);
 const s3 = await runStart({}, ctx(1));
 const e3 = await runEnd({ token: s3.token, seconds: 300, kills: 50, bossKills: 0, score: 1000 }, ctx(1));
 ok(e3.seconds < 300, 'claimed time beyond wall clock is clamped');
@@ -58,9 +83,10 @@ const bad = await runEnd({ token: 'nope', seconds: 10 }, ctx(1)).catch((x) => x)
 ok(bad instanceof Error, 'unknown token -> error');
 
 // leaderboards
-await runStart({}, ctx(2, 'سهراب'));
+const sLb2 = await runStart({}, ctx(2, 'سهراب'));
 fakeNow += 120;
-await runEnd({ token: (await runStart({}, ctx(2))).token, seconds: 120, kills: 50, bossKills: 0, score: 2000 }, ctx(2));
+const eLb2 = await runEnd({ token: sLb2.token, seconds: 120, kills: 50, bossKills: 0, score: 2000 }, ctx(2));
+ok(eLb2.seconds === 120 && eLb2.score === 2000 && !eLb2.capped, 'second player run completes with full duration');
 const lb = await leaderboard({ scope: 'weekly' }, ctx(1));
 console.log('   rows:', JSON.stringify(lb.rows), 'rank:', JSON.stringify(lb.rank));
 ok(lb.rows.length >= 2, 'leaderboard lists both players');

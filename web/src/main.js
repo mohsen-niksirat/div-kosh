@@ -7,6 +7,7 @@ import { stepWorld, rollChoices, applyChoice } from './game/step.js';
 import { activateFury, activateCharge, activateShield } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
 import { createCamera, updateCamera } from './render/camera.js';
+import { drawHeroPortrait } from './render/heroes.js';
 import { createNav } from './core/nav.js';
 import { createUI } from './ui/ui.js';
 import { initAudio, sfx } from './core/audio.js';
@@ -56,8 +57,11 @@ function saveHeroId(id) {
   }
 }
 
+const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid'];
+
 async function loadData() {
   const data = { heroes: {}, weapons: {}, enemies: {}, bosses: {} };
+  const loadedHeroes = {};
   await Promise.all(
     INDEX.map(async (p) => {
       const res = await fetch(`data/${p}`);
@@ -65,9 +69,13 @@ async function loadData() {
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
       if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily') data[dir] = j;
+      else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
   );
+  // Keep hero picker strictly ordered: Rostam, Sohrab, Gordafarid.
+  for (const id of HERO_ORDER) if (loadedHeroes[id]) data.heroes[id] = loadedHeroes[id];
+  for (const [id, def] of Object.entries(loadedHeroes)) if (!data.heroes[id]) data.heroes[id] = def;
   return data;
 }
 
@@ -83,9 +91,64 @@ function main(data) {
   let coinsEarned = 0;
   let audioOn = save.sound;
   let dailyCfg = null; // set for the duration of a daily-challenge run
+  let resultTimer = null;
+  let paused = false;
+  let levelingUp = false;
+  let seenSwings = new WeakSet();
+  let seenArrows = new WeakSet();
   const dailyOfToday = () => getDailyConfig(getDailyKey(), data.daily);
 
+  function renderHeroPortraitCanvas(canvasEl, heroDef) {
+    if (!canvasEl || !heroDef) return;
+    const c = canvasEl.getContext?.('2d');
+    if (!c) return;
+    const cssW = Number(canvasEl.getAttribute?.('width')) || canvasEl.clientWidth || 64;
+    const cssH = Number(canvasEl.getAttribute?.('height')) || canvasEl.clientHeight || 64;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvasEl.width = Math.round(cssW * dpr);
+    canvasEl.height = Math.round(cssH * dpr);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawHeroPortrait(c, cssW, cssH, heroDef, 0);
+  }
+
+  function clearResultTimer() {
+    if (resultTimer !== null) {
+      clearTimeout(resultTimer);
+      resultTimer = null;
+    }
+  }
+
+  function togglePause(force) {
+    if (force === false) {
+      if (!paused && !loop) {
+        ui.showPause?.(false);
+        return;
+      }
+      paused = false;
+      ui.showPause?.(false);
+      if (loop && !levelingUp && world && !world.over) loop.resume();
+      return;
+    }
+    if (!world || world.over || levelingUp || !loop || nav.current() !== 'game') return;
+    const modal = document.getElementById('modal-levelup');
+    if (modal?.classList.contains('active')) return;
+    paused = typeof force === 'boolean' ? force : !paused;
+    if (paused) {
+      loop.pause();
+      keys.clear();
+      sfx.setPaused?.(true);
+      ui.showPause?.(true);
+    } else {
+      ui.showPause?.(false);
+      sfx.setPaused?.(false);
+      loop.resume();
+    }
+  }
+
   initAudio();
+  sfx.setMuted?.(!audioOn);
+  sfx.setInGame?.(false);
+  sfx.setPaused?.(false);
   let heroId = loadHeroId();
   const heroDef = () => data.heroes[heroId] || data.heroes.rostam;
   const isUnlocked = (id) =>
@@ -96,6 +159,13 @@ function main(data) {
     onScreen: (name) => {
       ui.show(name);
       if (name === 'home') {
+        clearResultTimer();
+        paused = false;
+        levelingUp = false;
+        ui.showPause?.(false);
+        ui.showBossWarning?.('', false);
+        sfx.setInGame?.(false);
+        sfx.setPaused?.(false);
         if (loop) loop.stop();
         loop = null;
         world = null;
@@ -116,11 +186,32 @@ function main(data) {
       ui.renderHome();
     },
     onPlay: startRun,
+    onPauseToggle: () => togglePause(),
+    renderHeroPortrait: renderHeroPortraitCanvas,
+    onHome: () => {
+      clearResultTimer();
+      paused = false;
+      levelingUp = false;
+      ui.showPause?.(false);
+      ui.showBossWarning?.('', false);
+      sfx.setInGame?.(false);
+      sfx.setPaused?.(false);
+      nav.home();
+    },
     onSoundToggle: (on) => {
       audioOn = on;
-      if (on) sfx.unmute();
-      else sfx.mute();
+      sfx.setMuted?.(!on);
     },
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+      const modal = document.getElementById('modal-levelup');
+      if (modal?.classList.contains('active') || levelingUp) return;
+      if (!world || world.over || nav.current() !== 'game') return;
+      e.preventDefault();
+      togglePause();
+    }
   });
   ui.bind();
   ui.show('home');
@@ -147,7 +238,17 @@ function main(data) {
 
 
   function startRun(mode = 'normal') {
-    const cfg = mode === 'daily' ? dailyOfToday() : null;
+    const runMode = mode === 'daily' ? 'daily' : 'normal';
+    clearResultTimer();
+    paused = false;
+    levelingUp = false;
+    seenSwings = new WeakSet();
+    seenArrows = new WeakSet();
+    ui.showPause?.(false);
+    ui.showBossWarning?.('', false);
+    sfx.setInGame?.(true);
+    sfx.setPaused?.(false);
+    const cfg = runMode === 'daily' ? dailyOfToday() : null;
     const hero = cfg && data.heroes[cfg.hero] && isUnlocked(cfg.hero) ? data.heroes[cfg.hero] : heroDef();
     world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: save.meta });
     const mods = heroMods(world, data);
@@ -171,30 +272,64 @@ function main(data) {
         stepWorld(world, dt, data, input());
     updateCamera(camera, world.hero, dt, { maxSpeed: world.hero.speed });
         if (world.pendingLevelUps > 0 && !world.over) {
+          levelingUp = true;
           loop.pause();
+          sfx.setPaused?.(true);
           if (audioOn) sfx.levelup();
           (async () => {
-            while (world.pendingLevelUps > 0 && !world.over) {
-              const choice = await ui.choose(rollChoices(world, data));
-              applyChoice(world, choice, data);
+            try {
+              while (world && world.pendingLevelUps > 0 && !world.over) {
+                const choice = await ui.choose(rollChoices(world, data));
+                if (!world || world.over) break;
+                applyChoice(world, choice, data);
+              }
+            } finally {
+              levelingUp = false;
+              if (loop && world && !world.over && !paused) {
+                sfx.setPaused?.(false);
+                loop.resume();
+              }
             }
-            loop.resume();
           })();
         }
+        // Subtle audio triggers for newly spawned mace swings and player arrows.
+        if (audioOn) {
+          for (const sw of world.swings || []) {
+            if (!seenSwings.has(sw)) {
+              seenSwings.add(sw);
+              sfx.mace?.();
+            }
+          }
+          for (const b of world.bullets || []) {
+            if (!b.hostile && b.shape === 'arrow' && !seenArrows.has(b)) {
+              seenArrows.add(b);
+              sfx.bow?.();
+            }
+          }
+        }
         for (const ev of world.events) {
-          if (audioOn) {
+          if (ev.type === 'bossWarning') {
+            ui.showBossWarning?.(ev.name, true);
+            if (audioOn) sfx.bossWarn?.();
+          } else if (ev.type === 'bossSpawn') {
+            ui.showBossWarning?.('', false);
+            if (audioOn) sfx.boss();
+          } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') {
+            world.hitstop = Math.max(world.hitstop || 0, 0.035);
+            if (audioOn) sfx.fury();
+          } else if (audioOn) {
             if (ev.type === 'hurt') sfx.hit();
-            else if (ev.type === 'bossSpawn') sfx.boss();
-            else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') sfx.fury();
+            else if (ev.type === 'kill') sfx.kill?.();
             else if (ev.type === 'explode') sfx.explode();
             else if (ev.type === 'pickup') sfx.pickup();
           }
           if (ev.type === 'death' || ev.type === 'victory') endRun();
         }
       },
-      render() {
+      render(alpha) {
         if (world) {
-          renderer.draw(world, 0, camera, pointer);
+          const clamped = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 0));
+          renderer.draw(world, clamped, camera, pointer);
           ui.renderHud(world);
         }
       },
@@ -204,6 +339,9 @@ function main(data) {
   function endRun() {
     loop?.stop();
     loop = null;
+    ui.showBossWarning?.('', false);
+    sfx.setInGame?.(false);
+    sfx.setPaused?.(false);
     const w = world;
     const rawScore = Math.floor(w.score);
     const score = dailyCfg ? Math.floor(dailyScore(rawScore, dailyCfg)) : rawScore;
@@ -218,7 +356,11 @@ function main(data) {
     if (isBest) save.bestScore = score;
     if (w.time > save.bestTime) save.bestTime = w.time;
     writeSave(save);
-    setTimeout(() => ui.showResult(w, coinsEarned, isBest, { daily: cfg, score }), 900);
+    clearResultTimer();
+    resultTimer = setTimeout(() => {
+      resultTimer = null;
+      ui.showResult(w, coinsEarned, isBest, { daily: cfg, score });
+    }, 900);
   }
 
   window.__game = {
@@ -265,5 +407,39 @@ loadData()
   .then(main)
   .catch((err) => {
     console.error(err);
-    document.getElementById('screen-home').innerHTML = `<div class="error">خطا در بارگذاری بازی: ${err.message}</div>`;
+    const msg = 'خطا در بارگذاری داده‌های بازی. اتصال اینترنت را بررسی کن و دوباره تلاش کن.';
+    const retry = () => location.reload();
+    try {
+      const fallbackUi = createUI({
+        save: loadSave(),
+        data: { heroes: {}, weapons: {}, meta: { upgrades: [] }, upgrades: { passives: [] } },
+      });
+      if (fallbackUi.showError) {
+        fallbackUi.showError(msg, retry);
+        return;
+      }
+    } catch {
+      /* fall through to DOM alert */
+    }
+    const loading = document.getElementById('home-loading');
+    if (loading) loading.hidden = true;
+    const home = document.getElementById('screen-home');
+    if (!home) return;
+    let box = document.getElementById('home-error');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'home-error';
+      box.className = 'home-error error';
+      box.setAttribute('role', 'alert');
+      const p = document.createElement('p');
+      p.textContent = msg;
+      const btn = document.createElement('button');
+      btn.id = 'btn-retry';
+      btn.type = 'button';
+      btn.className = 'btn primary';
+      btn.textContent = 'تلاش دوباره';
+      btn.addEventListener('click', retry);
+      box.append(p, btn);
+      home.appendChild(box);
+    }
   });

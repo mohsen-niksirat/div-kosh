@@ -71,6 +71,37 @@ export function gainXp(world, value, data) {
   }
 }
 
+const MAX_PARTICLES = 180;
+const MAX_FLOATERS = 48;
+const MAX_DUST = 72;
+const MAX_SLASH_ARCS = 16;
+
+export function addSlashArc(world, { x, y, base, arc, range, dur = 0.2, color = '#f5c15d' }) {
+  const list = (world.slashArcs ||= []);
+  list.push({ x, y, base, arc, range, t: 0, dur, color });
+  if (list.length > MAX_SLASH_ARCS) list.splice(0, list.length - MAX_SLASH_ARCS);
+}
+
+export function addDust(world, x, y, count = 3, color = 'rgba(214,193,157,0.42)') {
+  const list = (world.dust ||= []);
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 14 + Math.random() * 28;
+    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 4, r: 2.5 + Math.random() * 3.5, t: 0, life: 0.35 + Math.random() * 0.25, color });
+  }
+  if (list.length > MAX_DUST) list.splice(0, list.length - MAX_DUST);
+}
+
+export function addEmbers(world, x, y, count = 5, color = '#f5c15d') {
+  const list = (world.particles ||= []);
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 55 + Math.random() * 95;
+    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 15, life: 0.28 + Math.random() * 0.25, t: 0, color, r: 1.5 + Math.random() * 2, ember: true });
+  }
+  if (list.length > MAX_PARTICLES) list.splice(0, list.length - MAX_PARTICLES);
+}
+
 export function updateEffects(world, dt) {
   for (const p of world.particles) {
     p.t += dt;
@@ -80,11 +111,23 @@ export function updateEffects(world, dt) {
     p.vy *= 0.92;
   }
   world.particles = world.particles.filter((p) => p.t < p.life);
+  if (world.particles.length > MAX_PARTICLES) world.particles.splice(0, world.particles.length - MAX_PARTICLES);
+  for (const d of world.dust || []) {
+    d.t += dt;
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.vx *= 0.9;
+    d.vy *= 0.9;
+  }
+  world.dust = (world.dust || []).filter((d) => d.t < d.life);
   for (const f of world.floaters) {
     f.t += dt;
     f.y -= 32 * dt;
   }
   world.floaters = world.floaters.filter((f) => f.t < 0.9);
+  if (world.floaters.length > MAX_FLOATERS) world.floaters.splice(0, world.floaters.length - MAX_FLOATERS);
   for (const s of world.swings || []) s.t += dt;
   world.swings = (world.swings || []).filter((s) => s.t < s.dur);
+  for (const a of world.slashArcs || []) a.t += dt;
+  world.slashArcs = (world.slashArcs || []).filter((a) => a.t < a.dur);
 }

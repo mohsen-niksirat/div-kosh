@@ -1,8 +1,10 @@
 // Headless render smoke test: runs every drawer (heroes + demons) against a
 // fake canvas context and asserts no exceptions / NaN coordinates.
 import assert from 'node:assert/strict';
-import { drawHeroSprite } from '../web/src/render/heroes.js';
+import { drawHeroSprite, drawHeroPortrait } from '../web/src/render/heroes.js';
 import { drawDemon } from '../web/src/render/demons.js';
+import { createRenderer } from '../web/src/render/canvas.js';
+import { upcomingBoss } from '../web/src/game/waves.js';
 
 let ops = 0;
 let nan = 0;
@@ -76,5 +78,95 @@ for (const e of demoEnemies) {
   drawDemon(ctx, e, hero, 2.3, e.r, e.def.color, '#1f2937');
 }
 ok(nan === 0, 'no NaN coordinates in demon drawing');
+
+// Full canvas renderer smoke test with Simorgh equipped (regression for drawBird world.time ReferenceError)
+// and hero identity stability when Rostam/Sohrab/Gordafarid draft spear or lanceshield.
+{
+  const texts = [];
+  const baseCtx = makeCtx();
+  const ctx = new Proxy(baseCtx, {
+    get(target, k) {
+      if (k === 'fillText') return (txt, ...rest) => { texts.push(String(txt)); return baseCtx.fillText(txt, ...rest); };
+      return target[k];
+    },
+    set(target, k, v) { target[k] = v; return true; },
+  });
+  globalThis.window = { devicePixelRatio: 1, addEventListener() {} };
+  const mockCanvas = { clientWidth: 400, clientHeight: 700, width: 400, height: 700, getContext: () => ctx };
+  const renderer = createRenderer(mockCanvas);
+  const hero = {
+    id: 'rostam',
+    x: 0, y: 0, r: 14, color: '#d97706', vel: 0, moveX: 1, moveY: 0,
+    weapons: [
+      { id: 'simorgh', level: 2, angle: 0.7, orbit: { count: 2, radius: 62 } },
+      { id: 'spear', level: 1 },
+      { id: 'lanceshield', level: 1 },
+    ],
+    hp: 185, maxHp: 185, invuln: 0, hurt: 0,
+    fury: { active: false }, charge: null, whirl: null, shieldFront: 0,
+  };
+  const world = {
+    time: 2.5, shake: 0, enemies: demoEnemies.slice(0, 2), bullets: [], pickups: [], particles: [],
+    swings: [], floaters: [{ x: 10, y: 10, text: '+42', t: 0.1, color: '#fff' }], hero, waves: { bosses: [] },
+  };
+  renderer.draw(world, 0, { x: 0, y: 0, zoom: 1 }, null);
+  ok(texts.includes('+۴۲'), 'canvas floaters render Persian digits');
+  // Verify hero identity does not morph into Sohrab/Gordafarid when holding spear/lanceshield
+  const fillColors = (id, color, weapons) => {
+    const fills = [];
+    let cur = null;
+    const c = new Proxy({}, {
+      get(_, k) {
+        if (k === 'fill') return () => { fills.push(cur); };
+        return () => {};
+      },
+      set(_, k, v) { if (k === 'fillStyle') cur = v; return true; },
+    });
+    drawHeroSprite(c, mkWorld(mkHero(color, weapons, { id })));
+    return fills;
+  };
+  const rBase = fillColors('rostam', '#d97706', ['mace']);
+  const rDrafted = fillColors('rostam', '#d97706', ['mace', 'spear', 'lanceshield']);
+  ok(rDrafted.includes('#d97706') && !rDrafted.includes('#0ea5e9') && !rDrafted.includes('#ec4899'), 'rostam keeps own look with spear/lanceshield');
+  ok(rBase.includes('#d97706'), 'rostam renders amber armor');
+  const sDrafted = fillColors('sohrab', '#0ea5e9', ['spear', 'lanceshield']);
+  ok(sDrafted.includes('#0ea5e9') && !sDrafted.includes('#ec4899'), 'sohrab keeps own look with lanceshield');
+  const gDrafted = fillColors('gordafarid', '#ec4899', ['lanceshield', 'spear']);
+  ok(gDrafted.includes('#ec4899') && !gDrafted.includes('#0ea5e9'), 'gordafarid keeps own look with spear');
+
+  // Phase 2: alpha clamping (-1, 0.5, 2), bossWarning summoning ring, off-screen boss arrow, dust/slashArcs
+  const warnWorld = {
+    ...world,
+    time: 3.1,
+    bossWarning: { id: 'div_sepid', name: 'دیو سپید', x: 900, y: 0, timer: 0.9, maxTimer: 1.5 },
+    dust: [{ x: 10, y: 10, vx: 0, vy: 0, r: 3, t: 0.1, life: 0.4, color: '#d6c19d' }],
+    slashArcs: [{ x: 0, y: 0, base: 0, arc: 1.4, range: 60, t: 0.05, dur: 0.2, color: '#f5c15d' }],
+    enemies: [...world.enemies, { id: 'div_sepid', def: { color: '#e5e7eb' }, x: -900, y: 0, r: 34, hp: 1600, maxHp: 1600, flash: 0, boss: true }],
+  };
+  for (const a of [-1, 0.5, 2]) {
+    renderer.draw(warnWorld, a, { x: 0, y: 0, zoom: 1 }, null);
+  }
+  ok(true, 'renderer draws bossWarning ring, off-screen arrow, dust, slashArcs with clamped alpha');
+
+  // Phase 2: drawHeroPortrait for all 3 heroes (string weapons, object weapons, missing weapons)
+  for (const [id, color, weapons] of [
+    ['rostam', '#d97706', undefined],
+    ['sohrab', '#0ea5e9', ['spear']],
+    ['gordafarid', '#ec4899', [{ id: 'lanceshield', level: 1 }]],
+  ]) {
+    const pCtx = makeCtx();
+    ops = 0;
+    drawHeroPortrait(pCtx, 64, 64, { id, color, startWeapon: id === 'rostam' ? 'mace' : undefined, weapons }, 0);
+    ok(ops > 15, `portrait draws for ${id} (${ops} ops)`);
+  }
+
+  // Phase 2: upcomingBoss helper
+  const testWaves = { bosses: [{ time: 300, boss: 'div_sepid' }, { time: 600, boss: 'akvan' }] };
+  ok(upcomingBoss(testWaves, 298, 1.5) === null, 'upcomingBoss null before lead window');
+  ok(upcomingBoss(testWaves, 299, 1.5)?.id === 'div_sepid', 'upcomingBoss detects div_sepid at 299s');
+  ok(upcomingBoss(testWaves, 300, 1.5) === null, 'upcomingBoss null once spawned at 300s');
+  ok(upcomingBoss(testWaves, 599, 1.5)?.id === 'akvan', 'upcomingBoss detects akvan at 599s');
+  ok(upcomingBoss(testWaves, 600, 1.5) === null, 'upcomingBoss null once spawned at 600s');
+}
 
 console.log(`\n${n} render checks passed`);

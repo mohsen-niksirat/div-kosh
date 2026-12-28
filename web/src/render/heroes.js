@@ -1,4 +1,4 @@
-// heroes.js — the three Shahnameh heroes as rigged vector characters.
+// heroes.js: the three Shahnameh heroes as rigged vector characters.
 // Each hero is drawn from the shared 2D skeleton (rig.js) with its own colours,
 // head-gear, weapon and silhouette. Rendering only; reads world state.
 
@@ -24,11 +24,12 @@ const LOOKS = {
   },
 };
 
-/** Which hero is playing: by colour first (set from JSON), else by weapon. */
+/** Which hero is playing: explicit id first, falling back to color only for legacy callers. */
 function heroKind(h) {
+  if (h.id === 'rostam' || h.id === 'sohrab' || h.id === 'gordafarid') return h.id;
   const c = (h.color || '').toLowerCase();
-  if (c === '#0ea5e9' || (h.weapons || []).some((w) => w.id === 'spear')) return 'sohrab';
-  if (c === '#ec4899' || (h.weapons || []).some((w) => w.id === 'lanceshield')) return 'gordafarid';
+  if (c === '#0ea5e9') return 'sohrab';
+  if (c === '#ec4899') return 'gordafarid';
   return 'rostam';
 }
 
@@ -260,8 +261,109 @@ export function drawHeroSprite(ctx, world) {
   ctx.scale(1.6, 1.6); // fills the hp ring; readable at phone size
   // squash & stretch: tiny bob while moving
   const bob = h.vel > 4 ? Math.abs(Math.sin(world.time * 12)) * -1.2 : 0;
-  ctx.translate(0, 1.5 + bob); // body spans y -13..+7 → centred on the hit circle
+  ctx.translate(0, 1.5 + bob); // body spans y -13..+7 -> centred on the hit circle
   drawBody(ctx, world, h, kind, look);
+  ctx.restore();
+}
+
+/**
+ * Draw a framed Shahnameh medallion portrait of a rigged hero.
+ * Safe when heroDef.weapons holds strings, objects, or is omitted (uses startWeapon).
+ */
+export function drawHeroPortrait(ctx, w, h, heroDef, time = 0) {
+  const cx = w / 2;
+  const cy = h / 2;
+  const rad = Math.min(w, h) * 0.46;
+  const def = heroDef || {};
+  const id = def.id === 'sohrab' || def.id === 'gordafarid' ? def.id : heroKind({ id: def.id, color: def.color });
+  const look = LOOKS[id] || LOOKS.rostam;
+  const accent = def.color || look.cloth;
+  const rawWeapons = Array.isArray(def.weapons) && def.weapons.length
+    ? def.weapons.map((wp) => (typeof wp === 'string' ? { id: wp, level: 1 } : wp))
+    : [{ id: def.startWeapon || (id === 'sohrab' ? 'spear' : id === 'gordafarid' ? 'lanceshield' : 'mace'), level: 1 }];
+
+  ctx.save();
+  ctx.clearRect?.(0, 0, w, h);
+
+  // Subtle warm Damavand medallion backdrop with gold tazhib rim.
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad, 0, TAU);
+  if (typeof ctx.createRadialGradient === 'function') {
+    const bg = ctx.createRadialGradient(cx, cy - rad * 0.25, rad * 0.1, cx, cy, rad);
+    bg.addColorStop(0, '#2c2230');
+    bg.addColorStop(0.65, '#19141f');
+    bg.addColorStop(1, '#0e0b12');
+    ctx.fillStyle = bg;
+  } else {
+    ctx.fillStyle = '#1b1522';
+  }
+  ctx.fill();
+
+  // Clip portrait content inside the circular medallion.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad - 1.5, 0, TAU);
+  ctx.clip?.();
+
+  // Soft hero-tinted glow behind the figure.
+  if (typeof ctx.createRadialGradient === 'function') {
+    const glow = ctx.createRadialGradient(cx, cy + rad * 0.1, 2, cx, cy, rad * 0.9);
+    glow.addColorStop(0, accent + '55');
+    glow.addColorStop(1, accent + '00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+
+  // Draw the rigged hero centered and framed (waist/full hero silhouette).
+  const scale = Math.min(w, h) / 36;
+  ctx.translate(cx - 1.5 * scale * 0.5, cy + rad * 0.28);
+  ctx.scale(scale, scale);
+  const fakeWorld = {
+    time,
+    swings: [],
+    hero: {
+      id,
+      color: accent,
+      vel: 0,
+      moveX: 1,
+      moveY: 0,
+      weapons: rawWeapons,
+      fury: { active: false },
+      charge: null,
+      whirl: null,
+    },
+  };
+  drawBody(ctx, fakeWorld, fakeWorld.hero, id, look);
+  ctx.restore();
+
+  // Outer gold tazhib ring + four tiny cardinal diamond studs.
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad, 0, TAU);
+  ctx.strokeStyle = '#e5a43a';
+  ctx.lineWidth = Math.max(1.5, rad * 0.06);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad - 3, 0, TAU);
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  for (let i = 0; i < 4; i++) {
+    const ang = (i * TAU) / 4;
+    const dx = cx + Math.cos(ang) * rad;
+    const dy = cy + Math.sin(ang) * rad;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy - 2);
+    ctx.lineTo(dx + 2, dy);
+    ctx.lineTo(dx, dy + 2);
+    ctx.lineTo(dx - 2, dy);
+    ctx.closePath();
+    ctx.fillStyle = '#f5c15d';
+    ctx.fill();
+  }
   ctx.restore();
 }
 

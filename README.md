@@ -19,7 +19,8 @@ node tests/serve.mjs           # سرور محلی http://localhost:5173
 
 ## GitHub Pages
 
-Settings → Pages → Source: **Deploy from a branch** → Branch `main`, Folder `/ (root)`. سپس `index.html` ریشه به `web/` هدایت می‌کند. (ワークフلو `.github/workflows/pages.yml` هم موجود است؛ اگر Pages را روی «GitHub Actions» بگذارید همان `web/` را در ریشه منتشر می‌کند.)
+روش پیشنهادی (یک منبع قطعی): Settings → Pages → Source: **GitHub Actions**. ورک‌فلو `.github/workflows/pages.yml` پوشه‌ی `web/` را مستقیماً در ریشه منتشر می‌کند.
+(روش قدیمی‌تر **Deploy from a branch** روی شاخه‌ی `main` / `/ (root)` هم با ریدایرکت `index.html` ریشه به `web/` همچنان کار می‌کند، اما این دو را همزمان به کار نبرید.)
 
 ## ساختار
 

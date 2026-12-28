@@ -1,5 +1,5 @@
 // Core engine: loop, input, fixed-step update, and small math helpers.
-// No game rules live here — see game/*.js and data/*.json.
+// No game rules live here: see game/*.js and data/*.json.
 
 export const TAU = Math.PI * 2;
 
@@ -42,15 +42,15 @@ export function makeRng(seed) {
  * Fixed-step loop. update(dt) runs at a stable rate; render(alpha) draws.
  * dt is in seconds. Keeps gameplay consistent across refresh rates.
  */
-export function startLoop({ update, render, step = 1 / 60, maxFrame = 0.25 }) {
-  let last = performance.now();
+export function startLoop({ update, render, step = 1 / 60, maxFrame = 0.05 }) {
+  let last = null;
   let acc = 0;
   let running = true;
   let paused = false;
 
   function frame(now) {
     if (!running) return;
-    const delta = Math.min((now - last) / 1000, maxFrame);
+    const delta = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, maxFrame));
     last = now;
     if (!paused) {
       acc += delta;
@@ -72,7 +72,7 @@ export function startLoop({ update, render, step = 1 / 60, maxFrame = 0.25 }) {
       paused = true;
     },
     resume() {
-      last = performance.now();
+      last = null;
       acc = 0;
       paused = false;
     },
@@ -138,7 +138,7 @@ export function createPointer(canvas, { radius = 70, dead = 6 } = {}) {
     try {
       canvas.setPointerCapture?.(e.pointerId);
     } catch {
-      /* synthetic events / browsers without an active pointer — ignore */
+      /* synthetic events / browsers without an active pointer: ignore */
     }
   });
   canvas.addEventListener('pointermove', (e) => {

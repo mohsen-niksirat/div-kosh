@@ -2,21 +2,60 @@
 // hero -> waves -> enemies -> weapons -> bullets -> pickups -> effects -> level-up checks.
 
 import { moveHero } from './hero.js';
-import { updateWaves } from './waves.js';
+import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
-import { updateBullets, updatePickups, updateEffects } from './effects.js';
+import { updateBullets, updatePickups, updateEffects, addDust } from './effects.js';
 import { emit, addWeapon } from './world.js';
 
 export const ARENA_RADIUS = 720; // soft boundary: hero cannot walk past this
 
+function pickBossSpawnPoint(world, bossId) {
+  const idx = Math.max(0, (world.waves?.bosses || []).findIndex((b) => b.boss === bossId));
+  const angle = idx * 2.1 + 0.45;
+  const distFromHero = 320;
+  let x = world.hero.x + Math.cos(angle) * distFromHero;
+  let y = world.hero.y + Math.sin(angle) * distFromHero;
+  const d = Math.hypot(x, y);
+  const maxR = ARENA_RADIUS - 80;
+  if (d > maxR) {
+    x = (x / d) * maxR;
+    y = (y / d) * maxR;
+  }
+  return { x, y };
+}
+
 export function stepWorld(world, dt, data, input) {
   if (world.over) return;
   world.events.length = 0;
+
+  // Brief impact hitstop freezes combat/movement ticks without stalling the loop.
+  if (world.hitstop > 0) {
+    world.hitstop = Math.max(0, Math.min(0.06, world.hitstop) - dt);
+    world.shake = Math.max(0, world.shake - dt * 2.2);
+    return;
+  }
+
   world.time += dt;
+
+  // Pre-spawn boss telegraph (1.5s countdown at the exact future spawn point).
+  const up = upcomingBoss(world.waves, world.time, 1.5, data.bosses);
+  if (up && !world.bossWarned?.[up.id] && !world.bossesSpawned.includes(up.id)) {
+    world.bossWarned ||= {};
+    world.bossWarned[up.id] = true;
+    const pt = pickBossSpawnPoint(world, up.id);
+    world.bossWarning = { id: up.id, name: up.name, x: pt.x, y: pt.y, timer: up.remaining, maxTimer: 1.5 };
+    emit(world, 'bossWarning', { id: up.id, name: up.name, x: pt.x, y: pt.y, remaining: up.remaining });
+  } else if (world.bossWarning) {
+    world.bossWarning.timer = Math.max(0, world.bossWarning.timer - dt);
+    if (world.bossesSpawned.includes(world.bossWarning.id)) world.bossWarning = null;
+  }
 
   moveHero(world, dt, data, input);
   const h = world.hero;
+  if (h.vel > 40 && Math.floor(world.time * 9) !== Math.floor((world.time - dt) * 9)) {
+    addDust(world, h.x - (h.moveX || 0) * 6, h.y + 8, 1);
+  }
   const d = Math.hypot(h.x, h.y);
   if (d > ARENA_RADIUS) {
     h.x = (h.x / d) * ARENA_RADIUS;
@@ -34,7 +73,6 @@ export function stepWorld(world, dt, data, input) {
   world.score += dt * 2; // survival time component
 
   // End of run: survived the full duration and killed the final boss
-  const lastBoss = world.waves.bosses[world.waves.bosses.length - 1];
   if (world.time >= world.waves.duration && world.bossKills >= world.waves.bosses.length) {
     world.over = true;
     world.won = true;

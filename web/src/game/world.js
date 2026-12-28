@@ -1,4 +1,4 @@
-// World state + shared helpers. Pure logic, no DOM — testable in Node.
+// World state + shared helpers. Pure logic, no DOM: testable in Node.
 
 import { TAU } from '../core/engine.js';
 
@@ -8,6 +8,7 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
     over: false,
     won: false,
     hero: {
+      id: hero.id || 'rostam',
       x: 0,
       y: 0,
       r: hero.radius,
@@ -72,7 +73,13 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
     pickups: [],
     particles: [],
     floaters: [],
+    dust: [],
+    slashArcs: [],
     shake: 0,
+    hitstop: 0,
+    lastBossHitstop: -99,
+    bossWarning: null,
+    bossWarned: {},
     kills: 0,
     score: 0,
     coins: 0,
@@ -201,6 +208,10 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0) {
     e.kby = ((e.y - srcY) / len) * knockback;
   }
   if (e.hp <= 0 && !e.dead) killEnemy(world, e, data);
+  else if (e.boss && !e.dead && world.time - (world.lastBossHitstop ?? -99) > 0.6) {
+    world.lastBossHitstop = world.time;
+    world.hitstop = Math.max(world.hitstop || 0, 0.035);
+  }
   return dmg;
 }
 
@@ -222,7 +233,10 @@ export function killEnemy(world, e, data) {
   if (e.boss) {
     world.bossKills++;
     world.shake = 0.6;
+    world.hitstop = Math.max(world.hitstop || 0, 0.045);
     emit(world, 'bossKill', { name: e.def.name });
+  } else {
+    emit(world, 'kill', { x: e.x, y: e.y, boss: false });
   }
 }
 

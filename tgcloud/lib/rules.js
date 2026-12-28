@@ -18,17 +18,18 @@ export function weekKey(input = new Date()) {
 }
 
 /**
- * Anti-cheat: the server never trusts a client's score. It recomputes an upper
- * bound from the run's duration and the wave schedule, and caps the client's
- * claim to that bound.
+ * Anti-cheat: cumulative upper bound on enemies that can spawn during a run
+ * from the wave schedule (NOT capped by concurrent `maxEnemies`, because a fast
+ * player kills enemies as they spawn and can exceed the concurrent cap over a
+ * full minute segment). Includes boss kills eligible by elapsed time and an
+ * optional summon allowance (e.g. Akvan spawning minions after t = 600s).
  *
- * Upper bound: enemies that can exist during the run (spawn budget, capped by
- * the per-minute maxEnemies), each worth at most the highest enemy score, plus
- * survival time and boss bonuses.
+ * For daily mode, scales wave spawns by the highest daily spawnRate (1.15 in
+ * web/data/daily.json).
  */
-export function maxPlausibleScore({ seconds, waves }) {
+export function maxPlausibleKills({ seconds, waves, mode = 'normal' }) {
   if (!(seconds > 0)) return 0;
-  const minutes = waves.minutes;
+  const minutes = waves.minutes || [];
   let spawnBudget = 0;
   for (let i = 0; i < minutes.length; i++) {
     const m = minutes[i];
@@ -36,12 +37,40 @@ export function maxPlausibleScore({ seconds, waves }) {
     const end = i + 1 < minutes.length ? minutes[i + 1].t : Infinity;
     const span = Math.min(seconds, end) - start;
     if (span <= 0) break;
-    // a fresh batch can appear every `spawnEvery` seconds, never more than maxEnemies alive
-    spawnBudget += Math.min(m.maxEnemies, Math.floor(span / m.spawnEvery) + 1);
+    spawnBudget += Math.floor(span / m.spawnEvery) + 1;
   }
-  const bossKills = waves.bosses.filter((b) => b.time <= seconds).length;
-  const scorePerKill = 45; // highest regular enemy score (div_heavy)
-  return Math.floor(spawnBudget * scorePerKill + seconds * 2 + bossKills * 500);
+  const spawnMult = mode === 'daily' ? 1.15 : 1;
+  let total = Math.ceil(spawnBudget * spawnMult);
+  if (waves.summon && seconds >= waves.summon.start) {
+    const pulses = Math.floor((seconds - waves.summon.start) / waves.summon.cooldown) + 1;
+    total += pulses * waves.summon.count;
+  }
+  total += maxPlausibleBossKills({ seconds, waves });
+  return total;
+}
+
+/** Bosses eligible to have been killed by `seconds` (5s tolerance for clock skew). */
+export function maxPlausibleBossKills({ seconds, waves }) {
+  if (!(seconds > 0)) return 0;
+  return (waves.bosses || []).filter((b) => b.time - 5 <= seconds).length;
+}
+
+/**
+ * Anti-cheat: upper bound on score from elapsed duration, wave schedule, and
+ * boss bonuses. Never trusts the client's score claim directly.
+ *
+ * Uses `scorePerKill = 50` (highest regular enemy score: `div_shield.json`),
+ * cumulative raw spawn budget (unbounded by concurrent `maxEnemies`), survival
+ * score (`seconds * 2`), boss bonuses (`500` each), and for daily mode the
+ * highest daily `scoreMult` (`1.6` in `web/data/daily.json`).
+ */
+export function maxPlausibleScore({ seconds, waves, mode = 'normal' }) {
+  if (!(seconds > 0)) return 0;
+  const bossKills = maxPlausibleBossKills({ seconds, waves });
+  const regularBudget = Math.max(0, maxPlausibleKills({ seconds, waves, mode }) - bossKills);
+  const scorePerKill = 50; // highest regular enemy score (div_shield.json)
+  const scoreMult = mode === 'daily' ? 1.6 : 1;
+  return Math.floor((regularBudget * scorePerKill + seconds * 2 + bossKills * 500) * scoreMult);
 }
 
 /** Coins a run earns, recomputed on the server (never from the client). */

@@ -2,105 +2,138 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b1020" />
-  <title>دیوکُش — نبرد رستم با دیوان</title>
-  <meta name="description" content="بازی آرکید دیوکُش: رستم در برابر موج دیوان شاهنامه. هر دست ۱۰ دقیقه، ارتقای سلاح، لیدربورد." />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0b10" />
+  <title>دیوکُش: نبرد رستم با دیوان</title>
+  <meta name="description" content="بازی آرکید دیوکُش: رستم در برابر موج دیوان شاهنامه. هر دست ۱۰ دقیقه، ارتقای سلاح، رکوردهای محلی و تاریخچه دست‌ها." />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="app">
+  <main id="app">
     <!-- HOME -->
-    <section id="screen-home" class="screen active">
-      <header class="home-head">
-        <svg class="ornament" viewBox="0 0 200 12" aria-hidden="true" focusable="false">
-          <path d="M4 6h72" stroke="#92400e" stroke-width="1" stroke-linecap="round" />
-          <path d="M124 6h72" stroke="#92400e" stroke-width="1" stroke-linecap="round" />
-          <path d="M100 0l9 6-9 6-9-6z" fill="#fbbf24" />
-          <circle cx="80" cy="6" r="2" fill="#d97706" />
-          <circle cx="120" cy="6" r="2" fill="#d97706" />
-        </svg>
-        <h1 class="logo">دیوکُش</h1>
-        <p class="tagline">نبرد رستم با دیوان شاهنامه</p>
-      </header>
-      <h2 class="section-title">انتخاب پهلوان</h2>
-      <div id="hero-picker" class="hero-picker" role="radiogroup" aria-label="انتخاب پهلوان"></div>
-      <p class="howto">
-        <span><b>حرکت:</b> انگشت یا کلیدهای WASD</span>
-        <span><b>سلاح‌ها:</b> خودکار شلیک می‌کنند</span>
-        <span><b>هر سطح:</b> یکی از ۳ ارتقا را انتخاب کن</span>
-        <span><b>دکمه‌ی خشم:</b> سه بار در هر دست</span>
-      </p>
-      <div class="stats">
-        <div><span class="label">سکه</span><strong id="coins">۰</strong></div>
-        <div><span class="label">بهترین امتیاز</span><strong id="best">۰</strong></div>
-        <div><span class="label">طولانی‌ترین بقا</span><strong id="best-time">۰:۰۰</strong></div>
-        <div><span class="label">کشتار کل</span><strong id="total-kills">۰</strong></div>
+    <section id="screen-home" class="screen active is-loading">
+      <div class="home-col">
+        <header class="home-head logo-box">
+          <svg class="ornament" viewBox="0 0 220 14" aria-hidden="true" focusable="false">
+            <path d="M4 7h80" stroke="#9f6712" stroke-width="1" stroke-linecap="round" />
+            <path d="M136 7h80" stroke="#9f6712" stroke-width="1" stroke-linecap="round" />
+            <path d="M110 1l9 6-9 6-9-6z" fill="#f5c15d" stroke="#7d4f0a" stroke-width="0.9" />
+            <path d="M90 7l4-3 4 3-4 3z" fill="#e5a43a" />
+            <path d="M122 7l4-3 4 3-4 3z" fill="#e5a43a" />
+          </svg>
+          <h1 class="logo">دیوکُش</h1>
+          <p class="tagline">نبرد رستم با دیوان شاهنامه</p>
+        </header>
+        <div id="home-loading" class="home-loading" role="status" aria-live="polite">
+          <span class="loading-dot" aria-hidden="true"></span>
+          <span>در حال بارگذاری بازی...</span>
+        </div>
+        <div id="home-error" class="home-error" role="alert" hidden></div>
+        <h2 class="section-title">انتخاب پهلوان</h2>
+        <div id="hero-picker" class="hero-picker" role="radiogroup" aria-label="انتخاب پهلوان"></div>
+        <p class="howto">
+          <span><b>حرکت:</b> انگشت یا <bdi dir="ltr" class="nowrap">WASD</bdi></span>
+          <span><b>سلاح‌ها:</b> شلیک خودکار</span>
+          <span><b>هر سطح:</b> انتخاب از ۳ ارتقا</span>
+          <span><b>قوّت ویژه:</b> دکمه‌ی گوشه‌ی پایین</span>
+        </p>
+        <div class="stats">
+          <div><span class="label">سکه</span><strong id="coins">۰</strong></div>
+          <div><span class="label">بهترین امتیاز</span><strong id="best">۰</strong></div>
+          <div><span class="label">طولانی‌ترین بقا</span><strong id="best-time">۰:۰۰</strong></div>
+          <div><span class="label">کشتار کل</span><strong id="total-kills">۰</strong></div>
+        </div>
+        <button type="button" id="btn-play" class="btn primary big">شروع نبرد</button>
+        <button type="button" id="btn-daily" class="btn big daily-btn">چالش روزانه</button>
+        <h2 class="section-title">ارتقای دائمی</h2>
+        <div id="meta-list" class="meta-list"></div>
+        <section id="records" class="records"></section>
+        <section id="quests" class="quests"></section>
+        <section id="streak" class="streak"></section>
+        <footer class="home-foot">
+          <button type="button" id="btn-sound" class="btn small" aria-pressed="true">صدا</button>
+        </footer>
       </div>
-      <button id="btn-play" class="btn primary big">شروع نبرد</button>
-      <button id="btn-daily" class="btn big daily-btn">چالش روزانه</button>
-      <h2 class="section-title">ارتقای دائمی</h2>
-      <div id="meta-list" class="meta-list"></div>
-      <section id="records" class="records"></section>
-      <section id="quests" class="quests"></section>
-      <section id="streak" class="streak"></section>
-      <footer class="home-foot">
-        <button id="btn-sound" class="btn small">🔊 صدا</button>
-      </footer>
     </section>
 
     <!-- GAME -->
     <section id="screen-game" class="screen">
       <canvas id="game"></canvas>
       <div class="hud top">
-        <div class="hp-bar"><div id="hud-hp"></div></div>
-        <div class="xp-bar"><div id="hud-xp"></div></div>
+        <div class="hud-meters">
+          <div class="hud-bars">
+            <div class="hp-bar"><div id="hud-hp"></div></div>
+            <div class="xp-bar"><div id="hud-xp"></div></div>
+          </div>
+          <button type="button" id="btn-pause" class="btn-pause" aria-label="توقف بازی" title="توقف بازی">
+            <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
+              <rect x="4" y="3" width="3.6" height="12" rx="1" fill="currentColor" />
+              <rect x="10.4" y="3" width="3.6" height="12" rx="1" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
         <div id="hud-weapons" class="hud-weapons"></div>
         <div class="hud-row">
           <span id="hud-time">۰:۰۰</span>
-          <span>🪙 <b id="hud-coins">۰</b></span>
-          <span>💀 <b id="hud-kills">۰</b></span>
-          <span>⭐ <b id="hud-score">۰</b></span>
+          <span class="hud-stat"><svg class="ico ico-coin" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5" fill="#f5c15d" stroke="#7d4f0a" stroke-width="1.3"/><circle cx="8" cy="8" r="4.1" fill="none" stroke="#9f6712" stroke-width="0.9"/><path d="M8 5.2L10 8l-2 2.8L6 8z" fill="#7d4f0a"/></svg> <b id="hud-coins">۰</b></span>
+          <span class="hud-stat"><svg class="ico ico-skull" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M4.3 4.5C2.8 3.6 2.5 2.4 2.8 1.5c1.1.5 2 1.3 2.5 2.2M11.7 4.5c1.5-.9 1.8-2.1 1.5-3-1.1.5-2 1.3-2.5 2.2" fill="none" stroke="#b8ad9b" stroke-width="1.2" stroke-linecap="round"/><path d="M8 3.2c-2.6 0-4.6 1.9-4.6 4.4 0 1.6.8 2.9 2.1 3.7v1.9c0 .5.4.8.8.8h3.4c.4 0 .8-.3.8-.8v-1.9c1.3-.8 2.1-2.1 2.1-3.7 0-2.5-2-4.4-4.6-4.4z" fill="#efe6d5"/><circle cx="6.3" cy="7.6" r="1.05" fill="#17131d"/><circle cx="9.7" cy="7.6" r="1.05" fill="#17131d"/></svg> <b id="hud-kills">۰</b></span>
+          <span class="hud-stat"><svg class="ico ico-star" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M8 1.4l1.7 2.8 3.2-.5-.5 3.2L15 8l-2.6 1.7.5 3.2-3.2-.5L8 15l-1.7-2.6-3.2.5.5-3.2L1 8l2.6-1.1-.5-3.2 3.2.5z" fill="#f5c15d" stroke="#7d4f0a" stroke-width="0.9" stroke-linejoin="round"/></svg> <b id="hud-score">۰</b></span>
           <span>سطح <b id="hud-level">۱</b></span>
         </div>
+        <div id="boss-warning" class="boss-warning hidden" role="status" aria-live="polite" hidden></div>
       </div>
-      <button id="hud-fury" class="fury" title="خشم رستم" aria-label="خشم رستم">
-        <span id="hud-fury-face">🔥</span>
-        <span id="hud-fury-count">●●●</span>
+      <button type="button" id="hud-fury" class="fury" title="خشم رستم" aria-label="خشم رستم">
+        <span id="hud-fury-face" class="fury-face" aria-hidden="true"><svg class="ico ico-flame" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" focusable="false"><path d="M8.6 1.5c.6 2.2-.8 3.6-1.4 4.8-.6-1.1-.9-1.7-1.1-2.6C4.2 5.4 3 7.6 3 9.7 3 12.6 5.2 14.8 8 14.8s5-2.2 5-5.1c0-3-2.1-5.8-4.4-8.2z" fill="currentColor"/><path d="M8.2 7.2c.2 1-.3 1.7-.7 2.3-.3-.5-.5-.9-.6-1.3-.9.9-1.4 2-1.4 3.1 0 1.3 1.1 2.4 2.5 2.4s2.5-1.1 2.5-2.4c0-1.6-1-3-2.3-4.1z" fill="#f5c15d"/></svg></span>
+        <span id="hud-fury-count" aria-hidden="true">●●●</span>
       </button>
-      <div id="modal-levelup" class="modal">
-        <h2>ارتقا</h2>
-        <p>یکی را انتخاب کن</p>
-        <div id="levelup-choices" class="choices"></div>
+      <div id="modal-levelup" class="modal" role="dialog" aria-modal="true" aria-labelledby="levelup-title">
+        <div class="levelup-card">
+          <h2 id="levelup-title">ارتقا</h2>
+          <p>یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)</p>
+          <div id="levelup-choices" class="choices"></div>
+        </div>
+      </div>
+      <div id="modal-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <div class="pause-card">
+          <h2 id="pause-title">توقف بازی</h2>
+          <p class="pause-sub">نبرد متوقف شده است</p>
+          <div class="pause-actions">
+            <button type="button" id="btn-resume" class="btn primary big">ادامه</button>
+            <button type="button" id="btn-pause-restart" class="btn big">شروع دوباره</button>
+            <button type="button" id="btn-pause-home" class="btn big">بازگشت به خانه</button>
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- RESULT -->
     <section id="screen-result" class="screen">
-      <h2 id="res-title">پایان نبرد</h2>
-      <p id="res-sub"></p>
-      <div id="res-best" class="new-best">🏆 رکورد جدید!</div>
-      <div id="res-weapons" class="res-weapons"></div>
-      <div class="stats">
-        <div><span class="label">امتیاز</span><strong id="res-score">۰</strong></div>
-        <div><span class="label">کشتار</span><strong id="res-kills">۰</strong></div>
-        <div><span class="label">زمان</span><strong id="res-time">۰:۰۰</strong></div>
-        <div><span class="label">سکه</span><strong id="res-coins">۰</strong></div>
+      <div class="home-col result-col">
+        <h2 id="res-title">پایان نبرد</h2>
+        <p id="res-sub"></p>
+        <div id="res-best" class="new-best">رکورد جدید!</div>
+        <div id="res-weapons" class="res-weapons"></div>
+        <div class="stats">
+          <div><span class="label">امتیاز</span><strong id="res-score">۰</strong></div>
+          <div><span class="label">کشتار</span><strong id="res-kills">۰</strong></div>
+          <div><span class="label">زمان</span><strong id="res-time">۰:۰۰</strong></div>
+          <div><span class="label">سکه</span><strong id="res-coins">۰</strong></div>
+        </div>
+        <button type="button" id="btn-again" class="btn primary big">دوباره</button>
+        <button type="button" id="btn-home" class="btn">بازگشت</button>
       </div>
-      <button id="btn-again" class="btn primary big">دوباره</button>
-      <button id="btn-home" class="btn">بازگشت</button>
     </section>
-  </div>
+  </main>
   <div id="tutorial" class="overlay tutorial" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" hidden>
     <div class="tutorial-card">
       <div class="tutorial-ornament" aria-hidden="true">◆</div>
       <h2 id="tutorial-title">رستم، آماده‌ای؟</h2>
       <ul>
-        <li>با انگشت یا کلیدهای WASD حرکت کن؛ سلاح‌ها خودشان شلیک می‌کنند.</li>
+        <li>با انگشت یا کلیدهای <bdi dir="ltr" class="nowrap">WASD</bdi> حرکت کن؛ سلاح‌ها خودشان شلیک می‌کنند.</li>
         <li>هر سطح‌گیری یکی از ۳ ارتقا را انتخاب کن تا قوی‌تر شوی.</li>
         <li>دیو سپید در دقیقه‌ی ۵ و اکوان در دقیقه‌ی ۱۰ می‌آیند؛ زنده بمان!</li>
       </ul>
-      <button id="tutorial-ok" class="btn primary big">فهمیدم</button>
+      <button type="button" id="tutorial-ok" class="btn primary big">فهمیدم</button>
     </div>
   </div>
   <script>window.__errs = []; window.addEventListener('error', e => window.__errs.push(String(e.message) + ' @' + e.filename + ':' + e.lineno)); window.addEventListener('unhandledrejection', e => window.__errs.push('rej: ' + String(e.reason && e.reason.stack || e.reason)));</script>

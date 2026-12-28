@@ -1,8 +1,24 @@
 // Wave director: picks the current minute config, spawns enemies at the arena edge,
 // and releases bosses at their scheduled times.
 
-import { spawnAtEdge, emit } from './world.js';
+import { spawnAtEdge, spawnEnemy, emit } from './world.js';
 import { dailySpawnHook } from './daily.js';
+
+/** Returns info for a boss approaching within `lead` seconds, or null. */
+export function upcomingBoss(waves, t, lead = 1.5, bossDefs = null) {
+  for (const b of waves?.bosses || []) {
+    if (t >= b.time - lead && t < b.time) {
+      const def = bossDefs?.[b.boss];
+      return {
+        id: b.boss,
+        at: b.time,
+        remaining: b.time - t,
+        name: def?.name || b.name || b.boss,
+      };
+    }
+  }
+  return null;
+}
 
 export function waveFor(waves, time) {
   const list = waves.minutes;
@@ -31,7 +47,13 @@ export function updateWaves(world, dt, data, rng = Math.random) {
   for (const b of world.waves.bosses) {
     if (!world.bossesSpawned.includes(b.boss) && world.time >= b.time) {
       world.bossesSpawned.push(b.boss);
-      spawnAtEdge(world, data.bosses[b.boss], rng, 520);
+      const warn = world.bossWarning && world.bossWarning.id === b.boss ? world.bossWarning : null;
+      if (warn) {
+        world.bossWarning = null;
+        spawnEnemy(world, data.bosses[b.boss], warn.x, warn.y);
+      } else {
+        spawnAtEdge(world, data.bosses[b.boss], rng, 520);
+      }
     }
   }
 

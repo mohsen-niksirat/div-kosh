@@ -1,4 +1,4 @@
-// UI: home screen, HUD, level-up modal, result screen, meta upgrades.
+// UI: home screen, HUD, level-up modal, pause modal, result screen, meta upgrades.
 // Uses DOM for menus (text-heavy) and canvas only for the game.
 
 import { writeSave, recordRun, makeRun } from '../core/save.js';
@@ -7,39 +7,67 @@ import { applyRun as applyQuestRun, questKey } from '../game/quests.js';
 import { renderQuests } from './quests.js';
 import { applyRunToStreak } from '../game/streak.js';
 import { renderStreak } from './streak.js';
+import {
+  coinSvg,
+  soundSvg,
+  flameSvg,
+  swordsSvg,
+  shieldSvg,
+  horseSvg,
+  skullSvg,
+  starSvg,
+  crownSvg,
+  warningSvg,
+} from './icons.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
 const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه', lanceshield: 'نیزه و سپر' };
+const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid'];
 const MAX_FURY_CHARGES = 3;
 
-export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUnlocked = () => true, onSelectHero, onPlay, onMetaBuy, onSoundToggle }) {
+export function createUI({
+  save,
+  data,
+  nav,
+  getHeroId = () => 'rostam',
+  isHeroUnlocked = () => true,
+  onSelectHero,
+  onPlay,
+  onSoundToggle,
+  onPauseToggle,
+  onHome,
+  renderHeroPortrait,
+}) {
   const $ = (id) => document.getElementById(id);
   const screens = {
     home: $('screen-home'),
     game: $('screen-game'),
     result: $('screen-result'),
   };
-  let currentChoices = null;
   let choiceResolve = null;
+  let lastMode = 'normal';
+  let levelupKeyHandler = null;
+  let pauseKeyHandler = null;
+  let prevFocusBeforeModal = null;
 
   function show(name) {
     for (const [k, el] of Object.entries(screens)) el.classList.toggle('active', k === name);
-  }
-
-  /** Screen change that also keeps the browser history in sync (see core/nav.js). */
-  function goTo(name) {
-    nav?.go(name);
-    if (!nav) show(name);
   }
 
   function fmt(n) {
     return Number(n || 0).toLocaleString('fa-IR');
   }
 
-  /** m:ss clock with Persian digits */
+  function faDigits(str) {
+    return String(str).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+  }
+
+  /** m:ss clock with Persian digits preserving leading zero in seconds (e.g. 7 -> ۰:۰۷). */
   function clock(t) {
-    const s = Math.floor(t);
-    return `${fmt(Math.floor(s / 60))}:${fmt(String(s % 60).padStart(2, '0'))}`;
+    const s = Math.max(0, Math.floor(Number(t) || 0));
+    const m = Math.floor(s / 60);
+    const sec = String(s % 60).padStart(2, '0');
+    return `${fmt(m)}:${faDigits(sec)}`;
   }
 
   function weaponName(id) {
@@ -66,7 +94,60 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     return data.heroes?.[getHeroId()]?.name || 'رستم';
   }
 
+  function orderedHeroes() {
+    const list = Object.values(data.heroes || {}).filter((h) => h && typeof h.id === 'string');
+    const rank = (id) => {
+      const idx = HERO_ORDER.indexOf(id);
+      return idx >= 0 ? idx : HERO_ORDER.length;
+    };
+    return list.sort((a, b) => rank(a.id) - rank(b.id));
+  }
+
+  function updateSoundButton() {
+    const btn = $('btn-sound');
+    if (!btn) return;
+    btn.innerHTML = `${soundSvg(save.sound)}<span>${save.sound ? 'صدا' : 'بی‌صدا'}</span>`;
+    btn.setAttribute('aria-pressed', save.sound ? 'true' : 'false');
+    btn.setAttribute('aria-label', save.sound ? 'قطع صدا' : 'روشن کردن صدا');
+  }
+
+  function goHome() {
+    showPause(false);
+    showBossWarning('', false);
+    if (onHome) {
+      onHome();
+    } else {
+      nav?.home();
+      show('home');
+      renderHome();
+    }
+  }
+
+  function trapFocus(e, container) {
+    if (e.key !== 'Tab' || !container?.querySelectorAll) return;
+    const focusables = [...container.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])')];
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !container.contains?.(active))) {
+      e.preventDefault?.();
+      last.focus?.();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault?.();
+      first.focus?.();
+    }
+  }
+
   function renderHome() {
+    const homeScreen = screens.home;
+    homeScreen?.classList?.remove('is-loading');
+    homeScreen?.classList?.remove('is-error');
+    const loading = $('home-loading');
+    if (loading) loading.hidden = true;
+    const errBox = $('home-error');
+    if (errBox) errBox.hidden = true;
+
     $('coins').textContent = fmt(save.coins);
     $('best').textContent = fmt(save.bestScore);
     $('best-time').textContent = clock(save.bestTime);
@@ -84,7 +165,7 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
       const effect = lv === 0 ? 'اثر فعلی: ندارد' : `اثر فعلی: ${metaEffect(u, lv)}`;
       const next = maxed
         ? ''
-        : `<span class="meta-next">سطح بعد: ${metaEffect(u, lv + 1)} — <b>${fmt(cost)} سکه</b></span>`;
+        : `<span class="meta-next">سطح بعد: ${metaEffect(u, lv + 1)} · <b>${fmt(cost)} ${coinSvg()}</b></span>`;
       row.innerHTML = `
         <div class="meta-info">
           <strong>${u.name}</strong>
@@ -93,7 +174,7 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
         </div>
         <div class="meta-buy">
           <span class="meta-lv">${'●'.repeat(lv)}${'○'.repeat(u.maxLevel - lv)}</span>
-          <button class="btn small" ${maxed || !affordable ? 'disabled' : ''}>${maxed ? 'کامل' : `${fmt(cost)} سکه`}</button>
+          <button type="button" class="btn small" ${maxed || !affordable ? 'disabled' : ''}>${maxed ? 'کامل' : `${fmt(cost)} سکه`}</button>
         </div>`;
       row.querySelector('button').onclick = () => {
         if (maxed || save.coins < cost) return;
@@ -104,15 +185,30 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
       };
       list.appendChild(row);
     }
-    // records section (personal bests + best runs); guarded until index.html adds it
+    // records section (personal bests + local history)
     const records = $('records');
     if (records) renderRecords(save, records, data);
-    // daily quests panel (guarded; the renderer loads web/data/quests.json itself)
+    // daily quests panel: persist claimed coins immediately to localStorage
     const questsEl = $('quests');
-    if (questsEl) renderQuests(save, questsEl, { onClaim: () => renderHome() });
-    // daily streak + weekly reward panel (guarded; renderer injects its own scoped styles)
+    if (questsEl) {
+      renderQuests(save, questsEl, {
+        data: data.quests,
+        onClaim: () => {
+          writeSave(save);
+          renderHome();
+        },
+      });
+    }
+    // daily streak + weekly reward panel
     const streakEl = $('streak');
-    if (streakEl) renderStreak(save, streakEl, { onClaim: () => { writeSave(save); renderHome(); } });
+    if (streakEl) {
+      renderStreak(save, streakEl, {
+        onClaim: () => {
+          writeSave(save);
+          renderHome();
+        },
+      });
+    }
   }
 
   function renderHeroPicker() {
@@ -120,30 +216,64 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     if (!box) return;
     const current = getHeroId();
     box.innerHTML = '';
-    for (const hero of Object.values(data.heroes || {})) {
+    for (const hero of orderedHeroes()) {
       const unlocked = isHeroUnlocked(hero.id);
       const selected = hero.id === current;
       const unlockDef = data.meta.upgrades.find((u) => u.id === `unlock_${hero.id}`);
+
       const card = document.createElement('div');
       card.className = `hero-card${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`;
       card.style.setProperty('--hero-color', hero.color);
-      if (selected) card.setAttribute('aria-checked', 'true');
-      else card.setAttribute('aria-checked', 'false');
-      card.innerHTML = `
-        <div class="hero-badge" aria-hidden="true"></div>
+      card.setAttribute('role', 'none');
+
+      const selectBtn = document.createElement('button');
+      selectBtn.type = 'button';
+      selectBtn.className = 'hero-select';
+      selectBtn.setAttribute('role', 'radio');
+      selectBtn.setAttribute('aria-checked', selected ? 'true' : 'false');
+      if (!unlocked) selectBtn.disabled = true;
+
+      const usePortrait = typeof renderHeroPortrait === 'function';
+      const avatarHtml = usePortrait
+        ? '<span class="hero-portrait-frame" aria-hidden="true"><canvas class="hero-portrait" width="64" height="64" aria-hidden="true"></canvas></span>'
+        : '<span class="hero-portrait-frame" aria-hidden="true"><span class="hero-badge" aria-hidden="true"></span></span>';
+
+      selectBtn.innerHTML = `
+        ${avatarHtml}
         <div class="hero-info">
           <strong>${hero.name}</strong>
           <span class="hero-title">${hero.title}</span>
           <span class="hero-traits">${fmt(hero.maxHp)} جان · سرعت ${fmt(hero.speed)} · ${weaponName(hero.startWeapon)}</span>
           <span class="hero-special">قوّت ویژه: ${hero.special.name}</span>
         </div>`;
+
+      if (usePortrait) {
+        const cvs = selectBtn.querySelector?.('canvas');
+        if (cvs) {
+          try {
+            renderHeroPortrait(cvs, hero);
+          } catch {
+            /* graceful fallback keeps framed empty medallion */
+          }
+        }
+      }
+
+      if (unlocked) {
+        selectBtn.onclick = () => {
+          if (!selected) onSelectHero?.(hero.id);
+        };
+      }
+      card.appendChild(selectBtn);
+
       if (!unlocked && unlockDef) {
         const cost = Math.round(unlockDef.baseCost * Math.pow(unlockDef.costGrowth, metaLevel(unlockDef)));
         const affordable = save.coins >= cost;
         const btn = document.createElement('button');
-        btn.className = 'btn small';
+        btn.type = 'button';
+        btn.className = 'btn small hero-unlock';
         btn.disabled = !affordable;
-        btn.textContent = `بازکردن با ${fmt(cost)} سکه`;
+        btn.innerHTML = `بازکردن با ${fmt(cost)} ${coinSvg()}`;
+        btn.setAttribute('aria-label', `بازکردن ${hero.name} با ${fmt(cost)} سکه`);
         btn.onclick = () => {
           if (save.coins < cost) return;
           save.coins -= cost;
@@ -152,10 +282,11 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
           renderHome();
         };
         card.appendChild(btn);
-      } else if (!selected) {
-        card.tabIndex = 0;
-        card.setAttribute('role', 'button');
-        card.onclick = () => onSelectHero?.(hero.id);
+      } else if (selected) {
+        const tag = document.createElement('span');
+        tag.className = 'hero-selected-tag';
+        tag.textContent = 'انتخاب‌شده';
+        card.appendChild(tag);
       }
       box.appendChild(card);
     }
@@ -171,15 +302,21 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     $('hud-xp').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     $('hud-level').textContent = fmt(h.level);
     const f = h.fury;
-    // the special button shows fury for Rostam, the charge dash for Sohrab,
-    // and the whirling shield for Gordafarid
+    // special button adapts to Rostam (fury), Sohrab (charge), and Gordafarid (whirl)
     const isCharge = !!h.charge;
     const isWhirl = !!h.whirl;
     const sp = isWhirl ? h.whirl : isCharge ? h.charge : f;
     const charges = sp.charges;
     const active = sp.active;
     const maxCharges = isWhirl ? 2 : isCharge ? 3 : MAX_FURY_CHARGES;
-    $('hud-fury-face').textContent = isWhirl ? '🛡' : isCharge ? '🐎' : active ? '🔥' : '⚔️';
+    const face = $('hud-fury-face');
+    if (face) {
+      const iconKey = isWhirl ? 'shield' : isCharge ? 'horse' : active ? 'flame' : 'swords';
+      if (face.dataset.iconKey !== iconKey) {
+        face.dataset.iconKey = iconKey;
+        face.innerHTML = iconKey === 'shield' ? shieldSvg(28) : iconKey === 'horse' ? horseSvg(28) : iconKey === 'flame' ? flameSvg(28) : swordsSvg(28);
+      }
+    }
     $('hud-fury').classList.toggle('active', active);
     $('hud-fury').classList.toggle('empty', charges <= 0 && !active);
     $('hud-fury').classList.toggle('cooling', (isCharge || isWhirl) && !active && sp.cooldown > 0);
@@ -200,55 +337,169 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
     }
   }
 
+  function showBossWarning(name, active) {
+    const el = $('boss-warning');
+    if (!el) return;
+    const showIt = Boolean(active);
+    el.hidden = !showIt;
+    el.classList.toggle('hidden', !showIt);
+    if (showIt) {
+      const label = typeof name === 'string' && name.trim() ? name.trim() : 'باس';
+      el.innerHTML = `${warningSvg(18)}<span>${label} در راه است!</span>`;
+    } else {
+      el.innerHTML = '';
+    }
+  }
+
+  function clearLevelupKeys() {
+    if (levelupKeyHandler) {
+      window.removeEventListener?.('keydown', levelupKeyHandler);
+      levelupKeyHandler = null;
+    }
+  }
+
   function showLevelUp(choices) {
-    currentChoices = choices;
+    prevFocusBeforeModal = document.activeElement || null;
     const modal = $('modal-levelup');
     modal.classList.add('active');
     const box = $('levelup-choices');
     box.innerHTML = '';
+    const pickFns = [];
+
+    const finishPick = (i) => {
+      clearLevelupKeys();
+      modal.classList.remove('active');
+      const resolve = choiceResolve;
+      choiceResolve = null;
+      prevFocusBeforeModal?.focus?.();
+      prevFocusBeforeModal = null;
+      resolve?.(i);
+    };
+
     choices.forEach((c, i) => {
       const el = document.createElement('button');
+      el.type = 'button';
       el.className = 'choice';
-      el.innerHTML = `<span class="choice-kind">${c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی'}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
+      el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی'}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
       let picked = false;
       const pick = (e) => {
         if (picked) return;
         picked = true;
-        e.preventDefault();
-        modal.classList.remove('active');
-        choiceResolve?.(i);
-        choiceResolve = null;
+        e?.preventDefault?.();
+        finishPick(i);
       };
+      pickFns.push(pick);
       el.addEventListener('pointerup', pick);
       el.addEventListener('click', pick);
       box.appendChild(el);
     });
+
+    // Move focus to the first choice so keyboard users land inside the dialog.
+    box.children[0]?.focus?.();
+
+    clearLevelupKeys();
+    levelupKeyHandler = (e) => {
+      if (!modal.classList.contains('active')) return;
+      if (e.key === 'Tab') {
+        trapFocus(e, modal);
+        return;
+      }
+      if (e.key === 'Escape') {
+        // Level-up requires choosing an upgrade before resuming; keep focus inside dialog.
+        e.preventDefault?.();
+        box.children[0]?.focus?.();
+        return;
+      }
+      const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
+      if (idx >= 0 && pickFns[idx]) {
+        e.preventDefault?.();
+        pickFns[idx](e);
+      }
+    };
+    window.addEventListener?.('keydown', levelupKeyHandler);
   }
 
   function choose(choices) {
     showLevelUp(choices);
     return new Promise((resolve) => {
-      // resolve with the chosen object (not its index) — main.js passes it to applyChoice
+      // resolve with the chosen object (not its index): main.js passes it to applyChoice
       choiceResolve = (i) => resolve(choices[i]);
     });
   }
 
+  function clearPauseKeys() {
+    if (pauseKeyHandler) {
+      window.removeEventListener?.('keydown', pauseKeyHandler);
+      pauseKeyHandler = null;
+    }
+  }
+
+  function showPause(paused) {
+    const el = $('modal-pause');
+    if (!el) return;
+    const isPaused = Boolean(paused);
+    el.hidden = !isPaused;
+    el.classList.toggle('hidden', !isPaused);
+    if (isPaused) {
+      prevFocusBeforeModal = document.activeElement || $('btn-pause');
+      $('btn-resume')?.focus?.();
+      clearPauseKeys();
+      pauseKeyHandler = (e) => {
+        if (!el.hidden) trapFocus(e, el);
+      };
+      window.addEventListener?.('keydown', pauseKeyHandler);
+    } else {
+      clearPauseKeys();
+      prevFocusBeforeModal?.focus?.();
+      prevFocusBeforeModal = null;
+    }
+  }
+
+  function showError(msg, onRetry) {
+    const homeScreen = screens.home;
+    homeScreen?.classList?.remove('is-loading');
+    homeScreen?.classList?.add('is-error');
+    const loading = $('home-loading');
+    if (loading) loading.hidden = true;
+    const errBox = $('home-error');
+    if (!errBox) return;
+    const text = typeof msg === 'string' && msg.trim()
+      ? msg.trim()
+      : 'مشکلی در بارگذاری اطلاعات بازی پیش آمد.';
+    errBox.hidden = false;
+    errBox.innerHTML = `<p>${text}</p><button type="button" id="btn-retry" class="btn primary">تلاش دوباره</button>`;
+    const retryBtn = $('btn-retry');
+    if (retryBtn) {
+      retryBtn.onclick = () => {
+        if (onRetry) onRetry();
+        else if (typeof location !== 'undefined') location.reload();
+      };
+    }
+  }
+
   function showResult(world, coinsEarned, isBest, opts = {}) {
-    // history push happens here (main.js is frozen): pure record + one write
+    showPause(false);
+    showBossWarning('', false);
+    // history push happens here: pure record + one write
     recordRun(save, makeRun(world, coinsEarned));
-    // daily quests: progress from this run (level/bossKills live on the world, not on the run record)
-    applyQuestRun(save, { ...makeRun(world, coinsEarned), level: world.hero?.level, bossKills: world.bossKills }, questKey());
+    // daily quests: progress from this run (level/bossKills live on the world)
+    applyQuestRun(save, { ...makeRun(world, coinsEarned), level: world.hero?.level, bossKills: world.bossKills }, questKey(), data.quests);
     applyRunToStreak(save); // daily streak: this run counts as today's play
     writeSave(save);
     nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;
-    $('res-title').textContent = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
+    const titleText = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
+    $('res-title').innerHTML = `${world.won ? crownSvg(26) : skullSvg(24)}<span>${titleText}</span>`;
     $('res-sub').textContent = (isDaily ? `${opts.daily.name} · ` : '') + (world.won ? 'اکوان دیو شکست خورد' : `${clock(world.time)} دوام آوردی`);
     $('res-kills').textContent = fmt(world.kills);
     $('res-time').textContent = clock(world.time);
     $('res-score').textContent = fmt(opts.score ?? Math.floor(world.score));
     $('res-coins').textContent = `+${fmt(coinsEarned)}`;
-    $('res-best').style.display = isBest ? 'block' : 'none';
+    const bestEl = $('res-best');
+    if (bestEl) {
+      bestEl.style.display = isBest ? 'inline-flex' : 'none';
+      if (isBest) bestEl.innerHTML = `${starSvg(16)}<span>رکورد جدید!</span>`;
+    }
     // compact list of weapons acquired this run, with their levels
     const box = $('res-weapons');
     if (box) {
@@ -265,41 +516,54 @@ export function createUI({ save, data, nav, getHeroId = () => 'rostam', isHeroUn
   }
 
   function bind() {
-    // pointerup fires instantly on touch (no 300ms click delay); click stays for keyboard/mouse
+    // pointerup fires instantly on touch (no 300ms click delay); timestamp dedupe
+    // keeps keyboard Enter/Space and programmatic .click() repeatable every time.
     const onTap = (el, fn) => {
       if (!el) return;
-      let fired = false;
-      el.addEventListener('pointerdown', () => { fired = false; });
+      let lastPointerUp = 0;
       el.addEventListener('pointerup', (e) => {
-        if (fired) return;
-        fired = true;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        lastPointerUp = Date.now();
         e.preventDefault();
         fn(e);
       });
       el.addEventListener('click', (e) => {
-        if (fired) return;
-        fired = true;
+        if (Date.now() - lastPointerUp < 450) return;
         fn(e);
       });
     };
-    onTap($('btn-play'), onPlay);
-    onTap($('btn-again'), onPlay);
-    const daily = $('btn-daily');
-    if (daily) onTap(daily, () => onPlay('daily'));
-    onTap($('btn-home'), () => {
-      nav?.home();
-      show('home');
-      renderHome();
+    onTap($('btn-play'), () => {
+      lastMode = 'normal';
+      onPlay?.('normal');
     });
-    $('btn-sound').onclick = () => {
-      save.sound = !save.sound;
-      writeSave(save);
-      $('btn-sound').textContent = save.sound ? '🔊 صدا' : '🔇 بی‌صدا';
-      onSoundToggle?.(save.sound);
-    };
-    $('btn-sound').textContent = save.sound ? '🔊 صدا' : '🔇 بی‌صدا';
+    onTap($('btn-again'), () => onPlay?.(lastMode));
+    const daily = $('btn-daily');
+    if (daily) {
+      onTap(daily, () => {
+        lastMode = 'daily';
+        onPlay?.('daily');
+      });
+    }
+    onTap($('btn-home'), () => goHome());
+    onTap($('btn-pause'), () => onPauseToggle?.());
+    onTap($('btn-resume'), () => onPauseToggle?.());
+    onTap($('btn-pause-restart'), () => {
+      showPause(false);
+      onPlay?.(lastMode);
+    });
+    onTap($('btn-pause-home'), () => goHome());
+    const soundBtn = $('btn-sound');
+    if (soundBtn) {
+      soundBtn.onclick = () => {
+        save.sound = !save.sound;
+        writeSave(save);
+        updateSoundButton();
+        onSoundToggle?.(save.sound);
+      };
+      updateSoundButton();
+    }
     onTap($('hud-fury'), () => window.__game?.activateSpecial?.());
   }
 
-  return { show, renderHome, renderHud, choose, showResult, bind, fmt, clock };
+  return { show, renderHome, renderHud, choose, showResult, showPause, showError, showBossWarning, bind, fmt, clock };
 }

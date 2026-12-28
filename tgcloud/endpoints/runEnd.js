@@ -3,12 +3,13 @@
 
 import { EndpointError } from 'sdk';
 import { consumeOpenRun, insertRun, updateProfile, getOrCreateUser } from '../lib/db.js';
-import { maxPlausibleScore, coinsForRun, nowSec } from '../lib/rules.js';
+import { maxPlausibleScore, maxPlausibleKills, maxPlausibleBossKills, coinsForRun, nowSec } from '../lib/rules.js';
 
 // Wave schedule mirrored from web/data/waves.json (edit both together).
 const WAVES = {
   duration: 600,
   bosses: [{ time: 300 }, { time: 600 }],
+  summon: { start: 600, cooldown: 14, count: 4 },
   minutes: [
     { t: 0, spawnEvery: 1.8, maxEnemies: 25 },
     { t: 45, spawnEvery: 1.3, maxEnemies: 45 },
@@ -31,13 +32,20 @@ export default async function runEnd(input, ctx) {
   const claimed = Math.min(Math.max(0, Number(input?.seconds) || 0), 660);
   // A run can't claim more time than actually passed (plus a small clock skew).
   const seconds = Math.min(claimed, elapsed + 5);
-  const kills = Math.max(0, Math.floor(Number(input?.kills) || 0));
-  const bossKills = Math.max(0, Math.min(2, Math.floor(Number(input?.bossKills) || 0)));
+  const rawKills = Math.max(0, Math.floor(Number(input?.kills) || 0));
+  const rawBossKills = Math.max(0, Math.floor(Number(input?.bossKills) || 0));
+  const maxKills = maxPlausibleKills({ seconds, waves: WAVES, mode: open.mode });
+  const maxBosses = seconds >= 595 ? 2 : seconds >= 295 ? 1 : 0;
+  const maxBossesFromWaves = maxPlausibleBossKills({ seconds, waves: WAVES });
+  const bossCap = Math.min(maxBosses, maxBossesFromWaves);
+  const kills = Math.min(rawKills, maxKills);
+  const bossKills = Math.min(rawBossKills, bossCap);
   const won = seconds >= WAVES.duration && bossKills >= 2;
 
-  const cap = maxPlausibleScore({ seconds, waves: WAVES });
+  const cap = maxPlausibleScore({ seconds, waves: WAVES, mode: open.mode });
   const claimedScore = Math.max(0, Math.floor(Number(input?.score) || 0));
   const score = Math.min(claimedScore, cap);
+  const capped = claimedScore > cap || rawKills > maxKills || rawBossKills > bossCap;
   const coins = coinsForRun({ kills, bossKills, won });
 
   await insertRun({ tgId: open.tgId, score, kills, time: Math.floor(seconds), won: won ? 1 : 0, bossKills, coins, heroId: open.heroId, mode: open.mode, seed: open.seed });
@@ -50,5 +58,5 @@ export default async function runEnd(input, ctx) {
     runs: user.runs + 1,
   });
 
-  return { ok: true, score, coins, capped: claimedScore > cap, seconds, won };
+  return { ok: true, score, kills, bossKills, coins, capped, seconds, won };
 }

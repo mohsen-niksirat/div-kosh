@@ -1,62 +1,351 @@
-// Tiny synthesized sound effects via Web Audio (no asset files).
+// Synthesized Shahnameh Web Audio engine (zero external audio files).
+// Lazy AudioContext creation on first gesture, routed through masterGain and
+// DynamicsCompressorNode to prevent clipping, with short attack ramps,
+// repeatable resume for iOS/tab switches, and a subtle ambient dhol/drone loop.
 
 let ctx = null;
+let musicBus = null;
+let sfxBus = null;
+let masterGain = null;
+let compressor = null;
+let noiseBuffer = null;
 let muted = false;
+let paused = false;
+let inGame = false;
+let ambientTimer = null;
+let ambientNextBar = 0;
+let listenersBound = false;
 
-export function initAudio() {
-  if (ctx) return;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  ctx = new AC();
-  document.addEventListener('pointerdown', () => ctx?.resume(), { once: true });
+const throttles = Object.create(null);
+
+function canPlay() {
+  return !!ctx && !muted && ctx.state === 'running';
 }
 
-function tone(freq, dur, type = 'square', gain = 0.05, slide = 0) {
-  if (!ctx || muted) return;
-  const t = ctx.currentTime;
+function shouldAmbientPlay() {
+  if (typeof document !== 'undefined' && document.hidden) return false;
+  return !!ctx && !muted && !paused && inGame && ctx.state === 'running';
+}
+
+function getAC() {
+  if (typeof window === 'undefined') return null;
+  return window.AudioContext || window.webkitAudioContext || null;
+}
+
+function createNoiseBuffer(ac) {
+  const len = Math.floor(ac.sampleRate * 0.4);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const ch = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    // Slightly warm pink-ish tilt so hits/drums never hiss harshly.
+    const white = Math.random() * 2 - 1;
+    last = (last + 0.08 * white) / 1.08;
+    ch[i] = white * 0.65 + last * 0.35;
+  }
+  return buf;
+}
+
+function ensureCtx() {
+  if (ctx) return ctx;
+  const AC = getAC();
+  if (!AC) return null;
+  try {
+    ctx = new AC();
+    compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-18, ctx.currentTime);
+    compressor.knee.setValueAtTime(18, ctx.currentTime);
+    compressor.ratio.setValueAtTime(4, ctx.currentTime);
+    compressor.attack.setValueAtTime(0.005, ctx.currentTime);
+    compressor.release.setValueAtTime(0.15, ctx.currentTime);
+
+    masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(muted ? 0 : 0.85, ctx.currentTime);
+
+    musicBus = ctx.createGain();
+    musicBus.gain.setValueAtTime(0.32, ctx.currentTime);
+
+    sfxBus = ctx.createGain();
+    sfxBus.gain.setValueAtTime(0.9, ctx.currentTime);
+
+    musicBus.connect(masterGain);
+    sfxBus.connect(masterGain);
+    masterGain.connect(compressor);
+    compressor.connect(ctx.destination);
+    noiseBuffer = createNoiseBuffer(ctx);
+  } catch {
+    ctx = null;
+  }
+  return ctx;
+}
+
+function unlock() {
+  const ac = ensureCtx();
+  if (!ac) return;
+  if (ac.state === 'suspended' && !muted) {
+    ac.resume().catch(() => {});
+  }
+  if (shouldAmbientPlay()) startAmbient();
+}
+
+function handleVisibility() {
+  if (!ctx) return;
+  if (typeof document !== 'undefined' && document.hidden) {
+    stopAmbient();
+    if (ctx.state === 'running') ctx.suspend().catch(() => {});
+  } else if (!muted && !paused && ctx.state === 'suspended') {
+    ctx.resume().then(() => {
+      if (shouldAmbientPlay()) startAmbient();
+    }).catch(() => {});
+  }
+}
+
+export function initAudio() {
+  if (listenersBound || typeof document === 'undefined') return;
+  listenersBound = true;
+  // Repeatable gesture listeners (NOT once: true) so iOS interrupts recover cleanly.
+  document.addEventListener('pointerdown', unlock, { passive: true });
+  document.addEventListener('keydown', unlock, { passive: true });
+  document.addEventListener('visibilitychange', handleVisibility);
+}
+
+function allowThrottled(name, minGapSec) {
+  if (!canPlay()) return false;
+  const now = ctx.currentTime;
+  const prev = throttles[name] ?? -10;
+  if (now - prev < minGapSec) return false;
+  throttles[name] = now;
+  return true;
+}
+
+function tone(freq, dur, { type = 'triangle', gain = 0.06, slide = 0, delay = 0, filterFreq = 0, bus = sfxBus } = {}) {
+  if (!ctx || muted || !bus) return;
+  const t = ctx.currentTime + delay;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = type;
-  o.frequency.setValueAtTime(freq, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(ctx.destination);
+  o.frequency.setValueAtTime(Math.max(30, freq), t);
+  if (slide) {
+    o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  }
+  const atk = Math.min(0.005, dur * 0.2);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(Math.max(0.0002, gain), t + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(atk + 0.01, dur));
+
+  if (filterFreq > 0) {
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(filterFreq, t);
+    o.connect(f).connect(g).connect(bus);
+  } else {
+    o.connect(g).connect(bus);
+  }
   o.start(t);
-  o.stop(t + dur);
+  o.stop(t + dur + 0.02);
 }
 
-let lastPickup = 0;
+function noiseBurst(dur, { gain = 0.05, filterType = 'bandpass', freq = 900, q = 1.4, delay = 0, bus = sfxBus } = {}) {
+  if (!ctx || muted || !noiseBuffer || !bus) return;
+  const t = ctx.currentTime + delay;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer;
+  const f = ctx.createBiquadFilter();
+  f.type = filterType;
+  f.frequency.setValueAtTime(freq, t);
+  f.Q.setValueAtTime(q, t);
+  const g = ctx.createGain();
+  const atk = Math.min(0.004, dur * 0.2);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(Math.max(0.0002, gain), t + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(atk + 0.01, dur));
+  src.connect(f).connect(g).connect(bus);
+  src.start(t);
+  src.stop(t + Math.min(0.39, dur + 0.02));
+}
+
+function dholHit(t, strength = 1, isRim = false) {
+  if (!ctx || !musicBus) return;
+  if (isRim) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1150, t);
+    f.Q.setValueAtTime(3.2, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.03 * strength, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    src.connect(f).connect(g).connect(musicBus);
+    src.start(t);
+    src.stop(t + 0.09);
+    return;
+  }
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(98, t);
+  o.frequency.exponentialRampToValueAtTime(50, t + 0.16);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.085 * strength, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  o.connect(g).connect(musicBus);
+  o.start(t);
+  o.stop(t + 0.26);
+}
+
+function droneBar(t, dur) {
+  if (!ctx || !musicBus) return;
+  // Subtle D2 + A2 warm Persian modal drone under the tombak pulse.
+  for (const [freq, amp] of [[73.42, 0.035], [110.0, 0.018]]) {
+    const o = ctx.createOscillator();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(freq, t);
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(210, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(amp, t + 0.25);
+    g.gain.setValueAtTime(amp, t + dur - 0.28);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(musicBus);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+}
+
+function scheduleAmbient() {
+  if (!shouldAmbientPlay()) {
+    stopAmbient();
+    return;
+  }
+  const barDur = 1.6; // Gentle 6/8 Shahnameh march feel
+  const step = barDur / 6;
+  const lookahead = 0.28;
+  const now = ctx.currentTime;
+  if (ambientNextBar < now) ambientNextBar = now + 0.05;
+  while (ambientNextBar < now + lookahead) {
+    const t = ambientNextBar;
+    droneBar(t, barDur);
+    // 6/8 pattern: TOM . bak TOM . bak
+    dholHit(t, 1.0, false);
+    dholHit(t + step * 2, 0.7, true);
+    dholHit(t + step * 3, 0.85, false);
+    dholHit(t + step * 5, 0.55, true);
+    ambientNextBar += barDur;
+  }
+}
+
+function startAmbient() {
+  if (ambientTimer !== null || !shouldAmbientPlay()) return;
+  ambientNextBar = ctx.currentTime + 0.05;
+  scheduleAmbient();
+  ambientTimer = setInterval(scheduleAmbient, 120);
+}
+
+function stopAmbient() {
+  if (ambientTimer !== null) {
+    clearInterval(ambientTimer);
+    ambientTimer = null;
+  }
+}
+
+function updateMasterGain() {
+  if (!ctx || !masterGain) return;
+  const target = muted ? 0 : paused ? 0.2 : 0.85;
+  masterGain.gain.setTargetAtTime(target, ctx.currentTime, 0.025);
+}
 
 export const sfx = {
+  setMuted(m) {
+    muted = !!m;
+    updateMasterGain();
+    if (muted) stopAmbient();
+    else {
+      unlock();
+      if (shouldAmbientPlay()) startAmbient();
+    }
+  },
+  isMuted() {
+    return muted;
+  },
   mute() {
-    muted = true;
+    this.setMuted(true);
   },
   unmute() {
-    muted = false;
-    ctx?.resume();
+    this.setMuted(false);
+  },
+  setPaused(p) {
+    paused = !!p;
+    updateMasterGain();
+    if (paused) stopAmbient();
+    else if (shouldAmbientPlay()) startAmbient();
+  },
+  setInGame(active) {
+    inGame = !!active;
+    if (!inGame) stopAmbient();
+    else if (shouldAmbientPlay()) startAmbient();
   },
   hit() {
-    tone(140, 0.18, 'sawtooth', 0.06, -80);
+    if (!allowThrottled('hit', 0.06)) return;
+    tone(115, 0.16, { type: 'sawtooth', gain: 0.08, slide: -65, filterFreq: 680 });
+    noiseBurst(0.08, { gain: 0.055, filterType: 'lowpass', freq: 520, q: 0.9 });
+  },
+  kill() {
+    if (!allowThrottled('kill', 0.07)) return;
+    tone(130, 0.07, { type: 'triangle', gain: 0.032, slide: -75 });
+    noiseBurst(0.065, { gain: 0.028, filterType: 'bandpass', freq: 620, q: 1.6 });
+  },
+  mace() {
+    if (!allowThrottled('mace', 0.14)) return;
+    // Metallic clang: slightly detuned bright partials + airy swing whoosh.
+    tone(520, 0.14, { type: 'triangle', gain: 0.024, slide: -90, filterFreq: 1800 });
+    tone(795, 0.11, { type: 'square', gain: 0.012, slide: -140, filterFreq: 1500 });
+    noiseBurst(0.07, { gain: 0.024, filterType: 'bandpass', freq: 980, q: 1.2 });
+  },
+  bow() {
+    if (!allowThrottled('bow', 0.12)) return;
+    // Crisp string twang + feather snap.
+    tone(360, 0.09, { type: 'triangle', gain: 0.028, slide: -160, filterFreq: 1600 });
+    noiseBurst(0.045, { gain: 0.02, filterType: 'highpass', freq: 1800, q: 0.8 });
   },
   fury() {
-    tone(220, 0.4, 'square', 0.06, 440);
+    if (!canPlay()) return;
+    tone(146.83, 0.45, { type: 'sawtooth', gain: 0.06, slide: 146, filterFreq: 950 });
+    tone(220.0, 0.42, { type: 'triangle', gain: 0.05, slide: 110, delay: 0.03 });
+    noiseBurst(0.26, { gain: 0.045, filterType: 'bandpass', freq: 700, q: 1.1 });
   },
   boss() {
-    tone(80, 0.6, 'sawtooth', 0.08, -30);
+    if (!canPlay()) return;
+    tone(73.42, 0.72, { type: 'sawtooth', gain: 0.085, slide: -12, filterFreq: 420 });
+    tone(110.0, 0.65, { type: 'sawtooth', gain: 0.05, slide: -16, delay: 0.04, filterFreq: 520 });
+    noiseBurst(0.25, { gain: 0.05, filterType: 'lowpass', freq: 340, q: 1.0 });
+  },
+  bossWarn() {
+    if (!canPlay()) return;
+    // Low bronze war-horn warning + quick double dhol roll.
+    tone(82.4, 0.55, { type: 'sawtooth', gain: 0.055, slide: 14, filterFreq: 480 });
+    tone(123.5, 0.48, { type: 'triangle', gain: 0.04, slide: 18, delay: 0.08, filterFreq: 680 });
+    tone(98.0, 0.55, { type: 'sawtooth', gain: 0.05, slide: -14, delay: 0.62, filterFreq: 440 });
+    noiseBurst(0.08, { gain: 0.04, filterType: 'lowpass', freq: 260, q: 1.2, delay: 0.0 });
+    noiseBurst(0.08, { gain: 0.045, filterType: 'lowpass', freq: 260, q: 1.2, delay: 0.16 });
   },
   explode() {
-    tone(60, 0.35, 'square', 0.08, -40);
+    if (!allowThrottled('explode', 0.08)) return;
+    tone(84, 0.34, { type: 'sine', gain: 0.095, slide: -50 });
+    noiseBurst(0.28, { gain: 0.085, filterType: 'bandpass', freq: 360, q: 0.85 });
   },
   levelup() {
-    tone(523, 0.12, 'square', 0.05);
-    setTimeout(() => tone(784, 0.22, 'square', 0.05), 110);
+    if (!canPlay()) return;
+    // Scheduled directly on ctx.currentTime (zero setTimeout jitter).
+    tone(587.33, 0.14, { type: 'triangle', gain: 0.055, delay: 0.0 });
+    tone(783.99, 0.16, { type: 'triangle', gain: 0.055, delay: 0.11 });
+    tone(880.0, 0.26, { type: 'triangle', gain: 0.06, delay: 0.22 });
   },
   pickup() {
-    if (!ctx || muted) return;
-    const now = ctx.currentTime;
-    if (now - lastPickup < 0.08) return;
-    lastPickup = now;
-    tone(880, 0.07, 'sine', 0.04, 440);
+    if (!allowThrottled('pickup', 0.08)) return;
+    tone(880, 0.07, { type: 'sine', gain: 0.032, slide: 290 });
   },
 };
