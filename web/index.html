@@ -24,35 +24,67 @@
           <h1 class="logo">دیوکُش</h1>
           <p class="tagline">نبرد رستم با دیوان شاهنامه</p>
         </header>
+
         <div id="home-loading" class="home-loading" role="status" aria-live="polite">
           <span class="loading-dot" aria-hidden="true"></span>
           <span>در حال بارگذاری بازی...</span>
         </div>
         <div id="home-error" class="home-error" role="alert" hidden></div>
-        <h2 class="section-title">انتخاب پهلوان</h2>
-        <div id="hero-picker" class="hero-picker" role="radiogroup" aria-label="انتخاب پهلوان"></div>
-        <p class="howto">
-          <span><b>حرکت:</b> انگشت یا <bdi dir="ltr" class="nowrap">WASD</bdi></span>
-          <span><b>سلاح‌ها:</b> شلیک خودکار</span>
-          <span><b>هر سطح:</b> انتخاب از ۳ ارتقا</span>
-          <span><b>قوّت ویژه:</b> دکمه‌ی گوشه‌ی پایین</span>
-        </p>
-        <div class="stats">
-          <div><span class="label">سکه</span><strong id="coins">۰</strong></div>
-          <div><span class="label">بهترین امتیاز</span><strong id="best">۰</strong></div>
-          <div><span class="label">طولانی‌ترین بقا</span><strong id="best-time">۰:۰۰</strong></div>
-          <div><span class="label">کشتار کل</span><strong id="total-kills">۰</strong></div>
-        </div>
-        <button type="button" id="btn-play" class="btn primary big">شروع نبرد</button>
-        <button type="button" id="btn-daily" class="btn big daily-btn">چالش روزانه</button>
-        <h2 class="section-title">ارتقای دائمی</h2>
-        <div id="meta-list" class="meta-list"></div>
-        <section id="records" class="records"></section>
-        <section id="quests" class="quests"></section>
-        <section id="streak" class="streak"></section>
-        <footer class="home-foot">
+
+        <div id="home-topbar" class="home-topbar">
+          <div class="home-coin-pill" aria-label="سکه‌های شما">
+            <svg class="ico ico-coin" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5" fill="#f5c15d" stroke="#7d4f0a" stroke-width="1.3"/><circle cx="8" cy="8" r="4.1" fill="none" stroke="#9f6712" stroke-width="0.9"/><path d="M8 5.2L10 8l-2 2.8L6 8z" fill="#7d4f0a"/></svg>
+            <span class="coin-label">سکه:</span>
+            <strong id="coins">۰</strong>
+          </div>
           <button type="button" id="btn-sound" class="btn small" aria-pressed="true">صدا</button>
-        </footer>
+        </div>
+
+        <nav class="home-tabs" role="tablist" aria-label="بخش‌های خانه">
+          <button type="button" role="tab" id="tab-play" class="home-tab active" aria-selected="true" aria-controls="panel-play" tabindex="0">نبرد</button>
+          <button type="button" role="tab" id="tab-meta" class="home-tab" aria-selected="false" aria-controls="panel-meta" tabindex="-1">ارتقا</button>
+          <button type="button" role="tab" id="tab-quests" class="home-tab" aria-selected="false" aria-controls="panel-quests" tabindex="-1">مأموریت<span id="tab-quests-dot" class="tab-dot" aria-label="پاداش آماده دریافت" hidden></span></button>
+          <button type="button" role="tab" id="tab-records" class="home-tab" aria-selected="false" aria-controls="panel-records" tabindex="-1">تاریخچه</button>
+        </nav>
+
+        <!-- TAB 1: BATTLE -->
+        <section role="tabpanel" id="panel-play" aria-labelledby="tab-play" class="home-panel">
+          <h2 class="section-title">انتخاب پهلوان</h2>
+          <div id="hero-picker" class="hero-picker" role="radiogroup" aria-label="انتخاب پهلوان"></div>
+          <div class="play-actions">
+            <button type="button" id="btn-play" class="btn primary big">شروع نبرد</button>
+            <button type="button" id="btn-daily" class="btn big daily-btn">چالش روزانه</button>
+            <p id="daily-hero-note" class="daily-hero-note" hidden></p>
+          </div>
+          <div class="stats stats-compact" role="group" aria-label="خلاصه آمار">
+            <div><span class="label">بهترین امتیاز</span><strong id="best">۰</strong></div>
+            <div><span class="label">دست‌ها</span><strong id="runs">۰</strong></div>
+            <div><span class="label">پیروزی</span><strong id="wins">۰</strong></div>
+          </div>
+          <p class="howto">
+            <span><b>حرکت:</b> انگشت یا <bdi dir="ltr" class="nowrap">WASD</bdi></span>
+            <span><b>سلاح‌ها:</b> شلیک خودکار</span>
+            <span><b>هر سطح:</b> انتخاب از ۳ ارتقا</span>
+            <span><b>قوّت ویژه:</b> دکمه‌ی گوشه‌ی پایین</span>
+          </p>
+        </section>
+
+        <!-- TAB 2: META UPGRADES -->
+        <section role="tabpanel" id="panel-meta" aria-labelledby="tab-meta" class="home-panel" hidden>
+          <h2 class="section-title">ارتقای دائمی</h2>
+          <div id="meta-list" class="meta-list"></div>
+        </section>
+
+        <!-- TAB 3: QUESTS & STREAK -->
+        <section role="tabpanel" id="panel-quests" aria-labelledby="tab-quests" class="home-panel" hidden>
+          <section id="quests" class="quests"></section>
+          <section id="streak" class="streak"></section>
+        </section>
+
+        <!-- TAB 4: RECORDS -->
+        <section role="tabpanel" id="panel-records" aria-labelledby="tab-records" class="home-panel" hidden>
+          <section id="records" class="records"></section>
+        </section>
       </div>
     </section>
 

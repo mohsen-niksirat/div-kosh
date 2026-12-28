@@ -152,17 +152,21 @@ const gu = data.meta.upgrades.find((u) => u.id === 'unlock_gordafarid');
 ok(!!gu, 'meta.json has unlock_gordafarid');
 ok(gu.maxLevel === 1 && gu.baseCost === 700 && gu.costGrowth === 1, 'unlock_gordafarid: maxLevel 1, costs 700');
 
-// world state: Gordafarid gets whirl + front shield, and keeps neither fury nor charge armed
-const gw = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {} });
+// world state: Gordafarid gets whirl + front shield (from lanceshield.json frontReduce)
+const gw = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons });
 ok(gw.hero.whirl && gw.hero.whirl.charges === 2, 'gordafarid world has whirl with 2 charges');
-ok(gw.hero.shieldFront === 1, 'gordafarid has the passive front shield');
+ok(gw.hero.shieldFront === 0.5, 'gordafarid gets front shield from lanceshield.json frontReduce');
+const rd = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons });
+ok(rd.hero.shieldFront === 0, 'rostam has no front shield initially');
+addWeapon(rd, 'lanceshield', data.weapons.lanceshield);
+ok(rd.hero.shieldFront === 0.5, 'drafting lanceshield grants frontReduce = 0.5');
 ok(gw.hero.fury.charges === 0 && gw.hero.charge === null, 'gordafarid has no fury/charge');
 ok(activateFury(gw) === false && activateCharge(gw) === false, 'gordafarid cannot use fury or charge');
 ok(activateShield(r) === false && activateShield(w) === false, 'rostam/sohrab cannot use the whirling shield');
 
 // passive shield: a blow from the front is halved, from behind it is full
 {
-  const t = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  const t = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons });
   t.hero.moveX = 1;
   t.hero.moveY = 0;
   hurtHero(t, 20, data, 30, 0); // 30px in front (hero faces +x)
@@ -200,10 +204,10 @@ ok(activateShield(t) === false, 'cannot activate while already active');
 
 // 60s simulation: no NaN, kills with the lance
 {
-  const sim = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  const sim = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons });
   sim.hero.maxHp = Math.round(g.maxHp * heroMods(sim, data).maxHp);
   sim.hero.hp = sim.hero.maxHp;
-  addWeapon(sim, g.startWeapon);
+  addWeapon(sim, g.startWeapon, data.weapons[g.startWeapon]);
   const dt = 1 / 60;
   const finite = (o) => Number.isFinite(o.x) && Number.isFinite(o.y);
   let shieldUses = 0;

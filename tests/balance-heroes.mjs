@@ -3,7 +3,7 @@
 // Special fires when hp < 35% of max. `Math.random` cannot be seeded, so repeat
 // runs and read the median.
 //
-//   node tests/balance-heroes.mjs <heroId> [seconds=600] [runs=1]
+//   node tests/balance-heroes.mjs <heroId> [seconds=720] [runs=1]
 //
 // With runs=1 it prints hp/kills/level every 15s plus an END line; with runs>1
 // it prints one SUMMARY line (median/min kills, boss and win counts).
@@ -21,10 +21,10 @@ const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield'];
 const ENEMIES = ['div_light', 'div_heavy', 'div_archer', 'div_bomber', 'div_shield', 'div_stalker'];
 
 const heroId = process.argv[2];
-const SECS = Number(process.argv[3] || 600);
+const SECS = Number(process.argv[3] || 720);
 const RUNS = Number(process.argv[4] || 1);
 if (!HEROES.includes(heroId)) {
-  console.error(`usage: node tests/balance-heroes.mjs <${HEROES.join('|')}> [seconds=600] [runs=1]`);
+  console.error(`usage: node tests/balance-heroes.mjs <${HEROES.join('|')}> [seconds=720] [runs=1]`);
   process.exit(2);
 }
 
@@ -51,8 +51,8 @@ const dt = 1 / 60;
 const fmt = (t) => (t === null || t === undefined ? '-' : t.toFixed(0) + 's');
 
 function simulate(verbose) {
-  const world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: {} });
-  addWeapon(world, hero.startWeapon);
+  const world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 1000 + Math.floor(Math.random() * 1e6) });
+  addWeapon(world, hero.startWeapon, data.weapons[hero.startWeapon]);
   const h = world.hero;
   const special = SPECIAL[hero.special.id];
   let boss1At = null;

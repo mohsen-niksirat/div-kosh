@@ -6,9 +6,9 @@ import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust } from './effects.js';
-import { emit, addWeapon } from './world.js';
+import { emit, addWeapon, ARENA_RADIUS } from './world.js';
 
-export const ARENA_RADIUS = 720; // soft boundary: hero cannot walk past this
+export { ARENA_RADIUS };
 
 function pickBossSpawnPoint(world, bossId) {
   const idx = Math.max(0, (world.waves?.bosses || []).findIndex((b) => b.boss === bossId));
@@ -62,7 +62,7 @@ export function stepWorld(world, dt, data, input) {
     h.y = (h.y / d) * ARENA_RADIUS;
   }
 
-  updateWaves(world, dt, data);
+  updateWaves(world, dt, data, world.rng || Math.random);
   updateEnemies(world, dt, data);
   updateWeapons(world, dt, data);
   updateBullets(world, dt, data);
@@ -83,14 +83,15 @@ export function stepWorld(world, dt, data, input) {
 export function applyPassive(world, id) {
   world.hero.passives[id] = (world.hero.passives[id] || 0) + 1;
   if (id === 'max_hp') {
-    const inc = world.hero.maxHp * 0.15;
+    const base = world.hero.baseMaxHp || world.hero.maxHp;
+    const inc = base * 0.15;
     world.hero.maxHp += inc;
     world.hero.hp += inc;
   }
 }
 
 /** Build the 3 offered choices for a level-up. */
-export function rollChoices(world, data, rng = Math.random) {
+export function rollChoices(world, data, rng = world.rng || Math.random) {
   const h = world.hero;
   const pool = [];
 
@@ -144,7 +145,7 @@ export function applyChoice(world, choice, data) {
     const w = h.weapons.find((w) => w.id === choice.id);
     if (w) w.level++;
   } else if (choice.type === 'new-weapon') {
-    addWeapon(world, choice.id);
+    addWeapon(world, choice.id, data?.weapons?.[choice.id] || null);
   } else if (choice.type === 'passive') {
     applyPassive(world, choice.id);
   }

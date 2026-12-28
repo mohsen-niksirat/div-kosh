@@ -39,7 +39,7 @@ export function pickWeighted(mix, rng) {
   return entries[entries.length - 1][0];
 }
 
-export function updateWaves(world, dt, data, rng = Math.random) {
+export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
   const { idx, cfg } = waveFor(world.waves, world.time);
   world.waveIdx = idx;
 

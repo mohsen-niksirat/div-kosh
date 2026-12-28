@@ -3,10 +3,11 @@
 
 import { writeSave, recordRun, makeRun } from '../core/save.js';
 import { renderRecords } from './records.js';
-import { applyRun as applyQuestRun, questKey } from '../game/quests.js';
+import { applyRun as applyQuestRun, questKey, questState } from '../game/quests.js';
 import { renderQuests } from './quests.js';
-import { applyRunToStreak } from '../game/streak.js';
+import { applyRunToStreak, streakKey, streakClaimable, weeklyClaimable } from '../game/streak.js';
 import { renderStreak } from './streak.js';
+import { getDailyKey, getDailyConfig } from '../game/daily.js';
 import {
   coinSvg,
   soundSvg,
@@ -23,6 +24,7 @@ import {
 // Persian names for weapon ids (fallback when data.weapons has no entry).
 const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه', lanceshield: 'نیزه و سپر' };
 const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid'];
+const TAB_IDS = ['play', 'meta', 'quests', 'records'];
 const MAX_FURY_CHARGES = 3;
 
 export function createUI({
@@ -46,9 +48,63 @@ export function createUI({
   };
   let choiceResolve = null;
   let lastMode = 'normal';
+  let activeTab = 'play';
   let levelupKeyHandler = null;
   let pauseKeyHandler = null;
   let prevFocusBeforeModal = null;
+
+  function setTab(id, { focus = false } = {}) {
+    if (!TAB_IDS.includes(id)) return;
+    activeTab = id;
+    for (const tid of TAB_IDS) {
+      const btn = $(`tab-${tid}`);
+      const panel = $(`panel-${tid}`);
+      const selected = tid === id;
+      if (btn) {
+        btn.classList?.toggle?.('active', selected);
+        btn.setAttribute?.('aria-selected', selected ? 'true' : 'false');
+        btn.tabIndex = selected ? 0 : -1;
+        if (selected && focus) btn.focus?.();
+      }
+      if (panel) panel.hidden = !selected;
+    }
+  }
+
+  function updateQuestsBadge() {
+    const dot = $('tab-quests-dot');
+    if (!dot) return;
+    let claimable = false;
+    try {
+      const qk = questKey();
+      const qState = save?.quests?.key === qk ? save.quests : questState(save, qk, data.quests);
+      if (qState?.list?.some((q) => q.progress >= q.goal && !q.claimed)) claimable = true;
+      if (!claimable && save?.streak) {
+        const sk = streakKey();
+        if (streakClaimable(save, sk) > 0 || weeklyClaimable(save, sk) > 0) claimable = true;
+      }
+    } catch {
+      claimable = false;
+    }
+    dot.hidden = !claimable;
+  }
+
+  function updateDailyNote() {
+    const note = $('daily-hero-note');
+    if (!note || !data?.daily) return;
+    try {
+      const cfg = getDailyConfig(getDailyKey(), data.daily);
+      const hero = data.heroes?.[cfg.hero];
+      if (hero && !isHeroUnlocked(cfg.hero)) {
+        note.hidden = false;
+        note.textContent = `قهرمان امروز: ${hero.name} (آزاد در چالش روزانه)`;
+      } else {
+        note.hidden = true;
+        note.textContent = '';
+      }
+    } catch {
+      note.hidden = true;
+    }
+  }
 
   function show(name) {
     for (const [k, el] of Object.entries(screens)) el.classList.toggle('active', k === name);
@@ -150,9 +206,15 @@ export function createUI({
 
     $('coins').textContent = fmt(save.coins);
     $('best').textContent = fmt(save.bestScore);
-    $('best-time').textContent = clock(save.bestTime);
-    $('total-kills').textContent = fmt(save.totalKills);
+    if ($('runs')) $('runs').textContent = fmt(save.runs || 0);
+    if ($('wins')) {
+      const winCount = Array.isArray(save.history) ? save.history.filter((r) => r?.won).length : 0;
+      $('wins').textContent = fmt(winCount);
+    }
+    if ($('best-time')) $('best-time').textContent = clock(save.bestTime);
+    if ($('total-kills')) $('total-kills').textContent = fmt(save.totalKills);
     renderHeroPicker();
+    updateDailyNote();
     const list = $('meta-list');
     list.innerHTML = '';
     for (const u of data.meta.upgrades) {
@@ -209,6 +271,8 @@ export function createUI({
         },
       });
     }
+    updateQuestsBadge();
+    setTab(activeTab);
   }
 
   function renderHeroPicker() {
@@ -563,7 +627,25 @@ export function createUI({
       updateSoundButton();
     }
     onTap($('hud-fury'), () => window.__game?.activateSpecial?.());
+    // Home tablist clicks + RTL keyboard navigation (ArrowLeft moves visually left = next tab)
+    TAB_IDS.forEach((tid, idx) => {
+      const btn = $(`tab-${tid}`);
+      if (!btn) return;
+      btn.addEventListener('click', () => setTab(tid));
+      btn.addEventListener('keydown', (e) => {
+        let next = -1;
+        if (e.key === 'ArrowLeft') next = (idx + 1) % TAB_IDS.length;
+        else if (e.key === 'ArrowRight') next = (idx - 1 + TAB_IDS.length) % TAB_IDS.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = TAB_IDS.length - 1;
+        if (next >= 0) {
+          e.preventDefault?.();
+          setTab(TAB_IDS[next], { focus: true });
+        }
+      });
+    });
+    setTab(activeTab);
   }
 
-  return { show, renderHome, renderHud, choose, showResult, showPause, showError, showBossWarning, bind, fmt, clock };
+  return { show, renderHome, renderHud, choose, showResult, showPause, showError, showBossWarning, setTab, bind, fmt, clock };
 }

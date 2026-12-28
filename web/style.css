@@ -95,6 +95,7 @@ body {
 *::-webkit-scrollbar-thumb:hover { background: #524564; }
 
 /* keyboard focus indicator (R-32) */
+.home-tab:focus-visible,
 button:focus-visible,
 [role="button"]:focus-visible,
 [role="radio"]:focus-visible,
@@ -142,31 +143,106 @@ button:disabled { cursor: not-allowed; }
   text-align: center;
 }
 
-/* hide placeholder zeros/buttons while initial data fetch or fatal error runs */
-#screen-home.is-loading .section-title,
-#screen-home.is-loading .hero-picker,
-#screen-home.is-loading .howto,
-#screen-home.is-loading .stats,
-#screen-home.is-loading #btn-play,
-#screen-home.is-loading #btn-daily,
-#screen-home.is-loading .meta-list,
-#screen-home.is-loading .records,
-#screen-home.is-loading .quests,
-#screen-home.is-loading .streak,
-#screen-home.is-loading .home-foot,
-#screen-home.is-error .section-title,
-#screen-home.is-error .hero-picker,
-#screen-home.is-error .howto,
-#screen-home.is-error .stats,
-#screen-home.is-error #btn-play,
-#screen-home.is-error #btn-daily,
-#screen-home.is-error .meta-list,
-#screen-home.is-error .records,
-#screen-home.is-error .quests,
-#screen-home.is-error .streak,
-#screen-home.is-error .home-foot {
+/* hide placeholder content and tabs while initial data fetch or fatal error runs */
+#screen-home.is-loading .home-topbar,
+#screen-home.is-loading .home-tabs,
+#screen-home.is-loading .home-panel,
+#screen-home.is-error .home-topbar,
+#screen-home.is-error .home-tabs,
+#screen-home.is-error .home-panel {
   display: none;
 }
+
+/* persistent coin + sound bar across all home tabs */
+.home-topbar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.home-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-gold);
+  background: var(--panel);
+  font-size: 14px;
+}
+.coin-label { color: var(--muted); font-size: 13px; }
+.home-coin-pill strong { color: var(--accent-2); font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* 4-tab Shahnameh navigation bar */
+.home-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.home-tab {
+  position: relative;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+.home-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.03); }
+.home-tab.active,
+.home-tab[aria-selected="true"] {
+  color: var(--accent-2);
+  background: var(--panel-2);
+  border-bottom-color: var(--accent-2);
+  font-weight: 800;
+}
+.tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 0 2px var(--panel);
+  flex: 0 0 auto;
+}
+.tab-dot[hidden] { display: none; }
+
+.home-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.home-panel[hidden] { display: none; }
+.play-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.daily-hero-note {
+  font-size: 12px;
+  color: var(--lapis-2);
+  text-align: center;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(42, 125, 145, 0.45);
+  background: rgba(42, 125, 145, 0.12);
+}
+.daily-hero-note[hidden] { display: none; }
 
 /* tazhib corner bracket motif shared by manuscript panels */
 .logo-box,
@@ -193,20 +269,20 @@ button:disabled { cursor: not-allowed; }
 .home-head {
   width: 100%;
   text-align: center;
-  margin-top: clamp(4px, 3vh, 26px);
-  padding: 20px 16px 18px;
+  margin-top: clamp(2px, 1.5vh, 14px);
+  padding: 14px 14px 12px;
   border-radius: 14px;
 }
-.ornament { display: block; width: min(240px, 72%); height: 14px; margin: 0 auto 10px; }
+.ornament { display: block; width: min(220px, 68%); height: 12px; margin: 0 auto 6px; }
 .logo {
-  font-size: clamp(46px, 12vw, 76px);
+  font-size: clamp(40px, 10.5vw, 60px);
   font-weight: 900;
   letter-spacing: -0.02em;
   color: var(--accent-2);
   line-height: 1.05;
-  text-shadow: 0 2px 0 #9f6712, 0 5px 0 #5b3806;
+  text-shadow: 0 2px 0 #9f6712, 0 4px 0 #5b3806;
 }
-.tagline { color: var(--muted); margin-top: 10px; font-size: 15px; }
+.tagline { color: var(--muted); margin-top: 6px; font-size: 14px; }
 
 /* loading + error states (R-27) */
 .home-loading {
@@ -272,6 +348,15 @@ button:disabled { cursor: not-allowed; }
   gap: 8px;
   width: 100%;
 }
+.stats-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stats-compact div {
+  padding: 8px 8px;
+  text-align: center;
+  align-items: center;
+}
+.stats-compact strong { font-size: 18px; }
 .stats div {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -788,8 +873,9 @@ button:disabled { cursor: not-allowed; }
 /* narrow phones (380px and below) */
 @media (max-width: 380px) {
   .screen { padding-inline: 10px; }
-  .home-col { gap: 10px; }
-  .home-head { padding: 14px 10px 12px; }
+  .home-col { gap: 9px; }
+  .home-head { padding: 12px 10px 10px; }
+  .home-tab { font-size: 12px; padding: 6px 2px; gap: 3px; }
   .howto { font-size: 11.5px; padding-inline: 10px; gap: 5px 8px; }
   .meta-row { gap: 8px; padding: 9px 10px; }
   .hero-card { flex-wrap: wrap; }

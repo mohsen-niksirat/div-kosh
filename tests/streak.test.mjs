@@ -44,17 +44,18 @@ eq(dayDiff('2026-12-24', '2026-12-23'), -1, 'dayDiff can be negative');
 eq(dayDiff('2026-12-31', '2027-01-01'), 1, 'dayDiff across a year boundary');
 ok(Number.isNaN(dayDiff('nope', '2026-12-24')), 'dayDiff is NaN for an invalid key');
 
-// ---- ISO week (Monday start) -------------------------------------------------------------------
-eq(weekdayIndex('2026-12-21'), 0, '2026-12-21 is a Monday');
-eq(weekdayIndex('2026-12-24'), 3, '2026-12-24 is a Thursday');
-eq(weekdayIndex('2026-12-27'), 6, '2026-12-27 is a Sunday');
-eq(weekdayIndex('2027-01-01'), 4, '2027-01-01 is a Friday');
-eq(weekKey('2026-12-24'), '2026-12-21', 'Thursday → Monday of its week');
-eq(weekKey('2026-12-21'), '2026-12-21', 'Monday is its own week key');
-eq(weekKey('2026-12-27'), '2026-12-21', 'Sunday still belongs to the week that started 6 days earlier');
-eq(weekKey('2026-12-28'), '2026-12-28', 'the next Monday starts a new week');
-eq(weekKey('2027-01-01'), '2026-12-28', 'week key spans the year boundary');
-eq(weekKey('2026-01-01'), '2025-12-29', '2026-01-01 (Thursday) belongs to the week of 2025-12-29');
+// ---- Persian Saturday-first week ---------------------------------------------------------------
+eq(weekdayIndex('2026-12-19'), 0, '2026-12-19 is a Saturday (0)');
+eq(weekdayIndex('2026-12-20'), 1, '2026-12-20 is a Sunday (1)');
+eq(weekdayIndex('2026-12-21'), 2, '2026-12-21 is a Monday (2)');
+eq(weekdayIndex('2026-12-24'), 5, '2026-12-24 is a Thursday (5)');
+eq(weekdayIndex('2026-12-25'), 6, '2026-12-25 is a Friday (6)');
+eq(weekKey('2026-12-24'), 'sat-2026-12-19', 'Thursday -> Saturday of its week');
+eq(weekKey('2026-12-19'), 'sat-2026-12-19', 'Saturday is its own week key');
+eq(weekKey('2026-12-25'), 'sat-2026-12-19', 'Friday still belongs to Saturday 6 days earlier');
+eq(weekKey('2026-12-26'), 'sat-2026-12-26', 'next Saturday starts a new week');
+eq(weekKey('2027-01-01'), 'sat-2026-12-26', 'week key spans the year boundary');
+eq(weekKey('2026-01-01'), 'sat-2025-12-27', '2026-01-01 (Thursday) belongs to sat-2025-12-27');
 
 // ---- chain: consecutive days, gaps, same day ---------------------------------------------------
 const fresh = () => migrateSave({}).streak;
@@ -70,7 +71,7 @@ const chainSave = (st) => ({ coins: 0, streak: st });
   applyRunToStreak(chainSave(st), '2026-12-17');
   ok(st.current === 3, 'third consecutive day increments to 3');
   eq(streakClaimable(chainSave(st), '2026-12-17'), 20, '3-day chain is claimable (20)');
-  // same day again — no double increment, no double weekly count
+  // same day again: no double increment, no double weekly count
   const before = JSON.stringify(st);
   applyRunToStreak(chainSave(st), '2026-12-17');
   ok(st.current === 3, 'same day does not increment');
@@ -164,28 +165,28 @@ const chainSave = (st) => ({ coins: 0, streak: st });
   eq(weeklyReward(5), 120, 'weeklyReward(5) = 120');
   eq(weeklyReward(7), 250, 'weeklyReward(7) = 250');
   eq(weeklyReward(6), 0, 'weeklyReward(6) = 0');
-  // 2026-12-24 is a Thursday: play Thu, Fri, Sun (skip Sat), twice on Sunday
-  for (const k of ['2026-12-24', '2026-12-25', '2026-12-27', '2026-12-27']) applyRunToStreak(save, k);
-  eq(save.streak.week.weekKey, '2026-12-21', 'week key is the Monday');
+  // 2026-12-24 is a Thursday: play Tue, Thu, Fri (skip Wed), twice on Friday inside sat-2026-12-19
+  for (const k of ['2026-12-22', '2026-12-24', '2026-12-25', '2026-12-25']) applyRunToStreak(save, k);
+  eq(save.streak.week.weekKey, 'sat-2026-12-19', 'week key is the Saturday');
   eq(save.streak.week.daysPlayed, 3, 'three distinct days, the repeat does not count');
-  ok(save.streak.current === 1, 'skipping Saturday breaks the daily chain but not the week');
-  eq(weeklyClaimable(save, '2026-12-27'), 60, '3 days this week → 60');
-  ok(claimWeekly(save, '2026-12-27') === 60, 'weekly reward claimed');
+  ok(save.streak.current === 2, 'Thu+Fri gives chain 2 after skipping Wednesday');
+  eq(weeklyClaimable(save, '2026-12-25'), 60, '3 days this week -> 60');
+  ok(claimWeekly(save, '2026-12-25') === 60, 'weekly reward claimed');
   eq(save.streak.week.claimed, true, 'week marked as claimed');
-  ok(claimWeekly(save, '2026-12-27') === 0, 'weekly reward only once per week');
-  // more days in the same week do not unlock a second payout
-  applyRunToStreak(save, '2026-12-28'); // Monday → new week
-  eq(save.streak.week.weekKey, '2026-12-28', 'a new week starts on Monday');
-  eq(save.streak.week.daysPlayed, 1, 'weekly day count resets on Monday');
-  eq(save.streak.week.claimed, false, 'weekly claim resets on Monday');
-  eq(save.streak.week.days, ['2026-12-28'], 'day list resets with the week');
-  eq(claimWeekly(save, '2026-12-28'), 0, 'new week: 1 day is not enough');
-  for (let d = 29; d <= 31; d++) applyRunToStreak(save, `2026-12-${d}`);
-  eq(save.streak.week.daysPlayed, 4, 'Mon–Thu of the new week = 4 days');
-  eq(save.streak.current, 5, 'chain continues across the week boundary');
-  eq(claimWeekly(save, '2026-12-31'), 0, '4 days is still below the weekly tier');
+  ok(claimWeekly(save, '2026-12-25') === 0, 'weekly reward only once per week');
+  // Saturday starts a new week
+  applyRunToStreak(save, '2026-12-26');
+  eq(save.streak.week.weekKey, 'sat-2026-12-26', 'a new week starts on Saturday');
+  eq(save.streak.week.daysPlayed, 1, 'weekly day count resets on Saturday');
+  eq(save.streak.week.claimed, false, 'weekly claim resets on Saturday');
+  eq(save.streak.week.days, ['2026-12-26'], 'day list resets with the week');
+  eq(claimWeekly(save, '2026-12-26'), 0, 'new week: 1 day is not enough');
+  for (let d = 27; d <= 29; d++) applyRunToStreak(save, `2026-12-${d}`);
+  eq(save.streak.week.daysPlayed, 4, 'Sat-Tue of the new week = 4 days');
+  eq(save.streak.current, 6, 'chain continues across the Saturday week boundary');
+  eq(claimWeekly(save, '2026-12-29'), 0, '4 days is still below the weekly tier');
   applyRunToStreak(save, '2027-01-01');
-  eq(save.streak.week.weekKey, '2026-12-28', 'week key is stable across the year boundary');
+  eq(save.streak.week.weekKey, 'sat-2026-12-26', 'week key is stable across the year boundary');
   eq(save.streak.week.daysPlayed, 5, '5 days across the year boundary');
   ok(claimWeekly(save, '2027-01-01') === 120, '5-day weekly reward pays 120');
   eq(save.coins, 180, 'weekly coins add up (60 + 120)');
@@ -244,12 +245,27 @@ const chainSave = (st) => ({ coins: 0, streak: st });
   eq(reloaded.coins, 90, '10 + 20 + 60');
 
   // streakState for a later week resets the weekly counters but never the chain
-  const later = migrateSave({ coins: 0, streak: { current: 3, best: 3, lastDay: '2026-12-24', claimedAt: 3, week: { weekKey: '2026-12-21', daysPlayed: 3, claimed: true, days: ['2026-12-22'] } } });
+  const later = migrateSave({ coins: 0, streak: { current: 3, best: 3, lastDay: '2026-12-24', claimedAt: 3, week: { weekKey: 'sat-2026-12-19', daysPlayed: 3, claimed: true, days: ['2026-12-22'] } } });
   const st2 = streakState(later, '2027-01-05');
-  eq(st2.week, { weekKey: '2027-01-04', daysPlayed: 0, claimed: false, days: [] }, 'streakState rolls the week forward');
+  eq(st2.week, { weekKey: 'sat-2027-01-02', daysPlayed: 0, claimed: false, days: [] }, 'streakState rolls the week forward');
   ok(st2.current === 3 && st2.best === 3 && st2.claimedAt === 3, 'chain counters untouched by the week roll');
   eq(st2.playedToday, false, 'playedToday is false on a day without a run');
   eq(later.streak, st2, 'streakState stores the normalized state on the save');
+
+  // Legacy Monday ISO week key migration keeps days matching the current Saturday week
+  const legacySave = migrateSave({
+    coins: 0,
+    streak: { current: 2, best: 2, lastDay: '2026-12-24', week: { weekKey: '2026-12-21', daysPlayed: 3, claimed: false, days: ['2026-12-22', '2026-12-23', '2026-12-24'] } },
+  });
+  const migrated = streakState(legacySave, '2026-12-24');
+  eq(migrated.week.weekKey, 'sat-2026-12-19', 'legacy weekKey migrates to sat-2026-12-19');
+  eq(migrated.week.daysPlayed, 3, 'matching days preserved across legacy migration');
+
+  // Phase 3: save.meta sanitization rejects prototype keys, floats, negatives, NaN, strings
+  const dirtyMeta = JSON.parse('{"meta":{"vitality":2,"badFloat":1.5,"neg":-1,"str":"3","__proto__":{"polluted":1},"constructor":9,"prototype":9}}');
+  const cleanSave = migrateSave(dirtyMeta);
+  eq(cleanSave.meta, { vitality: 2 }, 'migrateSave sanitizes meta values and strips forbidden keys');
+  ok(({}).polluted === undefined, 'Object.prototype not polluted');
 
   // cleanStreak: day list is the source of truth for the count when the stored count is lower
   eq(cleanStreak({ current: 1, week: { daysPlayed: 1, days: ['2026-12-22', '2026-12-22', 'bad'] } }).week.daysPlayed, 1, 'duplicate/invalid day keys are dropped');

@@ -1,8 +1,14 @@
 // World state + shared helpers. Pure logic, no DOM: testable in Node.
 
-import { TAU } from '../core/engine.js';
+import { TAU, makeRng } from '../core/engine.js';
 
-export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) {
+export const ARENA_RADIUS = 720; // single source of truth for world boundary & renderer
+export const MAX_PICKUPS = 160; // cap XP gems by merging into the nearest orb
+
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, seed = Date.now() }) {
+  const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
+  const startWeaponDef = weapons?.[hero.startWeapon] || null;
+  const startFrontReduce = Number(startWeaponDef?.frontReduce) > 0 ? Number(startWeaponDef.frontReduce) : 0;
   return {
     time: 0,
     over: false,
@@ -14,6 +20,7 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
       r: hero.radius,
       hp: hero.maxHp,
       maxHp: hero.maxHp,
+      baseMaxHp: hero.maxHp,
       speed: hero.speed,
       color: hero.color || '#d97706',
       moveX: 1,
@@ -48,7 +55,7 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
             hit: new Set(),
           }
         : null,
-      // Gordafarid «سپر گردان»: while active, touching enemies take `dmg` and all
+      // Gordafarid whirling shield: while active, touching enemies take `dmg` and all
       // incoming damage is multiplied by `mult` (no invulnerability).
       whirl: hero.special.id === 'whirl'
         ? {
@@ -62,9 +69,8 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
             cooldownMax: hero.special.cooldown,
           }
         : null,
-      // Passive shield: strikes arriving from the hero's front half are halved
-      // (the lance-shield weapon sets it; see weapons.js / hurtHero).
-      shieldFront: hero.special.id === 'whirl' ? 1 : 0,
+      // Passive front shield driven by weapon def `frontReduce` (e.g. lanceshield.json).
+      shieldFront: startFrontReduce,
       invuln: 0,
       hurt: 0,
     },
@@ -92,7 +98,8 @@ export function createWorld({ hero, waves, upgrades, meta, seed = Date.now() }) 
     waves,
     upgrades,
     meta: meta || {},
-    seed,
+    seed: numericSeed,
+    rng: makeRng(numericSeed),
     events: [],
   };
 }
@@ -105,10 +112,9 @@ export function emit(world, type, data = {}) {
 export function heroMods(world, data) {
   const p = world.hero.passives;
   const m = world.meta;
-  // only the fury hero (Rostam) has a damage multiplier while the special is active
   const furyMult = world.hero.fury.active ? world.hero.fury.mult : 1;
   const metaVal = (id) => {
-    const def = data.meta.upgrades.find((u) => u.id === id);
+    const def = data?.meta?.upgrades?.find((u) => u.id === id);
     return def ? def.value * (m[id] || 0) : 0;
   };
   const passiveVal = (id, per) => (p[id] || 0) * per;
@@ -122,7 +128,7 @@ export function heroMods(world, data) {
 }
 
 /** Spawn just outside the visible area, around the hero's current position. */
-export function spawnAtEdge(world, def, rng, radius = 650) {
+export function spawnAtEdge(world, def, rng = world.rng || Math.random, radius = 650) {
   const a = rng() * TAU;
   return spawnEnemy(world, def, world.hero.x + Math.cos(a) * radius, world.hero.y + Math.sin(a) * radius);
 }
@@ -144,12 +150,10 @@ export function spawnEnemy(world, def, x, y) {
     boss: !!def.boss,
     ranged: def.ranged ? { ...def.ranged, timer: def.ranged.cooldown * 0.5 } : null,
     exploder: def.exploder ? { ...def.exploder, armed: true, fuse: -1 } : null,
-    charge: def.charge ? { ...def.charge, state: 'idle', timer: def.charge.cooldown, vx: 0, vy: 0 } : null,
+    charge: def.charge ? { ...def.charge, state: 'idle', timer: def.charge.cooldown, vx: 0, vy: 0, dirX: 0, dirY: 0 } : null,
     summon: def.summon ? { ...def.summon, timer: def.summon.cooldown } : null,
     shockwave: def.shockwave ? { ...def.shockwave, state: 'idle', timer: def.shockwave.cooldown, r: 0 } : null,
-    // «دیو سپردار»: damage arriving from the front half is reduced (see damageEnemy).
     frontal: def.frontal ? { ...def.frontal } : null,
-    // «دیو ناشناس»: circles the hero at `orbit` px, then dashes in.
     flank: def.flank
       ? { orbit: def.flank.orbit, speed: def.flank.speed, state: 'circle', timer: 2, angle: Math.atan2(y - world.hero.y, x - world.hero.x) }
       : null,
@@ -159,14 +163,19 @@ export function spawnEnemy(world, def, x, y) {
   return e;
 }
 
-export function addWeapon(world, id) {
-  world.hero.weapons.push({ id, level: 1, timer: 0, angle: Math.random() * TAU, hitSet: new Set() });
+export function addWeapon(world, id, def = null) {
+  const rnd = world.rng || Math.random;
+  world.hero.weapons.push({ id, level: 1, timer: 0, angle: rnd() * TAU, hitSet: new Set(), hitTimes: new Map() });
+  if (def && Number(def.frontReduce) > 0) {
+    world.hero.shieldFront = Math.max(world.hero.shieldFront || 0, Number(def.frontReduce));
+  }
 }
 
 export function nearestEnemy(world, x, y, maxDist = Infinity) {
   let best = null;
   let bestD = maxDist * maxDist;
   for (const e of world.enemies) {
+    if (e.dead) continue;
     const dx = e.x - x;
     const dy = e.y - y;
     const d = dx * dx + dy * dy;
@@ -178,10 +187,34 @@ export function nearestEnemy(world, x, y, maxDist = Infinity) {
   return best;
 }
 
+export function addXpPickup(world, x, y, value) {
+  if (world.pickups.length >= MAX_PICKUPS) {
+    let best = null;
+    let bestD = Infinity;
+    for (const p of world.pickups) {
+      if (p.kind !== 'xp' || p.taken) continue;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD) {
+        bestD = d2;
+        best = p;
+      }
+    }
+    if (best) {
+      best.value += value;
+      best.r = Math.min(9, 5 + Math.log2(Math.max(1, best.value)));
+      return best;
+    }
+  }
+  const orb = { x, y, kind: 'xp', value, r: 5, t: 0 };
+  world.pickups.push(orb);
+  return orb;
+}
+
 export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0) {
+  if (!e || e.dead) return 0;
   let mult = 1;
-  // «دیو سپردار» front shield: a hit whose source sits in the enemy's facing
-  // half-plane (dot(facing, src - enemy) > 0) is reduced; hits from behind are normal.
   if (e.frontal && Number.isFinite(srcX) && Number.isFinite(srcY)) {
     const h = world.hero;
     const fd = Math.hypot(h.x - e.x, h.y - e.y) || 1;
@@ -192,7 +225,6 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0) {
   e.hp -= dmg;
   e.flash = 0.12;
   world.stats.damageDealt += dmg;
-  // floating damage number; merge with a recent one on the same enemy to avoid spam
   const prev = e.floater;
   if (prev && world.time - prev.t0 < 0.15) {
     prev.text = String(Math.round((Number(prev.text) || 0) + dmg));
@@ -216,20 +248,21 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0) {
 }
 
 export function killEnemy(world, e, data) {
+  if (e.dead) return;
+  const rnd = world.rng || Math.random;
   e.dead = true;
   world.kills++;
   world.score += e.def.score;
   const coins = e.boss ? 25 : e.def.xp >= 4 ? 2 : 1;
   world.coins += coins;
   for (let i = 0; i < (e.boss ? 12 : Math.min(4, e.def.xp)); i++) {
-    const a = Math.random() * TAU;
-    const s = 40 + Math.random() * 120;
-    world.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.4, t: 0, color: e.def.color, r: 2 + Math.random() * 3 });
+    const a = rnd() * TAU;
+    const s = 40 + rnd() * 120;
+    world.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + rnd() * 0.4, t: 0, color: e.def.color, r: 2 + rnd() * 3 });
   }
   world.floaters.push({ x: e.x, y: e.y - e.r, text: `+${e.def.score}`, t: 0, color: '#fbbf24' });
-  // short expanding ring marking the kill
   world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.6 : 0.3, t: 0, color: '#fde68a', r: e.r, ring: true });
-  world.pickups.push({ x: e.x, y: e.y, kind: 'xp', value: e.def.xp, r: 5, t: 0 });
+  addXpPickup(world, e.x, e.y, e.def.xp);
   if (e.boss) {
     world.bossKills++;
     world.shake = 0.6;
@@ -241,9 +274,10 @@ export function killEnemy(world, e, data) {
 }
 
 export function burst(world, x, y, color, count = 8, speed = 160) {
+  const rnd = world.rng || Math.random;
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * TAU;
-    const s = speed * (0.4 + Math.random() * 0.6);
-    world.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35 + Math.random() * 0.35, t: 0, color, r: 1.5 + Math.random() * 2.5 });
+    const a = rnd() * TAU;
+    const s = speed * (0.4 + rnd() * 0.6);
+    world.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35 + rnd() * 0.35, t: 0, color, r: 1.5 + rnd() * 2.5 });
   }
 }

@@ -52,6 +52,12 @@ for (const id of ['mace', 'bow', 'spear']) {
   const before = w.stats.damageDealt;
   run(w, 2);
   ok(w.stats.damageDealt > before, `${id}: damages an enemy in reach`);
+  if (id === 'spear') {
+    const w2 = makeWorld('spear');
+    spawnEnemy(w2, data.enemies.div_light, 60, 0);
+    stepWorld(w2, 1 / 60, data, { active: false, keys: null });
+    ok(w2.bullets.some((b) => b.shape === 'spear' && b.len >= 24), 'spear emits elongated spear shape metadata');
+  }
 }
 
 // Dagger aims at the nearest enemy in reach, whichever side it stands on

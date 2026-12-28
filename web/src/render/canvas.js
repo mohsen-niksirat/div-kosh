@@ -4,9 +4,10 @@
 import { TAU } from '../core/engine.js';
 import { drawDemon } from './demons.js';
 import { drawHeroSprite } from './heroes.js';
+import { ARENA_RADIUS } from '../game/world.js';
 
 const BG = '#0d0b10';
-const ARENA_R = 720;
+const ARENA_R = ARENA_RADIUS;
 const BRAZIER_COUNT = 8;
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
@@ -863,7 +864,34 @@ export function createRenderer(canvas) {
 
   function drawBullet(ctx, b) {
     ctx.fillStyle = b.color;
-    if (b.shape === 'arrow' || b.shape === 'knife') {
+    if (b.shape === 'spear') {
+      const len = Number(b.len) > 0 ? Number(b.len) : 28;
+      const hw = Math.max(3, (Number(b.r) || 5) * 0.72);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      // Wooden shaft
+      ctx.strokeStyle = '#9a6b38';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.65, 0);
+      ctx.lineTo(len * 0.25, 0);
+      ctx.stroke();
+      // Leaf-shaped steel spearhead tinted by hero weapon color
+      ctx.fillStyle = b.color || '#cbd5e1';
+      ctx.strokeStyle = '#efe6d5';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(len * 0.6, 0);
+      ctx.lineTo(len * 0.12, hw);
+      ctx.lineTo(len * 0.22, 0);
+      ctx.lineTo(len * 0.12, -hw);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (b.shape === 'arrow' || b.shape === 'knife') {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.angle);

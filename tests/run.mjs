@@ -179,4 +179,86 @@ function run(seconds, { useFury = true } = {}) {
   assert(c3.length === 3, 'three choices offered');
 }
 
+// 8. Phase 3 invariants: determinism, dead guard, max_hp linear parity, MAX_PICKUPS merge,
+//    weapon ready-timer, orbit per-enemy cooldown, Div Sepid aim-lock, bomber self-destruct rule.
+{
+  const { damageEnemy, addXpPickup, MAX_PICKUPS } = await import('../web/src/game/world.js');
+  const { applyPassive } = await import('../web/src/game/step.js');
+  const { updateWeapons } = await import('../web/src/game/weapons.js');
+  const { updateEnemies } = await import('../web/src/game/enemies.js');
+  const { spawnEnemy } = await import('../web/src/game/world.js');
+
+  // 8a. Determinism: same seed produces identical simulation state
+  const runSeeded = (seed) => {
+    const w = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed });
+    addWeapon(w, 'mace', data.weapons.mace);
+    for (let i = 0; i < 60 * 15; i++) stepWorld(w, 1 / 60, data, { active: false, keys: null });
+    return { kills: w.kills, score: w.score, enemies: w.enemies.map((e) => [Math.round(e.x), Math.round(e.y), e.id]) };
+  };
+  assert(JSON.stringify(runSeeded(424242)) === JSON.stringify(runSeeded(424242)), 'same seed produces identical 15s run');
+
+  // 8b. damageEnemy dead guard
+  const wd = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  const deadEn = spawnEnemy(wd, data.enemies.div_light, 30, 0);
+  deadEn.dead = true;
+  const dmgAfterDead = damageEnemy(wd, deadEn, 99, data, 0, 0);
+  assert(dmgAfterDead === 0 && wd.stats.damageDealt === 0, 'damageEnemy ignores already-dead enemies');
+
+  // 8c. max_hp passive linear scaling matches heroMods
+  const wh = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  applyPassive(wh, 'max_hp');
+  applyPassive(wh, 'max_hp');
+  const expectedMax = data.heroes.rostam.maxHp * (1 + 2 * 0.15);
+  assert(Math.abs(wh.hero.maxHp - expectedMax) < 1e-6, `max_hp scales linearly (${wh.hero.maxHp} === ${expectedMax})`);
+
+  // 8d. MAX_PICKUPS merge cap
+  const wp = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  for (let i = 0; i < MAX_PICKUPS + 25; i++) addXpPickup(wp, i % 10, Math.floor(i / 10), 2);
+  assert(wp.pickups.length === MAX_PICKUPS, `pickups capped at ${MAX_PICKUPS}`);
+  const totalXp = wp.pickups.reduce((s, p) => s + p.value, 0);
+  assert(totalXp === (MAX_PICKUPS + 25) * 2, 'merged XP value preserved exactly');
+
+  // 8e. Weapon stays cocked (timer = 0) when no enemy in reach, fires immediately on entry
+  const ww = createWorld({ hero: data.heroes.rostam, waves: { minutes: [{ t: 0, spawnEvery: 999, maxEnemies: 0, mix: {} }], bosses: [] }, upgrades: data.upgrades, meta: {} });
+  addWeapon(ww, 'bow', data.weapons.bow);
+  updateWeapons(ww, 1 / 60, data);
+  assert(ww.hero.weapons[0].timer === 0, 'weapon timer stays 0 when no target in range');
+  spawnEnemy(ww, data.enemies.div_light, 120, 0);
+  updateWeapons(ww, 1 / 60, data);
+  assert(ww.bullets.length === 1 && ww.hero.weapons[0].timer > 0, 'weapon fires immediately when enemy enters range');
+
+  // 8f. Orbit per-enemy hit cooldown (no global clear double-hit)
+  const wo = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  addWeapon(wo, 'simorgh', data.weapons.simorgh);
+  wo.hero.weapons[0].angle = 0;
+  const oe = spawnEnemy(wo, data.enemies.div_heavy, 55, 0);
+  oe.hp = 500;
+  wo.time = 0.58;
+  updateWeapons(wo, 0, data);
+  const hp1 = oe.hp;
+  wo.time = 0.65;
+  updateWeapons(wo, 0, data);
+  assert(hp1 < 500 && oe.hp === hp1, 'orbit respects per-enemy cooldown across 0.6s boundary');
+
+  // 8g. Div Sepid locks charge direction at windup START
+  const wc = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {} });
+  const sep = spawnEnemy(wc, data.bosses.div_sepid, 200, 0);
+  sep.charge.timer = 0.01;
+  wc.hero.x = 0; wc.hero.y = 0;
+  updateEnemies(wc, 0.02, data); // enters windup pointing left (-1, 0)
+  assert(sep.charge.state === 'windup' && sep.charge.dirX < -0.9, 'Div Sepid locks aim at windup start');
+  wc.hero.x = 200; wc.hero.y = 200; // hero dodges sideways during windup
+  updateEnemies(wc, sep.charge.windup + 0.05, data);
+  assert(sep.charge.state === 'charge' && sep.charge.vx < -300 && Math.abs(sep.charge.vy) < 50, 'Div Sepid charges along locked windup direction');
+
+  // 8h. Bomber self-destruct does not inflate kills and deals raw (unscaled) enemy blast damage
+  const wb = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: { might: 5 } });
+  const bm = spawnEnemy(wb, data.enemies.div_bomber, 10, 0);
+  const bystander = spawnEnemy(wb, data.enemies.div_heavy, 40, 0);
+  bm.exploder.fuse = 0.01;
+  const h0 = bystander.hp;
+  updateEnemies(wb, 0.02, data);
+  assert(wb.kills === 0 && (h0 - bystander.hp) === data.enemies.div_bomber.exploder.blastDamage, 'bomber self-destruct skips kill inflation and hero damage mult');
+}
+
 console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nAll tests passed');

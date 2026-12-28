@@ -26,8 +26,9 @@ const ctx = (id, name = 'پهلوان') => ({ initData: { user: { id, first_name
 const WAVES = { bosses: [{ time: 300 }, { time: 600 }], minutes: [{ t: 0, spawnEvery: 1.8, maxEnemies: 25 }, { t: 45, spawnEvery: 1.3, maxEnemies: 45 }] };
 
 // rules
-ok(/^2026-\d\d-\d\d$/.test(weekKey('2026-12-24')), 'weekKey returns a Monday date');
-ok(weekKey('2026-12-24') === '2026-12-21', '2026-12-24 (Thu) belongs to week starting 2026-12-21');
+ok(/^sat-2026-\d\d-\d\d$/.test(weekKey('2026-12-24')), 'weekKey returns a Saturday-anchored sat-YYYY-MM-DD key');
+ok(weekKey('2026-12-24') === 'sat-2026-12-19', '2026-12-24 (Thu) belongs to Persian week starting Sat 2026-12-19');
+ok(weekKey('2026-12-26') === 'sat-2026-12-26', '2026-12-26 (Sat) starts a new Persian week');
 ok(maxPlausibleScore({ seconds: 0, waves: WAVES }) === 0, 'zero seconds -> zero max score');
 ok(maxPlausibleScore({ seconds: 60, waves: WAVES }) > 0, 'positive seconds -> positive cap');
 ok(coinsForRun({ kills: 10, bossKills: 0, won: false }) === 8, 'coins: 10 kills -> 8');
@@ -35,17 +36,19 @@ const FULL_WAVES = {
   bosses: [{ time: 300 }, { time: 600 }],
   summon: { start: 600, cooldown: 14, count: 4 },
   minutes: [
-    { t: 0, spawnEvery: 1.8, maxEnemies: 25 },
-    { t: 45, spawnEvery: 1.3, maxEnemies: 45 },
-    { t: 120, spawnEvery: 1.2, maxEnemies: 70 },
-    { t: 180, spawnEvery: 1.1, maxEnemies: 80 },
-    { t: 240, spawnEvery: 0.95, maxEnemies: 90 },
-    { t: 330, spawnEvery: 0.9, maxEnemies: 100 },
-    { t: 420, spawnEvery: 0.85, maxEnemies: 100 },
-    { t: 510, spawnEvery: 0.8, maxEnemies: 100 },
+    { t: 0, spawnEvery: 1.15, maxEnemies: 30 },
+    { t: 45, spawnEvery: 0.85, maxEnemies: 55 },
+    { t: 120, spawnEvery: 0.74, maxEnemies: 75 },
+    { t: 180, spawnEvery: 0.68, maxEnemies: 80 },
+    { t: 240, spawnEvery: 0.63, maxEnemies: 90 },
+    { t: 330, spawnEvery: 0.6, maxEnemies: 100 },
+    { t: 420, spawnEvery: 0.57, maxEnemies: 100 },
+    { t: 510, spawnEvery: 0.54, maxEnemies: 100 },
   ],
 };
-ok(maxPlausibleKills({ seconds: 600, waves: FULL_WAVES }) >= 605, '600s kill budget allows legitimate 601-kill runs');
+const cap300 = maxPlausibleKills({ seconds: 300, waves: FULL_WAVES });
+const cap10 = maxPlausibleKills({ seconds: 10, waves: FULL_WAVES });
+ok(maxPlausibleKills({ seconds: 600, waves: FULL_WAVES }) >= 900, '600s kill budget matches denser waves');
 ok(maxPlausibleBossKills({ seconds: 10, waves: FULL_WAVES }) === 0, 'no boss kills allowed at 10s');
 ok(maxPlausibleBossKills({ seconds: 300, waves: FULL_WAVES }) === 1, '1 boss kill allowed at 300s');
 ok(maxPlausibleBossKills({ seconds: 600, waves: FULL_WAVES }) === 2, '2 boss kills allowed at 600s');
@@ -69,13 +72,13 @@ const s2 = await runStart({}, ctx(1));
 fakeNow += 300;
 const e2 = await runEnd({ token: s2.token, seconds: 300, kills: 99999, bossKills: 1, score: 99999999 }, ctx(1));
 ok(e2.capped === true, 'impossible score and kills are capped');
-ok(e2.kills <= 260, `kills clamped to plausible budget (got ${e2.kills})`);
-ok(e2.coins === coinsForRun({ kills: e2.kills, bossKills: e2.bossKills, won: false }) && e2.coins < 500, `coins bounded by capped kills (got ${e2.coins})`);
+ok(e2.kills === cap300, `kills clamped to plausible budget (got ${e2.kills}, expected ${cap300})`);
+ok(e2.coins === coinsForRun({ kills: e2.kills, bossKills: e2.bossKills, won: false }) && e2.coins < 1000, `coins bounded by capped kills (got ${e2.coins})`);
 const sBoss = await runStart({}, ctx(1));
 fakeNow += 10;
 const eBoss = await runEnd({ token: sBoss.token, seconds: 10, kills: 500, bossKills: 2, score: 50000 }, ctx(1));
 ok(eBoss.capped === true && eBoss.bossKills === 0, `bossKills capped at 10s (got ${eBoss.bossKills})`);
-ok(eBoss.kills <= 10 && eBoss.coins <= 20, `early-exit kills/coins capped (kills=${eBoss.kills}, coins=${eBoss.coins})`);
+ok(eBoss.kills === cap10 && eBoss.coins <= 20, `early-exit kills/coins capped (kills=${eBoss.kills}, coins=${eBoss.coins})`);
 const s3 = await runStart({}, ctx(1));
 const e3 = await runEnd({ token: s3.token, seconds: 300, kills: 50, bossKills: 0, score: 1000 }, ctx(1));
 ok(e3.seconds < 300, 'claimed time beyond wall clock is clamped');

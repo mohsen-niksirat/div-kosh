@@ -8,13 +8,17 @@ export function dayKey(d = new Date()) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-/** Monday-based ISO week key 'YYYY-MM-DD' (the Monday), from a Date or a day key. */
+/**
+ * Saturday-anchored Persian week key 'sat-YYYY-MM-DD' (matches web/src/core/time.js).
+ * Rolls over every Saturday 00:00 UTC.
+ */
 export function weekKey(input = new Date()) {
-  const d = typeof input === 'string' ? new Date(`${input}T00:00:00Z`) : input;
+  const raw = typeof input === 'string' && input.startsWith('sat-') ? input.slice(4) : input;
+  const d = typeof raw === 'string' ? new Date(`${raw}T00:00:00Z`) : raw;
   const day = d.getUTCDay(); // 0 Sun .. 6 Sat
-  const diff = (day + 6) % 7; // days since Monday
-  const monday = new Date(d.getTime() - diff * DAY_MS);
-  return dayKey(monday);
+  const diff = (day + 1) % 7; // days since Saturday
+  const saturday = new Date(d.getTime() - diff * DAY_MS);
+  return `sat-${dayKey(saturday)}`;
 }
 
 /**

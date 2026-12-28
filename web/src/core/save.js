@@ -4,7 +4,23 @@
 // Schema v2 adds `history` (last 20 runs) and `personalBests`. Old v1 data
 // under 'divkosh.save.v1' is migrated losslessly on load.
 
-import { defaultStreak, cleanStreak, liveCurrent, streakKey } from '../game/streak.js';
+import { defaultStreak, cleanStreak, liveCurrent, dayKeyFromDate } from './time.js';
+
+const FORBIDDEN_META_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeMeta(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_META_KEYS.has(key)) continue;
+    const v = raw[key];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) continue;
+    const intVal = Math.floor(v);
+    if (intVal !== v) continue;
+    out[key] = Math.min(intVal, 1000);
+  }
+  return out;
+}
 
 export const KEY = 'divkosh.save.v2';
 export const LEGACY_KEY = 'divkosh.save.v1';
@@ -25,7 +41,7 @@ const DEFAULT_SAVE = {
   history: [],
   personalBests: { score: 0, kills: 0, time: 0, won: false },
   // daily streak + weekly reward (game/streak.js); claims pay into `coins`
-  streak: null, // filled with defaultStreak() below — a fresh object per save
+  streak: null, // filled with defaultStreak() below: a fresh object per save
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -91,7 +107,7 @@ function cleanBests(pb, save) {
  */
 export function migrateSave(parsed) {
   const src = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  const meta = { ...(src.meta || {}) };
+  const meta = sanitizeMeta(src.meta);
   const num = (v) => Math.max(0, Number(v) || 0);
   const out = {
     ...DEFAULT_SAVE,
@@ -117,7 +133,7 @@ export function migrateSave(parsed) {
 /**
  * Pure: append a run to `save.history` (capped at HISTORY_LIMIT, best first)
  * and raise `save.personalBests`. Mutates and returns `save`; does not touch
- * storage — the caller decides when to write.
+ * storage: the caller decides when to write.
  */
 export function recordRun(save, run) {
   if (!save || typeof save !== 'object') return save;
@@ -168,7 +184,7 @@ export function loadSave() {
     if (!current && !legacy) return migrateSave(null);
     if (current && !legacy) return migrateSave(current);
     if (!current && legacy) return migrateSave(legacy);
-    // both exist: lossless merge — higher counters win, history union
+    // both exist: lossless merge: higher counters win, history union
     const a = migrateSave(current);
     const b = migrateSave(legacy);
     const merged = { ...a };
@@ -190,7 +206,7 @@ export function loadSave() {
     merged.bestScore = Math.max(merged.bestScore, merged.personalBests.score);
     merged.bestTime = Math.max(merged.bestTime, merged.personalBests.time);
     // streak: keep the save whose chain is still live with more days, else the more recent lastDay
-    const today = streakKey();
+    const today = dayKeyFromDate();
     const curA = liveCurrent(a.streak, today);
     const curB = liveCurrent(b.streak, today);
     if (curB > curA || (curB === curA && (b.streak.lastDay || '') > (a.streak.lastDay || ''))) {
@@ -207,6 +223,6 @@ export function writeSave(save) {
     localStorage.setItem(KEY, JSON.stringify(save));
     localStorage.removeItem(LEGACY_KEY);
   } catch {
-    // storage unavailable — progress lives for this session only
+    // storage unavailable: progress lives for this session only
   }
 }

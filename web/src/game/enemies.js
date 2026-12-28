@@ -1,8 +1,9 @@
 // Enemy behaviours: chase, ranged keep-distance, exploder, and boss patterns.
 
 import { TAU } from '../core/engine.js';
-import { damageEnemy, spawnEnemy, emit, burst, nearestEnemy } from './world.js';
+import { killEnemy, spawnEnemy, emit, burst } from './world.js';
 import { hurtHero } from './hero.js';
+import { waveFor } from './waves.js';
 
 function moveTowards(e, tx, ty, speed, dt) {
   const dx = tx - e.x;
@@ -41,18 +42,23 @@ export function updateEnemies(world, dt, data) {
     else if (e.flank) updateFlanker(world, e, dt, d);
     else moveTowards(e, h.x, h.y, e.speed, dt);
 
-    // Boss summons + shockwave
+    // Boss summons + shockwave (respect wave maxEnemies + small explicit boss headroom)
     if (e.summon) {
       e.summon.timer -= dt;
       if (e.summon.timer <= 0) {
         e.summon.timer = e.summon.cooldown;
         const def = data.enemies[e.summon.enemy];
-        for (let i = 0; i < e.summon.count; i++) {
-          const a = (i / e.summon.count) * TAU;
+        const cap = (waveFor(world.waves, world.time).cfg?.maxEnemies ?? 100) + 4;
+        const slots = Math.max(0, cap - world.enemies.length);
+        const count = Math.min(e.summon.count, slots);
+        for (let i = 0; i < count; i++) {
+          const a = (i / Math.max(1, count)) * TAU;
           spawnEnemy(world, def, e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60);
         }
-        burst(world, e.x, e.y, e.def.color, 14, 200);
-        emit(world, 'summon', { name: e.def.name });
+        if (count > 0) {
+          burst(world, e.x, e.y, e.def.color, 14, 200);
+          emit(world, 'summon', { name: e.def.name });
+        }
       }
     }
     if (e.shockwave) updateShockwave(world, e, dt, data);
@@ -82,7 +88,7 @@ function updateBomber(world, e, dt, d, nx, ny, data) {
     x.fuse -= dt;
     if (x.fuse <= 0) {
       e.dead = true;
-      world.kills++;
+      // Self-destruct is not counted as a player kill (no phantom XP/score/coin drift).
       world.shake = 0.4;
       burst(world, e.x, e.y, '#fb923c', 24, 260);
       emit(world, 'explode', { x: e.x, y: e.y, r: x.blastRadius });
@@ -91,7 +97,17 @@ function updateBomber(world, e, dt, d, nx, ny, data) {
       for (const o of world.enemies) {
         if (o === e || o.dead) continue;
         const dd = Math.hypot(o.x - e.x, o.y - e.y);
-        if (dd < x.blastRadius) damageEnemy(world, o, x.blastDamage, data, e.x, e.y, 80);
+        if (dd < x.blastRadius) {
+          // Raw enemy-on-enemy blast damage (never scaled by hero damage multipliers).
+          o.hp -= x.blastDamage;
+          o.flash = 0.12;
+          if (!o.boss) {
+            const len = dd || 1;
+            o.kbx = ((o.x - e.x) / len) * 80;
+            o.kby = ((o.y - e.y) / len) * 80;
+          }
+          if (o.hp <= 0 && !o.dead) killEnemy(world, o, data);
+        }
       }
     }
     return;
@@ -108,6 +124,9 @@ function updateCharger(world, e, dt, d, nx, ny, data) {
     if (c.timer <= 0 && d < 420) {
       c.state = 'windup';
       c.timer = c.windup;
+      // Lock the telegraphed charge direction at windup START so dodging is fair.
+      c.dirX = nx;
+      c.dirY = ny;
       c.vx = 0;
       c.vy = 0;
       emit(world, 'bossWindup', { name: e.def.name });
@@ -117,8 +136,10 @@ function updateCharger(world, e, dt, d, nx, ny, data) {
     if (c.timer <= 0) {
       c.state = 'charge';
       c.timer = c.duration;
-      c.vx = nx * c.speed;
-      c.vy = ny * c.speed;
+      const dxL = c.dirX || c.dirY ? c.dirX : nx;
+      const dyL = c.dirX || c.dirY ? c.dirY : ny;
+      c.vx = dxL * c.speed;
+      c.vy = dyL * c.speed;
     }
   } else {
     c.timer -= dt;

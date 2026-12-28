@@ -11,14 +11,14 @@ const WAVES = {
   bosses: [{ time: 300 }, { time: 600 }],
   summon: { start: 600, cooldown: 14, count: 4 },
   minutes: [
-    { t: 0, spawnEvery: 1.8, maxEnemies: 25 },
-    { t: 45, spawnEvery: 1.3, maxEnemies: 45 },
-    { t: 120, spawnEvery: 1.2, maxEnemies: 70 },
-    { t: 180, spawnEvery: 1.1, maxEnemies: 80 },
-    { t: 240, spawnEvery: 0.95, maxEnemies: 90 },
-    { t: 330, spawnEvery: 0.9, maxEnemies: 100 },
-    { t: 420, spawnEvery: 0.85, maxEnemies: 100 },
-    { t: 510, spawnEvery: 0.8, maxEnemies: 100 },
+    { t: 0, spawnEvery: 1.15, maxEnemies: 30 },
+    { t: 45, spawnEvery: 0.85, maxEnemies: 55 },
+    { t: 120, spawnEvery: 0.74, maxEnemies: 75 },
+    { t: 180, spawnEvery: 0.68, maxEnemies: 80 },
+    { t: 240, spawnEvery: 0.63, maxEnemies: 90 },
+    { t: 330, spawnEvery: 0.6, maxEnemies: 100 },
+    { t: 420, spawnEvery: 0.57, maxEnemies: 100 },
+    { t: 510, spawnEvery: 0.54, maxEnemies: 100 },
   ],
 };
 

@@ -1,8 +1,20 @@
 // Bullets (player + hostile), pickups (xp / coin / heal) and timed effects.
+// Uses in-place compaction loops to avoid per-frame array allocations.
 
 import { dist2 } from '../core/engine.js';
-import { damageEnemy, heroMods, emit } from './world.js';
+import { damageEnemy, heroMods, emit, ARENA_RADIUS } from './world.js';
 import { hurtHero } from './hero.js';
+
+const BULLET_BOUND = ARENA_RADIUS + 800;
+
+function compactInPlace(arr, keep) {
+  if (!arr || !arr.length) return;
+  let w = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (keep(arr[i])) arr[w++] = arr[i];
+  }
+  arr.length = w;
+}
 
 export function updateBullets(world, dt, data) {
   const h = world.hero;
@@ -30,7 +42,7 @@ export function updateBullets(world, dt, data) {
       }
     }
   }
-  world.bullets = world.bullets.filter((b) => b.life > 0 && Math.abs(b.x) < 1400 && Math.abs(b.y) < 1400);
+  compactInPlace(world.bullets, (b) => b.life > 0 && Math.abs(b.x) < BULLET_BOUND && Math.abs(b.y) < BULLET_BOUND);
 }
 
 export function updatePickups(world, dt, data) {
@@ -55,7 +67,7 @@ export function updatePickups(world, dt, data) {
       world.floaters.push({ x: p.x, y: p.y, text: p.kind === 'xp' ? '' : p.kind === 'coin' ? `+${p.value} سکه` : `+${p.value} جان`, t: 0, color: p.kind === 'heal' ? '#4ade80' : '#fbbf24' });
     }
   }
-  world.pickups = world.pickups.filter((p) => !p.taken);
+  compactInPlace(world.pickups, (p) => !p.taken);
 }
 
 export function gainXp(world, value, data) {
@@ -83,21 +95,23 @@ export function addSlashArc(world, { x, y, base, arc, range, dur = 0.2, color = 
 }
 
 export function addDust(world, x, y, count = 3, color = 'rgba(214,193,157,0.42)') {
+  const rnd = world.rng || Math.random;
   const list = (world.dust ||= []);
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const sp = 14 + Math.random() * 28;
-    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 4, r: 2.5 + Math.random() * 3.5, t: 0, life: 0.35 + Math.random() * 0.25, color });
+    const a = rnd() * Math.PI * 2;
+    const sp = 14 + rnd() * 28;
+    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 4, r: 2.5 + rnd() * 3.5, t: 0, life: 0.35 + rnd() * 0.25, color });
   }
   if (list.length > MAX_DUST) list.splice(0, list.length - MAX_DUST);
 }
 
 export function addEmbers(world, x, y, count = 5, color = '#f5c15d') {
+  const rnd = world.rng || Math.random;
   const list = (world.particles ||= []);
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const sp = 55 + Math.random() * 95;
-    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 15, life: 0.28 + Math.random() * 0.25, t: 0, color, r: 1.5 + Math.random() * 2, ember: true });
+    const a = rnd() * Math.PI * 2;
+    const sp = 55 + rnd() * 95;
+    list.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 15, life: 0.28 + rnd() * 0.25, t: 0, color, r: 1.5 + rnd() * 2, ember: true });
   }
   if (list.length > MAX_PARTICLES) list.splice(0, list.length - MAX_PARTICLES);
 }
@@ -110,24 +124,31 @@ export function updateEffects(world, dt) {
     p.vx *= 0.92;
     p.vy *= 0.92;
   }
-  world.particles = world.particles.filter((p) => p.t < p.life);
+  compactInPlace(world.particles, (p) => p.t < p.life);
   if (world.particles.length > MAX_PARTICLES) world.particles.splice(0, world.particles.length - MAX_PARTICLES);
-  for (const d of world.dust || []) {
+
+  const dust = world.dust || (world.dust = []);
+  for (const d of dust) {
     d.t += dt;
     d.x += d.vx * dt;
     d.y += d.vy * dt;
     d.vx *= 0.9;
     d.vy *= 0.9;
   }
-  world.dust = (world.dust || []).filter((d) => d.t < d.life);
+  compactInPlace(dust, (d) => d.t < d.life);
+
   for (const f of world.floaters) {
     f.t += dt;
     f.y -= 32 * dt;
   }
-  world.floaters = world.floaters.filter((f) => f.t < 0.9);
+  compactInPlace(world.floaters, (f) => f.t < 0.9);
   if (world.floaters.length > MAX_FLOATERS) world.floaters.splice(0, world.floaters.length - MAX_FLOATERS);
-  for (const s of world.swings || []) s.t += dt;
-  world.swings = (world.swings || []).filter((s) => s.t < s.dur);
-  for (const a of world.slashArcs || []) a.t += dt;
-  world.slashArcs = (world.slashArcs || []).filter((a) => a.t < a.dur);
+
+  const swings = world.swings || (world.swings = []);
+  for (const s of swings) s.t += dt;
+  compactInPlace(swings, (s) => s.t < s.dur);
+
+  const arcs = world.slashArcs || (world.slashArcs = []);
+  for (const a of arcs) a.t += dt;
+  compactInPlace(arcs, (a) => a.t < a.dur);
 }

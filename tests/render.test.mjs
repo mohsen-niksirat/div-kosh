@@ -160,6 +160,15 @@ ok(nan === 0, 'no NaN coordinates in demon drawing');
     ok(ops > 15, `portrait draws for ${id} (${ops} ops)`);
   }
 
+  // Phase 3: spear projectile renders elongated shaft + leaf spearhead
+  const spearWorld = {
+    ...world,
+    bullets: [{ x: 40, y: 0, vx: 900, vy: 0, r: 5, dmg: 33, life: 0.1, pierce: 99, hostile: false, color: '#7dd3fc', shape: 'spear', len: 30, angle: 0 }],
+  };
+  ops = 0;
+  renderer.draw(spearWorld, 0, { x: 0, y: 0, zoom: 1 }, null);
+  ok(ops > 30, `renderer draws spear projectile (${ops} ops)`);
+
   // Phase 2: upcomingBoss helper
   const testWaves = { bosses: [{ time: 300, boss: 'div_sepid' }, { time: 600, boss: 'akvan' }] };
   ok(upcomingBoss(testWaves, 298, 1.5) === null, 'upcomingBoss null before lead window');

@@ -249,13 +249,16 @@ function main(data) {
     sfx.setInGame?.(true);
     sfx.setPaused?.(false);
     const cfg = runMode === 'daily' ? dailyOfToday() : null;
-    const hero = cfg && data.heroes[cfg.hero] && isUnlocked(cfg.hero) ? data.heroes[cfg.hero] : heroDef();
-    world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: save.meta });
+    // Daily featured hero loan: allow playing today's featured hero temporarily without unlocking permanently.
+    const hero = cfg && data.heroes[cfg.hero] ? data.heroes[cfg.hero] : heroDef();
+    const runSeed = cfg ? cfg.seed : (Date.now() >>> 0);
+    world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: save.meta, weapons: data.weapons, seed: runSeed });
     const mods = heroMods(world, data);
+    world.hero.baseMaxHp = hero.maxHp;
     world.hero.maxHp = Math.round(hero.maxHp * mods.maxHp);
     world.hero.hp = world.hero.maxHp;
-    addWeapon(world, hero.startWeapon);
-    if (save.meta.second_weapon) addWeapon(world, 'bow');
+    addWeapon(world, hero.startWeapon, data.weapons?.[hero.startWeapon] || null);
+    if (save.meta.second_weapon) addWeapon(world, 'bow', data.weapons?.bow || null);
     dailyCfg = cfg;
     if (cfg) applyDaily(world, cfg);
     coinsEarned = 0;
@@ -348,7 +351,9 @@ function main(data) {
     const cfg = dailyCfg;
     dailyCfg = null;
     const mult = cfg ? cfg.modifiers.scoreMult : 1;
-    coinsEarned = Math.round(w.coins * mult * (1 + (save.meta.greed || 0) * 0.1));
+    const greedDef = data?.meta?.upgrades?.find((u) => u.id === 'greed');
+    const greedRate = Number.isFinite(greedDef?.value) ? greedDef.value : 0.1;
+    coinsEarned = Math.round(w.coins * mult * (1 + (save.meta.greed || 0) * greedRate));
     const isBest = score > save.bestScore;
     save.coins += coinsEarned;
     save.runs++;

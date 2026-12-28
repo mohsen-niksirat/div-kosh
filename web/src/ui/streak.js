@@ -54,8 +54,14 @@ const CSS = `
 }
 `;
 
-/** Monday to Sunday, as the reward week (ISO, Monday-start) is counted. */
-const DAY_NAMES = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'];
+/** Saturday to Friday (Persian week order, UTC Saturday start). */
+const DAY_NAMES = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'];
+
+function satIndexOf(key) {
+  const [y, m, d] = String(key).split('-').map(Number);
+  const utcDay = new Date(Date.UTC(y, (m || 1) - 1, d || 1)).getUTCDay();
+  return (utcDay + 1) % 7;
+}
 
 function fa(n) {
   return Number(n || 0).toLocaleString('fa-IR');
@@ -77,12 +83,12 @@ function ensureStyle(doc) {
 function build(save, key) {
   const st = streakState(save, key);
   const current = liveCurrent(st, key);
-  const wk = weekKey(key) || key;
-  const todayIdx = Math.max(0, weekdayIndex(key));
+  const todayIdx = satIndexOf(key);
+  const satStart = shiftKey(key, -todayIdx);
   const played = new Set(Array.isArray(st.week.days) ? st.week.days : []);
 
   const days = DAY_NAMES.map((name, i) => {
-    const dayKey = shiftKey(wk, i);
+    const dayKey = shiftKey(satStart, i);
     const cls = ['st-day'];
     if (played.has(dayKey)) cls.push('is-played');
     if (i === todayIdx) cls.push('is-today');
