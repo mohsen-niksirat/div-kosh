@@ -4,8 +4,27 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0d0b10" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="دیوکُش" />
   <title>دیوکُش: نبرد رستم با دیوان</title>
   <meta name="description" content="بازی آرکید دیوکُش: رستم در برابر موج دیوان شاهنامه. هر دست ۱۰ دقیقه، ارتقای سلاح، رکوردهای محلی و تاریخچه دست‌ها." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./favicon.ico" sizes="32x32" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="fa_IR" />
+  <meta property="og:title" content="دیوکُش: نبرد رستم با دیوان" />
+  <meta property="og:description" content="بازی آرکید دیوکُش: رستم، سهراب و گردآفرید در برابر موج دیوان شاهنامه." />
+  <meta property="og:image" content="https://mohsen-niksirat.github.io/div-kosh/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="دیوکُش: نبرد رستم با دیوان" />
+  <meta name="twitter:description" content="بازی آرکید دیوکُش: رستم، سهراب و گردآفرید در برابر موج دیوان شاهنامه." />
+  <meta name="twitter:image" content="https://mohsen-niksirat.github.io/div-kosh/og-image.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -32,10 +51,16 @@
         <div id="home-error" class="home-error" role="alert" hidden></div>
 
         <div id="home-topbar" class="home-topbar">
-          <div class="home-coin-pill" aria-label="سکه‌های شما">
-            <svg class="ico ico-coin" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5" fill="#f5c15d" stroke="#7d4f0a" stroke-width="1.3"/><circle cx="8" cy="8" r="4.1" fill="none" stroke="#9f6712" stroke-width="0.9"/><path d="M8 5.2L10 8l-2 2.8L6 8z" fill="#7d4f0a"/></svg>
-            <span class="coin-label">سکه:</span>
-            <strong id="coins">۰</strong>
+          <div class="home-topbar-start">
+            <div class="home-coin-pill" aria-label="سکه‌های شما">
+              <svg class="ico ico-coin" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5" fill="#f5c15d" stroke="#7d4f0a" stroke-width="1.3"/><circle cx="8" cy="8" r="4.1" fill="none" stroke="#9f6712" stroke-width="0.9"/><path d="M8 5.2L10 8l-2 2.8L6 8z" fill="#7d4f0a"/></svg>
+              <span class="coin-label">سکه:</span>
+              <strong id="coins">۰</strong>
+            </div>
+            <span id="golden-hands-badge" class="golden-hands-badge" title="دست طلایی فعال: سکه‌ی هر دست دو برابر" hidden>
+              <svg class="ico ico-coin" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5" fill="#f5c15d" stroke="#7d4f0a" stroke-width="1.3"/><path d="M8 5.2L10 8l-2 2.8L6 8z" fill="#7d4f0a"/></svg>
+              <span>۲×</span>
+            </span>
           </div>
           <button type="button" id="btn-sound" class="btn small" aria-pressed="true">صدا</button>
         </div>
@@ -73,6 +98,7 @@
         <section role="tabpanel" id="panel-meta" aria-labelledby="tab-meta" class="home-panel" hidden>
           <h2 class="section-title">ارتقای دائمی</h2>
           <div id="meta-list" class="meta-list"></div>
+          <section id="shop-section" class="shop-section" aria-label="فروشگاه ستاره"></section>
         </section>
 
         <!-- TAB 3: QUESTS & STREAK -->
@@ -123,6 +149,7 @@
           <h2 id="levelup-title">ارتقا</h2>
           <p>یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)</p>
           <div id="levelup-choices" class="choices"></div>
+          <button type="button" id="btn-reroll" class="btn small btn-reroll" hidden>تعویض انتخاب‌ها</button>
         </div>
       </div>
       <div id="modal-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>

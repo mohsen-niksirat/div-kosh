@@ -138,8 +138,8 @@ ok(g.maxHp === 190 && g.speed === 110 && g.radius === 15, 'gordafarid is a 190hp
 ok(g.color === '#ec4899', 'gordafarid color is #ec4899');
 ok(g.startWeapon === 'lanceshield', 'gordafarid starts with the lance+shield');
 ok(g.special.id === 'whirl', 'special id is whirl');
-ok(g.special.charges === 2 && g.special.duration === 4, 'whirl: 2 charges, 4 seconds');
-ok(g.special.damage === 30 && g.special.damageTaken === 0.5, 'whirl: 30 contact damage, half damage taken');
+ok(g.special.charges === 2 && g.special.duration === 5.5, 'whirl: 2 charges, 5.5 seconds');
+ok(g.special.damage === 40 && g.special.damageTaken === 0.25, 'whirl: 40 contact damage, 75% damage reduction');
 
 const lance = data.weapons.lanceshield;
 ok(lance.kind === 'lance-shield', 'lance kind is lance-shield');
@@ -194,11 +194,12 @@ ok(t.hero.whirl.charges === 1, 'one charge was used');
 ok(activateShield(t) === false, 'cannot activate while already active');
   t.hero.invuln = 0;
   const hp0 = t.hero.hp;
-  hurtHero(t, 20, data, -30, 0); // from behind: only the whirl halving applies
-  ok(Math.abs(t.hero.hp - (hp0 - 10)) < 1e-9, 'whirl halves damage (20 -> 10)');
+  hurtHero(t, 20, data, -30, 0); // from behind: only the whirl reduction applies
+  const expectedHp = hp0 - 20 * g.special.damageTaken;
+  ok(Math.abs(t.hero.hp - expectedHp) < 1e-9, `whirl reduces damage (20 -> ${20 * g.special.damageTaken})`);
   ok(t.hero.hp < hp0, 'whirl grants no invulnerability');
-  for (let i = 0; i < 61 * 4; i++) stepWorld(t, 1 / 60, data, { active: false, x: 0, y: 0, keys: null });
-  ok(t.hero.whirl.active === false, 'whirl ends after ~4 seconds');
+  for (let i = 0; i < 61 * 6; i++) stepWorld(t, 1 / 60, data, { active: false, x: 0, y: 0, keys: null });
+  ok(t.hero.whirl.active === false, 'whirl ends after ~5.5 seconds');
   ok(t.hero.whirl.cooldown > 0, 'cooldown starts after the whirl');
 }
 
@@ -236,7 +237,7 @@ ok(activateShield(t) === false, 'cannot activate while already active');
   ok(sim.kills > 0, 'gordafarid kills enemies with the lance');
   ok(sim.stats.damageDealt > 0, 'gordafarid deals damage');
   ok(sim.hero.whirl.charges >= 0, 'whirl charges never go negative');
-  ok(shieldUses >= 1 && shieldUses <= 2, 'whirl is used 1-2 times in 60s (2 charges, 8s cooldown)', shieldUses);
+  ok(shieldUses >= 1 && shieldUses <= 2, 'whirl is used 1-2 times in 60s (2 charges, 6s cooldown)', shieldUses);
   ok(sim.hero.whirl.charges === Math.max(0, 2 - shieldUses), 'charges match the number of whirl uses');
 }
 

@@ -1,0 +1,9 @@
+{
+  "currency": "XTR",
+  "items": [
+    { "id": "golden_hands", "title": "دست طلایی", "desc": "۲ برابر سکه در تمام دست‌ها", "stars": 50, "kind": "golden_hands", "value": 1 },
+    { "id": "rerolls_pack", "title": "بسته‌ی بازچینی", "desc": "۵ بار بازچینی انتخاب ارتقا", "stars": 30, "kind": "rerolls", "value": 5 },
+    { "id": "coin_pouch_small", "title": "کیسه‌ی سکه کوچک", "desc": "۲۵۰ سکه‌ی بازی برای ارتقای دائمی", "stars": 20, "kind": "coins", "value": 250 },
+    { "id": "coin_pouch_big", "title": "کیسه‌ی سکه بزرگ", "desc": "۸۰۰ سکه‌ی بازی برای ارتقای دائمی", "stars": 55, "kind": "coins", "value": 800 }
+  ]
+}

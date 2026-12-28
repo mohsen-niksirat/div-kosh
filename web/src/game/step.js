@@ -151,3 +151,24 @@ export function applyChoice(world, choice, data) {
   }
   world.pendingLevelUps = Math.max(0, world.pendingLevelUps - 1);
 }
+
+/**
+ * Spend one reroll token to roll fresh level-up choices via world.rng.
+ * Returns null when no reroll tokens remain. Avoids returning the exact same
+ * set of choice keys when alternatives exist.
+ */
+export function rerollChoices(world, data, currentChoices = [], rng = world.rng || Math.random) {
+  if (!world || !(world.rerolls > 0)) return null;
+  world.rerolls = Math.max(0, world.rerolls - 1);
+  const sig = (list) =>
+    (Array.isArray(list) ? list : [])
+      .map((c) => `${c.type}:${c.id}`)
+      .sort()
+      .join('|');
+  const prevSig = sig(currentChoices);
+  let next = rollChoices(world, data, rng);
+  for (let attempt = 0; attempt < 5 && prevSig && sig(next) === prevSig; attempt++) {
+    next = rollChoices(world, data, rng);
+  }
+  return next;
+}

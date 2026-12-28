@@ -261,4 +261,29 @@ function run(seconds, { useFury = true } = {}) {
   assert(wb.kills === 0 && (h0 - bystander.hp) === data.enemies.div_bomber.exploder.blastDamage, 'bomber self-destruct skips kill inflation and hero damage mult');
 }
 
+// 9. Phase 4 invariants: goldenHands 2x coins, rerollChoices token spend, save.js sanitization
+{
+  const { killEnemy, spawnEnemy } = await import('../web/src/game/world.js');
+  const { rerollChoices } = await import('../web/src/game/step.js');
+  const { migrateSave } = await import('../web/src/core/save.js');
+
+  const wNorm = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, goldenHands: false, seed: 7 });
+  const wGold = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, goldenHands: true, rerolls: 2, seed: 7 });
+  killEnemy(wNorm, spawnEnemy(wNorm, data.enemies.div_heavy, 50, 0), data);
+  killEnemy(wGold, spawnEnemy(wGold, data.enemies.div_heavy, 50, 0), data);
+  assert(wGold.coins === wNorm.coins * 2 && wGold.coins > 0, 'goldenHands doubles dropped run coins');
+
+  addWeapon(wGold, 'mace', data.weapons.mace);
+  const first = rollChoices(wGold, data);
+  const second = rerollChoices(wGold, data, first);
+  assert(Array.isArray(second) && second.length === 3 && wGold.rerolls === 1, 'rerollChoices consumes 1 token and rolls 3 choices');
+  assert(rerollChoices(wGold, data, second) !== null && wGold.rerolls === 0, 'second reroll consumes last token');
+  assert(rerollChoices(wGold, data, second) === null && wGold.rerolls === 0, 'rerollChoices returns null at 0 tokens');
+
+  const sClean = migrateSave({ goldenHands: 1, rerolls: 4.9 });
+  assert(sClean.goldenHands === true && sClean.rerolls === 4, 'migrateSave preserves/sanitizes goldenHands and rerolls');
+  const sMeta = migrateSave({ meta: { golden_hands: 1 }, rerolls: -3 });
+  assert(sMeta.goldenHands === true && sMeta.rerolls === 0, 'migrateSave syncs meta.golden_hands and clamps negative rerolls');
+}
+
 console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nAll tests passed');

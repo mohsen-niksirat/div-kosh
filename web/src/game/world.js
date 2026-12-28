@@ -5,7 +5,7 @@ import { TAU, makeRng } from '../core/engine.js';
 export const ARENA_RADIUS = 720; // single source of truth for world boundary & renderer
 export const MAX_PICKUPS = 160; // cap XP gems by merging into the nearest orb
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, seed = Date.now() }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now() }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const startWeaponDef = weapons?.[hero.startWeapon] || null;
   const startFrontReduce = Number(startWeaponDef?.frontReduce) > 0 ? Number(startWeaponDef.frontReduce) : 0;
@@ -89,6 +89,8 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, seed 
     kills: 0,
     score: 0,
     coins: 0,
+    goldenHands: Boolean(goldenHands),
+    rerolls: Math.max(0, Math.floor(Number(rerolls) || 0)),
     bossKills: 0,
     bossesSpawned: [],
     spawnTimer: 0,
@@ -253,7 +255,8 @@ export function killEnemy(world, e, data) {
   e.dead = true;
   world.kills++;
   world.score += e.def.score;
-  const coins = e.boss ? 25 : e.def.xp >= 4 ? 2 : 1;
+  const baseCoins = e.boss ? 25 : e.def.xp >= 4 ? 2 : 1;
+  const coins = world.goldenHands ? baseCoins * 2 : baseCoins;
   world.coins += coins;
   for (let i = 0; i < (e.boss ? 12 : Math.min(4, e.def.xp)); i++) {
     const a = rnd() * TAU;

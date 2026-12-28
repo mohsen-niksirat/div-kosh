@@ -3,12 +3,13 @@
 import { startLoop, createPointer, keyboard } from './core/engine.js';
 import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
-import { stepWorld, rollChoices, applyChoice } from './game/step.js';
+import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.js';
 import { activateFury, activateCharge, activateShield } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
 import { createCamera, updateCamera } from './render/camera.js';
 import { drawHeroPortrait } from './render/heroes.js';
 import { createNav } from './core/nav.js';
+import { initTelegram } from './core/tg.js';
 import { createUI } from './ui/ui.js';
 import { initAudio, sfx } from './core/audio.js';
 import { getDailyKey, getDailyConfig, applyDaily, dailyScore } from './game/daily.js';
@@ -34,6 +35,7 @@ const INDEX = [
   'upgrades.json',
   'meta.json',
   'daily.json',
+  'shop.json',
   'heroes/gordafarid.json',
 ];
 
@@ -68,7 +70,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -79,8 +81,13 @@ async function loadData() {
   return data;
 }
 
-function main(data) {
+async function main(data) {
   const save = loadSave();
+  const tg = await initTelegram();
+  const tgAvailable = Boolean(tg?.available);
+  let activeRunToken = null;
+  let activeMode = 'normal';
+
   const canvas = document.getElementById('game');
   const renderer = createRenderer(canvas);
   const camera = createCamera(0, 0);
@@ -188,6 +195,27 @@ function main(data) {
     onPlay: startRun,
     onPauseToggle: () => togglePause(),
     renderHeroPortrait: renderHeroPortraitCanvas,
+    tgAvailable,
+    shop: data.shop?.items || [],
+    onShopBuy: tgAvailable
+      ? async (itemId) => {
+          const inv = await tg.shopInvoice(itemId);
+          const status = await tg.openInvoice(inv?.url);
+          if (status === 'paid') {
+            try {
+              const profile = await tg.me();
+              syncProfile(profile);
+              ui.renderHome();
+            } catch {
+              /* profile refreshes next load */
+            }
+          }
+          return status;
+        }
+      : null,
+    onLoadLeaderboard: tgAvailable
+      ? (scope = 'weekly', mode = 'normal') => tg.leaderboard({ scope, mode })
+      : null,
     onHome: () => {
       clearResultTimer();
       paused = false;
@@ -217,6 +245,29 @@ function main(data) {
   ui.show('home');
   ui.renderHome();
   showTutorialOnce();
+
+  function syncProfile(res) {
+    const u = res?.user;
+    if (!u) return;
+    if (Number.isFinite(u.coins)) save.coins = Math.max(0, Math.floor(u.coins));
+    if (u.meta && typeof u.meta === 'object') save.meta = { ...save.meta, ...u.meta };
+    if (u.goldenHands || u.meta?.golden_hands) save.goldenHands = true;
+    if (Number.isFinite(u.rerolls)) save.rerolls = Math.max(0, Math.floor(u.rerolls));
+    if (Number.isFinite(u.bestScore)) save.bestScore = Math.max(save.bestScore, u.bestScore);
+    if (Number.isFinite(u.bestTime)) save.bestTime = Math.max(save.bestTime, u.bestTime);
+    writeSave(save);
+  }
+
+  if (tgAvailable) {
+    tg.me()
+      .then((res) => {
+        syncProfile(res);
+        if (nav.current() === 'home') ui.renderHome();
+      })
+      .catch(() => {
+        /* offline or unauthorized: stay on local save seamlessly */
+      });
+  }
   const dailyBtn = document.getElementById('btn-daily');
   if (dailyBtn) {
     const d = dailyOfToday();
@@ -251,8 +302,28 @@ function main(data) {
     const cfg = runMode === 'daily' ? dailyOfToday() : null;
     // Daily featured hero loan: allow playing today's featured hero temporarily without unlocking permanently.
     const hero = cfg && data.heroes[cfg.hero] ? data.heroes[cfg.hero] : heroDef();
+    activeMode = runMode;
+    activeRunToken = null;
     const runSeed = cfg ? cfg.seed : (Date.now() >>> 0);
-    world = createWorld({ hero, waves: data.waves, upgrades: data.upgrades, meta: save.meta, weapons: data.weapons, seed: runSeed });
+    world = createWorld({
+      hero,
+      waves: data.waves,
+      upgrades: data.upgrades,
+      meta: save.meta,
+      weapons: data.weapons,
+      goldenHands: save.goldenHands,
+      rerolls: save.rerolls,
+      seed: runSeed,
+    });
+    if (tgAvailable) {
+      tg.runStart({ mode: runMode, heroId: hero.id })
+        .then((res) => {
+          if (res?.token) activeRunToken = res.token;
+        })
+        .catch(() => {
+          activeRunToken = null;
+        });
+    }
     const mods = heroMods(world, data);
     world.hero.baseMaxHp = hero.maxHp;
     world.hero.maxHp = Math.round(hero.maxHp * mods.maxHp);
@@ -282,7 +353,17 @@ function main(data) {
           (async () => {
             try {
               while (world && world.pendingLevelUps > 0 && !world.over) {
-                const choice = await ui.choose(rollChoices(world, data));
+                const currentChoices = rollChoices(world, data);
+                const choice = await ui.choose(currentChoices, {
+                  rerolls: world.rerolls,
+                  onReroll: (shown) => {
+                    const next = rerollChoices(world, data, shown);
+                    if (!next) return null;
+                    save.rerolls = world.rerolls;
+                    writeSave(save);
+                    return { choices: next, rerolls: world.rerolls };
+                  },
+                });
                 if (!world || world.over) break;
                 applyChoice(world, choice, data);
               }
@@ -360,6 +441,26 @@ function main(data) {
     save.totalKills += w.kills;
     if (isBest) save.bestScore = score;
     if (w.time > save.bestTime) save.bestTime = w.time;
+    const token = activeRunToken;
+    activeRunToken = null;
+    if (tgAvailable && token) {
+      tg.runEnd({
+        token,
+        seconds: Math.floor(w.time),
+        kills: w.kills,
+        bossKills: w.bossKills,
+        score,
+        mode: activeMode,
+      })
+        .then((res) => {
+          if (res?.ok && Number.isFinite(res.coins)) {
+            ui.renderHome();
+          }
+        })
+        .catch(() => {
+          /* keep local result intact when offline */
+        });
+    }
     writeSave(save);
     clearResultTimer();
     resultTimer = setTimeout(() => {

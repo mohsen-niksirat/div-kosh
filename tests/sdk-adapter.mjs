@@ -1,5 +1,6 @@
 // Local adapter: executes the subset of sdk/db queries the backend uses, against
-// a real SQLite file (node:sqlite). The table DSL/operators live in sdk-stub.mjs.
+// a real SQLite file (node:sqlite), including UNIQUE indexes, onConflictDoNothing,
+// RETURNING clauses, and atomic sql`...` update expressions.
 
 import { DatabaseSync } from 'node:sqlite';
 
@@ -22,18 +23,27 @@ export function createSdk({ dbPath = ':memory:' } = {}) {
       return d;
     });
     sqlite.exec(`CREATE TABLE IF NOT EXISTS ${name} (${colDefs.join(', ')})`);
+    for (const idx of t.indexes || []) {
+      const cols = (idx.cols || []).map((c) => colName(c)).filter(Boolean);
+      if (!cols.length || !idx.name) continue;
+      sqlite.exec(`CREATE ${idx.unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS ${idx.name} ON ${name} (${cols.join(', ')})`);
+    }
     return name;
   }
+
+  const toDbVal = (c, v) =>
+    typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'object' && v !== null && !v.__raw ? JSON.stringify(v) : v;
 
   const toDb = (t, obj) => {
     const out = {};
     for (const [k, v] of Object.entries(obj)) {
       const c = t.cols[k];
       if (!c) continue;
-      out[c.name] = typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'object' && v !== null ? JSON.stringify(v) : v;
+      out[c.name] = toDbVal(c, v);
     }
     return out;
   };
+
   /** Map a raw SQLite row (db column names) back to the table's property names. */
   const fromDb = (t, row) => {
     if (!row || !t?.cols) return row;
@@ -43,11 +53,10 @@ export function createSdk({ dbPath = ':memory:' } = {}) {
     return out;
   };
 
-  // Build a SQL fragment (+params) from the operator objects produced by sdk-stub.
   function expr(x, params) {
     if (x == null) return null;
     if (typeof x !== 'object') return String(x);
-    if (x.name || x.__col) return colName(x); // a column reference
+    if (x.name || x.__col) return colName(x);
     if (x.__raw) {
       params.push(...x.params);
       return x.sql;
@@ -59,8 +68,16 @@ export function createSdk({ dbPath = ':memory:' } = {}) {
       params.push(x.right);
       return `${colName(x.left)} ${x.op} ?`;
     }
-    if (x.__col) return x.__col;
     return null;
+  }
+
+  function buildReturning(t, retSpec) {
+    if (!retSpec) return { sql: '', mapRow: null };
+    if (retSpec === '*') {
+      return { sql: ' RETURNING *', mapRow: (r) => fromDb(t, r) };
+    }
+    const cols = Object.entries(retSpec).map(([alias, v]) => `${colName(v)} AS ${alias}`);
+    return { sql: ` RETURNING ${cols.join(', ')}`, mapRow: (r) => ({ ...r }) };
   }
 
   class Query {
@@ -72,6 +89,8 @@ export function createSdk({ dbPath = ':memory:' } = {}) {
       this.limitN = null;
       this.groupCols = [];
       this.joins = [];
+      this._ignoreConflict = false;
+      this._returning = null;
     }
     select(cols) {
       this.op = 'select';
@@ -97,7 +116,14 @@ export function createSdk({ dbPath = ':memory:' } = {}) {
       this.tbl = t;
       return this;
     }
-    /** Build this query as a sub-select string (used by rankOf's derived table). */
+    onConflictDoNothing() {
+      this._ignoreConflict = true;
+      return this;
+    }
+    returning(cols) {
+      this._returning = cols || '*';
+      return this;
+    }
     toSubquery(params) {
       const name = ensureTable(this.tbl);
       let selectExpr = '*';
@@ -162,23 +188,56 @@ export function createSdk({ dbPath = ':memory:' } = {}) {
         ensureTable(this.tbl);
         const d = toDb(this.tbl, this.vals);
         const cols = Object.keys(d);
-        sqlite.prepare(`INSERT INTO ${tableName(this.tbl)} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`).run(...Object.values(d));
+        const ret = buildReturning(this.tbl, this._returning);
+        const verb = this._ignoreConflict ? 'INSERT OR IGNORE' : 'INSERT';
+        const q = `${verb} INTO ${tableName(this.tbl)} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})${ret.sql}`;
+        const stmt = sqlite.prepare(q);
+        if (this._returning) {
+          const rows = stmt.all(...Object.values(d));
+          return rows.map(ret.mapRow);
+        }
+        stmt.run(...Object.values(d));
         return [];
       }
       if (this.op === 'update') {
         ensureTable(this.tbl);
-        const d = toDb(this.tbl, this.setVals);
-        const sets = Object.keys(d).map((k) => `${k} = ?`).join(', ');
-        const params = [];
-        const w = this.whereParts.map((p) => expr(p, params)).filter(Boolean).join(' AND ');
-        sqlite.prepare(`UPDATE ${tableName(this.tbl)} SET ${sets}${w ? ` WHERE ${w}` : ''}`).run(...Object.values(d), ...params);
+        const setParts = [];
+        const setParams = [];
+        for (const [k, v] of Object.entries(this.setVals)) {
+          const c = this.tbl.cols[k];
+          if (!c) continue;
+          if (v && v.__raw) {
+            setParts.push(`${c.name} = ${v.sql}`);
+            setParams.push(...v.params);
+          } else {
+            setParts.push(`${c.name} = ?`);
+            setParams.push(toDbVal(c, v));
+          }
+        }
+        const whereParams = [];
+        const w = this.whereParts.map((p) => expr(p, whereParams)).filter(Boolean).join(' AND ');
+        const ret = buildReturning(this.tbl, this._returning);
+        const q = `UPDATE ${tableName(this.tbl)} SET ${setParts.join(', ')}${w ? ` WHERE ${w}` : ''}${ret.sql}`;
+        const stmt = sqlite.prepare(q);
+        if (this._returning) {
+          const rows = stmt.all(...setParams, ...whereParams);
+          return rows.map(ret.mapRow);
+        }
+        stmt.run(...setParams, ...whereParams);
         return [];
       }
       if (this.op === 'delete') {
         ensureTable(this.tbl);
-        const params = [];
-        const w = this.whereParts.map((p) => expr(p, params)).filter(Boolean).join(' AND ');
-        sqlite.prepare(`DELETE FROM ${tableName(this.tbl)}${w ? ` WHERE ${w}` : ''}`).run(...params);
+        const whereParams = [];
+        const w = this.whereParts.map((p) => expr(p, whereParams)).filter(Boolean).join(' AND ');
+        const ret = buildReturning(this.tbl, this._returning);
+        const q = `DELETE FROM ${tableName(this.tbl)}${w ? ` WHERE ${w}` : ''}${ret.sql}`;
+        const stmt = sqlite.prepare(q);
+        if (this._returning) {
+          const rows = stmt.all(...whereParams);
+          return rows.map(ret.mapRow);
+        }
+        stmt.run(...whereParams);
         return [];
       }
       const fromObj = this.tbl;
@@ -207,10 +266,8 @@ export function createSdk({ dbPath = ':memory:' } = {}) {
       if (group) q += ` GROUP BY ${group}`;
       if (order) q += ` ORDER BY ${order}`;
       if (this.limitN) q += ` LIMIT ${this.limitN}`;
-      if (process.env.SQL_DEBUG) console.error('SQL:', q, JSON.stringify(params));
       const rows = sqlite.prepare(q).all(...params);
       if (this.selectCols) {
-        // map each selected expression back to its property name (Drizzle semantics)
         const aliasToKey = {};
         for (const [key, v] of Object.entries(this.selectCols)) aliasToKey[v?.alias || key] = key;
         return rows.map((r) => {

@@ -35,12 +35,14 @@ const DEFAULT_SAVE = {
   totalKills: 0,
   runs: 0,
   meta: {}, // id -> level
+  goldenHands: false, // Star perk: 2x coins on every run
+  rerolls: 0, // Star perk: consumable level-up choice rerolls
   seenIntro: false,
   sound: true,
   // best first; each run: { ts, score, kills, time, won, coins, weapons:[{id, level}] }
   history: [],
   personalBests: { score: 0, kills: 0, time: 0, won: false },
-  // daily streak + weekly reward (game/streak.js); claims pay into `coins`
+  // daily streak + weekly reward (core/time.js + game/streak.js); claims pay into `coins`
   streak: null, // filled with defaultStreak() below: a fresh object per save
 };
 DEFAULT_SAVE.streak = defaultStreak();
@@ -113,6 +115,8 @@ export function migrateSave(parsed) {
     ...DEFAULT_SAVE,
     ...src,
     meta,
+    goldenHands: Boolean(src.goldenHands || meta.golden_hands),
+    rerolls: Math.min(1000, Math.floor(num(src.rerolls))),
     version: SCHEMA_VERSION,
     coins: Math.floor(num(src.coins)),
     bestScore: Math.floor(num(src.bestScore)),
@@ -192,6 +196,8 @@ export function loadSave() {
       merged[k] = Math.max(a[k], b[k]);
     }
     merged.meta = { ...b.meta, ...a.meta };
+    merged.goldenHands = Boolean(a.goldenHands || b.goldenHands || merged.meta.golden_hands);
+    merged.rerolls = Math.min(1000, Math.max(a.rerolls || 0, b.rerolls || 0));
     merged.seenIntro = a.seenIntro || b.seenIntro;
     if (typeof a.sound !== 'boolean') merged.sound = b.sound;
     merged.history = cleanHistory([...a.history, ...b.history]);

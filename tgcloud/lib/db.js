@@ -1,16 +1,16 @@
-// Data access for users/runs. Kept separate from endpoints so tests can drive it
-// against a local SQLite adapter with the same queries. Columns are always
-// qualified with their table because users and runs both have tg_id.
+// Data access for users/runs/purchases/openRuns.
+// Uses atomic SQL updates, onConflictDoNothing, and DELETE ... RETURNING so
+// concurrent requests cannot double-spend coins, replay run tokens, or double-credit Stars.
 
 import { db } from 'sdk';
-import { eq, and, sql } from 'sdk/db';
+import { eq, and, gte, lt, sql } from 'sdk/db';
 import { users, runs, purchases, openRuns } from '../schema.js';
-import { nowSec, weekKey } from './rules.js';
+import { nowSec, weekKey, safeParseMeta } from './rules.js';
+
+export { safeParseMeta as parseMeta };
 
 export async function getOrCreateUser(u) {
   const tgId = Number(u.id);
-  const existing = await db.select().from(users).where(eq(users.tgId, tgId)).get();
-  if (existing) return existing;
   const t = nowSec();
   const row = {
     tgId,
@@ -27,22 +27,83 @@ export async function getOrCreateUser(u) {
     createdAt: t,
     updatedAt: t,
   };
-  await db.insert(users).values(row).run();
-  return row;
+  await db.insert(users).values(row).onConflictDoNothing({ target: users.tgId }).run();
+  return (await db.select().from(users).where(eq(users.tgId, tgId)).get()) || row;
 }
 
 export async function updateProfile(tgId, patch) {
   await db.update(users).set({ ...patch, updatedAt: nowSec() }).where(eq(users.tgId, tgId)).run();
 }
 
+/** Atomic end-of-run profile increment (zero read-modify-write coin/stat race). */
+export async function applyRunResult({ tgId, coinsDelta, score, seconds, kills }) {
+  const t = nowSec();
+  const rows = await db
+    .update(users)
+    .set({
+      coins: sql`coins + ${coinsDelta}`,
+      bestScore: sql`max(best_score, ${score})`,
+      bestTime: sql`max(best_time, ${seconds})`,
+      totalKills: sql`total_kills + ${kills}`,
+      runs: sql`runs + 1`,
+      updatedAt: t,
+    })
+    .where(eq(users.tgId, tgId))
+    .returning()
+    .run();
+  return rows[0] || null;
+}
+
+/**
+ * Atomic coin deduction for meta upgrades & hero unlocks.
+ * Refuses with `{ ok: false, reason }` if insufficient coins or already maxed.
+ * If a concurrent purchase raised the level past maxLevel, refunds deducted coins.
+ */
+export async function atomicMetaBuy({ tgId, itemId, price, maxLevel }) {
+  const t = nowSec();
+  const deducted = await db
+    .update(users)
+    .set({ coins: sql`coins - ${price}`, updatedAt: t })
+    .where(and(eq(users.tgId, tgId), gte(users.coins, price)))
+    .returning({ tgId: users.tgId, coins: users.coins, meta: users.meta })
+    .run();
+  if (!deducted.length) {
+    return { ok: false, reason: 'INSUFFICIENT_COINS' };
+  }
+  const row = deducted[0];
+  const meta = safeParseMeta(row.meta);
+  const lv = Math.floor(Number(meta[itemId]) || 0);
+  if (lv >= maxLevel) {
+    await db
+      .update(users)
+      .set({ coins: sql`coins + ${price}`, updatedAt: nowSec() })
+      .where(eq(users.tgId, tgId))
+      .run();
+    return { ok: false, reason: 'MAXED' };
+  }
+  meta[itemId] = lv + 1;
+  await db
+    .update(users)
+    .set({ meta: JSON.stringify(meta), updatedAt: nowSec() })
+    .where(eq(users.tgId, tgId))
+    .run();
+  return { ok: true, level: lv + 1, coins: row.coins, meta };
+}
+
 export async function openRun({ token, tgId, seed, heroId, mode }) {
   await db.insert(openRuns).values({ token, tgId, seed, heroId, mode, startedAt: nowSec() }).run();
 }
 
+/** Remove expired open runs so abandoned sessions never accumulate unboundedly. */
+export async function pruneExpiredOpenRuns(now = nowSec(), ttlSec = 24 * 3600) {
+  await db.delete(openRuns).where(lt(openRuns.startedAt, now - ttlSec)).run();
+}
+
+/** Atomically consume an open run token (single DELETE ... RETURNING). */
 export async function consumeOpenRun(token) {
-  const row = await db.select().from(openRuns).where(eq(openRuns.token, token)).get();
-  if (row) await db.delete(openRuns).where(eq(openRuns.token, token)).run();
-  return row || null;
+  if (!token) return null;
+  const rows = await db.delete(openRuns).where(eq(openRuns.token, token)).returning().run();
+  return rows[0] || null;
 }
 
 export async function insertRun(r) {
@@ -57,16 +118,18 @@ const bestPerUser = (cond) =>
     .where(cond)
     .groupBy(sql`runs.tg_id`);
 
-/** Leaderboard: best run per user for a scope ('weekly' | 'all') and mode. */
+/** Leaderboard: best run per user for a scope ('weekly' | 'all') and mode ('normal' | 'daily'). */
 export async function leaderboard({ scope = 'weekly', mode = 'normal', limit = 50 }) {
+  const m = mode === 'daily' ? 'daily' : 'normal';
   const wk = weekKey();
-  const cond = scope === 'weekly' ? and(eq(runs.mode, mode), eq(runs.weekKey, wk)) : eq(runs.mode, mode);
+  const cond = scope === 'weekly' ? and(eq(runs.mode, m), eq(runs.weekKey, wk)) : eq(runs.mode, m);
   return bestPerUser(cond).orderBy(sql`score DESC`).limit(limit).all();
 }
 
 export async function rankOf(tgId, { scope = 'weekly', mode = 'normal' } = {}) {
+  const m = mode === 'daily' ? 'daily' : 'normal';
   const wk = weekKey();
-  const cond = scope === 'weekly' ? and(eq(runs.mode, mode), eq(runs.weekKey, wk)) : eq(runs.mode, mode);
+  const cond = scope === 'weekly' ? and(eq(runs.mode, m), eq(runs.weekKey, wk)) : eq(runs.mode, m);
   const best = await db.select({ s: sql`max(runs.score)`.as('s') }).from(runs).where(and(cond, eq(runs.tgId, tgId))).get();
   if (!best || best.s == null) return { rank: null, score: 0 };
   const higher = await db
@@ -85,4 +148,43 @@ export async function hasPurchase(chargeId) {
 
 export async function recordPurchase({ tgId, item, stars, chargeId }) {
   await db.insert(purchases).values({ tgId, item, stars, tgPaymentChargeId: chargeId || null, createdAt: nowSec() }).run();
+}
+
+/**
+ * Idempotent Star payment credit protected by uniqueIndex(uidx_purchases_charge).
+ * Returns `{ credited: false }` if this chargeId was already recorded.
+ */
+export async function creditPurchaseAtomic({ tgId, firstName, item, stars, chargeId, kind, value }) {
+  if (!chargeId) return { credited: false };
+  await getOrCreateUser({ id: tgId, first_name: firstName });
+  const inserted = await db
+    .insert(purchases)
+    .values({ tgId, item, stars, tgPaymentChargeId: chargeId, createdAt: nowSec() })
+    .onConflictDoNothing({ target: purchases.tgPaymentChargeId })
+    .returning({ id: purchases.id })
+    .run();
+  if (!inserted.length) return { credited: false };
+
+  if (kind === 'coins') {
+    await db
+      .update(users)
+      .set({ coins: sql`coins + ${value}`, stars: sql`stars + ${stars}`, updatedAt: nowSec() })
+      .where(eq(users.tgId, tgId))
+      .run();
+    return { credited: true };
+  }
+
+  const u = await db.select().from(users).where(eq(users.tgId, tgId)).get();
+  const meta = safeParseMeta(u?.meta);
+  if (kind === 'golden_hands') {
+    meta.golden_hands = 1;
+  } else if (kind === 'rerolls') {
+    meta.rerolls = (meta.rerolls || 0) + value;
+  }
+  await db
+    .update(users)
+    .set({ meta: JSON.stringify(meta), stars: sql`stars + ${stars}`, updatedAt: nowSec() })
+    .where(eq(users.tgId, tgId))
+    .run();
+  return { credited: true, meta };
 }

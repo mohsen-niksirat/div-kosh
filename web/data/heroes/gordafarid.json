@@ -12,9 +12,9 @@
     "id": "whirl",
     "name": "سپر گردان",
     "charges": 2,
-    "damage": 30,
-    "damageTaken": 0.5,
-    "duration": 4,
-    "cooldown": 8
+    "damage": 40,
+    "damageTaken": 0.25,
+    "duration": 5.5,
+    "cooldown": 6
   }
 }

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="دیوکُش">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#2a1f2c"/>
+      <stop offset="55%" stop-color="#17131d"/>
+      <stop offset="100%" stop-color="#0d0b10"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7d88b"/>
+      <stop offset="48%" stop-color="#e5a43a"/>
+      <stop offset="100%" stop-color="#8a560b"/>
+    </linearGradient>
+    <linearGradient id="goldSoft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f5c15d"/>
+      <stop offset="100%" stop-color="#b87616"/>
+    </linearGradient>
+    <radialGradient id="lapis" cx="50%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#4da6ba"/>
+      <stop offset="70%" stop-color="#2a7d91"/>
+      <stop offset="100%" stop-color="#164754"/>
+    </radialGradient>
+    <linearGradient id="shaft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8c5a2b"/>
+      <stop offset="100%" stop-color="#4a2b10"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Solid basalt base for crisp iOS/PWA edges -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+
+  <!-- Subtle outer tazhib corner frame -->
+  <g stroke="#e5a43a" stroke-opacity="0.32" stroke-width="5" fill="none" stroke-linecap="round">
+    <path d="M44 96V44h52"/>
+    <path d="M416 44h52v52"/>
+    <path d="M44 416v52h52"/>
+    <path d="M416 468h52v-52"/>
+  </g>
+
+  <!-- Double-border tazhib medallion (safe zone ~20% margin) -->
+  <circle cx="256" cy="256" r="196" fill="#17131d" stroke="url(#gold)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="172" fill="none" stroke="#9f6712" stroke-width="4" stroke-dasharray="14 10"/>
+  <circle cx="256" cy="256" r="158" fill="#120f17" stroke="url(#goldSoft)" stroke-width="5"/>
+
+  <!-- Eight-point Persian shamseh star in lapis -->
+  <g transform="translate(256 256)">
+    <rect x="-98" y="-98" width="196" height="196" rx="14" fill="url(#lapis)" fill-opacity="0.28" stroke="#4da6ba" stroke-width="6"/>
+    <rect x="-98" y="-98" width="196" height="196" rx="14" transform="rotate(45)" fill="url(#lapis)" fill-opacity="0.38" stroke="url(#gold)" stroke-width="6"/>
+  </g>
+
+  <!-- Cardinal gold diamond studs -->
+  <g fill="#f5c15d" stroke="#5b3806" stroke-width="3">
+    <path d="M256 47l13 13-13 13-13-13z"/>
+    <path d="M256 439l13 13-13 13-13-13z"/>
+    <path d="M47 256l13-13 13 13-13 13z"/>
+    <path d="M439 256l13-13 13 13-13 13z"/>
+  </g>
+
+  <!-- Crossed gurz maces (emblem of Rostam) -->
+  <g transform="translate(256 256)">
+    <!-- Mace 1 (bottom-left to top-right) -->
+    <g transform="rotate(-45)">
+      <rect x="-11" y="-110" width="22" height="226" rx="8" fill="url(#shaft)" stroke="#1a1103" stroke-width="6"/>
+      <rect x="-18" y="88" width="36" height="18" rx="6" fill="url(#gold)" stroke="#1a1103" stroke-width="5"/>
+      <circle cx="0" cy="-90" r="36" fill="url(#gold)" stroke="#1a1103" stroke-width="7"/>
+      <polygon points="0,-142 12,-112 -12,-112" fill="#f7d88b" stroke="#1a1103" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M-35 -90h70M-24 -116l48 52M24 -116l-48 52" stroke="#7d4f0a" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="0" cy="-90" r="11" fill="#efe6d5" stroke="#7d4f0a" stroke-width="4"/>
+    </g>
+
+    <!-- Mace 2 (bottom-right to top-left) -->
+    <g transform="rotate(45)">
+      <rect x="-11" y="-110" width="22" height="226" rx="8" fill="url(#shaft)" stroke="#1a1103" stroke-width="6"/>
+      <rect x="-18" y="88" width="36" height="18" rx="6" fill="url(#gold)" stroke="#1a1103" stroke-width="5"/>
+      <circle cx="0" cy="-90" r="36" fill="url(#gold)" stroke="#1a1103" stroke-width="7"/>
+      <polygon points="0,-142 12,-112 -12,-112" fill="#f7d88b" stroke="#1a1103" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M-35 -90h70M-24 -116l48 52M24 -116l-48 52" stroke="#7d4f0a" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="0" cy="-90" r="11" fill="#efe6d5" stroke="#7d4f0a" stroke-width="4"/>
+    </g>
+
+    <!-- Center glowing saffron jewel -->
+    <path d="M0 -34L28 0 0 34-28 0z" fill="#17131d" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M0 -18L14 0 0 18-14 0z" fill="#f5c15d"/>
+    <circle cx="0" cy="0" r="5" fill="#fff5db"/>
+  </g>
+</svg>

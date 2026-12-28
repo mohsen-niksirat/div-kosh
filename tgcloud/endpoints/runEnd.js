@@ -1,8 +1,8 @@
-// End a run: the server validates duration and caps the score (anti-cheat),
-// recomputes coins, updates the profile and stores the run for the leaderboards.
+// End a run: atomically consumes the run token, validates duration, caps kills/bossKills/score,
+// applies server-authoritative golden_hands 2x coin bonus, and atomically updates profile stats.
 
 import { EndpointError } from 'sdk';
-import { consumeOpenRun, insertRun, updateProfile, getOrCreateUser } from '../lib/db.js';
+import { consumeOpenRun, insertRun, applyRunResult, getOrCreateUser, parseMeta } from '../lib/db.js';
 import { maxPlausibleScore, maxPlausibleKills, maxPlausibleBossKills, coinsForRun, nowSec } from '../lib/rules.js';
 
 // Wave schedule mirrored from web/data/waves.json (edit both together).
@@ -28,9 +28,8 @@ export default async function runEnd(input, ctx) {
   const open = await consumeOpenRun(String(input?.token || ''));
   if (!open || open.tgId !== Number(u.id)) throw new EndpointError('run not found', { code: 'NO_RUN' });
 
-  const elapsed = nowSec() - open.startedAt; // wall-clock seconds since runStart
+  const elapsed = nowSec() - open.startedAt;
   const claimed = Math.min(Math.max(0, Number(input?.seconds) || 0), 660);
-  // A run can't claim more time than actually passed (plus a small clock skew).
   const seconds = Math.min(claimed, elapsed + 5);
   const rawKills = Math.max(0, Math.floor(Number(input?.kills) || 0));
   const rawBossKills = Math.max(0, Math.floor(Number(input?.bossKills) || 0));
@@ -46,17 +45,31 @@ export default async function runEnd(input, ctx) {
   const claimedScore = Math.max(0, Math.floor(Number(input?.score) || 0));
   const score = Math.min(claimedScore, cap);
   const capped = claimedScore > cap || rawKills > maxKills || rawBossKills > bossCap;
-  const coins = coinsForRun({ kills, bossKills, won });
 
-  await insertRun({ tgId: open.tgId, score, kills, time: Math.floor(seconds), won: won ? 1 : 0, bossKills, coins, heroId: open.heroId, mode: open.mode, seed: open.seed });
   const user = await getOrCreateUser(u);
-  await updateProfile(open.tgId, {
-    coins: user.coins + coins,
-    bestScore: Math.max(user.bestScore, score),
-    bestTime: Math.max(user.bestTime, Math.floor(seconds)),
-    totalKills: user.totalKills + kills,
-    runs: user.runs + 1,
+  const meta = parseMeta(user.meta);
+  const goldenHands = Boolean(meta.golden_hands);
+  const coins = coinsForRun({ kills, bossKills, won, goldenHands });
+
+  await insertRun({
+    tgId: open.tgId,
+    score,
+    kills,
+    time: Math.floor(seconds),
+    won: won ? 1 : 0,
+    bossKills,
+    coins,
+    heroId: open.heroId,
+    mode: open.mode,
+    seed: open.seed,
+  });
+  await applyRunResult({
+    tgId: open.tgId,
+    coinsDelta: coins,
+    score,
+    seconds: Math.floor(seconds),
+    kills,
   });
 
-  return { ok: true, score, kills, bossKills, coins, capped, seconds, won };
+  return { ok: true, score, kills, bossKills, coins, capped, seconds, won, goldenHands };
 }

@@ -1,7 +1,9 @@
-// Game rules shared by the backend: week keys, score validation, coin rewards.
-// Mirrors web/src/game/daily.js (same day/week definitions) so client and server agree.
+// Game rules shared by the backend: week keys, score/kill validation, coin rewards,
+// safe metadata sanitization, and compact Telegram Stars payload encoding.
+// Mirrors web/src/core/time.js and web/src/game/daily.js so client and server agree.
 
 export const DAY_MS = 86400000;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** 'YYYY-MM-DD' in UTC. */
 export function dayKey(d = new Date()) {
@@ -23,13 +25,7 @@ export function weekKey(input = new Date()) {
 
 /**
  * Anti-cheat: cumulative upper bound on enemies that can spawn during a run
- * from the wave schedule (NOT capped by concurrent `maxEnemies`, because a fast
- * player kills enemies as they spawn and can exceed the concurrent cap over a
- * full minute segment). Includes boss kills eligible by elapsed time and an
- * optional summon allowance (e.g. Akvan spawning minions after t = 600s).
- *
- * For daily mode, scales wave spawns by the highest daily spawnRate (1.15 in
- * web/data/daily.json).
+ * from the wave schedule (NOT capped by concurrent `maxEnemies`).
  */
 export function maxPlausibleKills({ seconds, waves, mode = 'normal' }) {
   if (!(seconds > 0)) return 0;
@@ -59,15 +55,7 @@ export function maxPlausibleBossKills({ seconds, waves }) {
   return (waves.bosses || []).filter((b) => b.time - 5 <= seconds).length;
 }
 
-/**
- * Anti-cheat: upper bound on score from elapsed duration, wave schedule, and
- * boss bonuses. Never trusts the client's score claim directly.
- *
- * Uses `scorePerKill = 50` (highest regular enemy score: `div_shield.json`),
- * cumulative raw spawn budget (unbounded by concurrent `maxEnemies`), survival
- * score (`seconds * 2`), boss bonuses (`500` each), and for daily mode the
- * highest daily `scoreMult` (`1.6` in `web/data/daily.json`).
- */
+/** Anti-cheat: upper bound on score from elapsed duration, wave schedule, and boss bonuses. */
 export function maxPlausibleScore({ seconds, waves, mode = 'normal' }) {
   if (!(seconds > 0)) return 0;
   const bossKills = maxPlausibleBossKills({ seconds, waves });
@@ -77,9 +65,66 @@ export function maxPlausibleScore({ seconds, waves, mode = 'normal' }) {
   return Math.floor((regularBudget * scorePerKill + seconds * 2 + bossKills * 500) * scoreMult);
 }
 
-/** Coins a run earns, recomputed on the server (never from the client). */
-export function coinsForRun({ kills, bossKills, won }) {
-  return Math.floor(kills * 0.8 + bossKills * 25 + (won ? 100 : 0));
+/**
+ * Coins a run earns, recomputed on the server (never from the client).
+ * When `goldenHands` is active (Star perk), total coins double.
+ */
+export function coinsForRun({ kills, bossKills, won, goldenHands = false }) {
+  const base = Math.floor(kills * 0.8 + bossKills * 25 + (won ? 100 : 0));
+  return goldenHands ? base * 2 : base;
+}
+
+/** Sanitize parsed user metadata JSON: safe plain object, finite non-negative ints only. */
+export function sanitizeMeta(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
+    const v = raw[key];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) continue;
+    const n = Math.floor(v);
+    if (n !== v) continue;
+    out[key] = Math.min(n, 100000);
+  }
+  return out;
+}
+
+/** Safe JSON.parse + sanitizeMeta wrapper (never throws on corrupt DB text). */
+export function safeParseMeta(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object') return sanitizeMeta(raw);
+  try {
+    return sanitizeMeta(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+/** Encode a compact Telegram Stars invoice payload (`item:tgId:nonce`, <= 128 bytes). */
+export function starsPayloadEncode({ item, tgId, nonce }) {
+  const id = String(item || '').trim();
+  const uid = Math.floor(Number(tgId));
+  const nc = String(nonce || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  if (!id || !/^[a-z0-9_]+$/i.test(id) || !(uid > 0) || !nc) {
+    throw new Error('invalid invoice payload fields');
+  }
+  const encoded = `${id}:${uid}:${nc}`;
+  if (encoded.length > 128) throw new Error('invoice payload too long');
+  return encoded;
+}
+
+/** Decode a Telegram Stars invoice payload (`item:tgId:nonce`); null if malformed. */
+export function starsPayloadDecode(payload) {
+  if (typeof payload !== 'string' || !payload || payload.length > 128) return null;
+  const parts = payload.split(':');
+  if (parts.length !== 3) return null;
+  const [item, uidRaw, nonce] = parts;
+  if (!/^[a-z0-9_]+$/i.test(item)) return null;
+  if (!/^\d+$/.test(uidRaw)) return null;
+  const tgId = Number(uidRaw);
+  if (!Number.isSafeInteger(tgId) || tgId <= 0) return null;
+  if (!nonce || !/^[a-zA-Z0-9_-]+$/.test(nonce)) return null;
+  return { item, tgId, nonce };
 }
 
 /** Deterministic 32-bit seed from a string (FNV-1a), same as web/src/game/daily.js. */

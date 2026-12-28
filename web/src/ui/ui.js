@@ -39,6 +39,10 @@ export function createUI({
   onPauseToggle,
   onHome,
   renderHeroPortrait,
+  tgAvailable = false,
+  shop = [],
+  onShopBuy = null,
+  onLoadLeaderboard = null,
 }) {
   const $ = (id) => document.getElementById(id);
   const screens = {
@@ -52,6 +56,55 @@ export function createUI({
   let levelupKeyHandler = null;
   let pauseKeyHandler = null;
   let prevFocusBeforeModal = null;
+  let swRegistered = false;
+
+  function registerServiceWorker() {
+    if (swRegistered) return;
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (typeof location === 'undefined') return;
+    const allowed = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!allowed) return;
+    swRegistered = true;
+    try {
+      Promise.resolve(navigator.serviceWorker.register('./sw.js')).catch(() => {
+        /* offline or test server without sw.js: keep running smoothly */
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function renderShop() {
+    const el = $('shop-section');
+    if (!el) return;
+    const items = Array.isArray(shop) && shop.length ? shop : Array.isArray(data?.shop) ? data.shop : [];
+    if (!tgAvailable || typeof onShopBuy !== 'function' || !items.length) {
+      el.innerHTML = '<h2 class="section-title">فروشگاه ستاره</h2><p class="shop-note">فروشگاه ستاره در نسخه‌ی تلگرام فعال است.</p>';
+      return;
+    }
+    const cards = items
+      .map((item) => {
+        const owned = item.id === 'golden_hands' && Boolean(save?.goldenHands);
+        const desc = item.desc || '';
+        const price = `${fmt(item.stars ?? 0)} ستاره`;
+        return `<div class="shop-card">
+          <div class="shop-info">
+            <strong>${item.name || item.title || item.id}</strong>
+            <span>${desc}</span>
+          </div>
+          <button type="button" class="btn small primary shop-buy" data-shop-id="${item.id}" ${owned ? 'disabled' : ''}>${owned ? 'فعال' : price}</button>
+        </div>`;
+      })
+      .join('');
+    el.innerHTML = `<h2 class="section-title">فروشگاه ستاره</h2><div class="shop-list">${cards}</div>`;
+    el.querySelectorAll?.('[data-shop-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const id = btn.getAttribute('data-shop-id');
+        if (id) onShopBuy(id);
+      });
+    });
+  }
 
   function setTab(id, { focus = false } = {}) {
     if (!TAB_IDS.includes(id)) return;
@@ -205,6 +258,8 @@ export function createUI({
     if (errBox) errBox.hidden = true;
 
     $('coins').textContent = fmt(save.coins);
+    const ghBadge = $('golden-hands-badge');
+    if (ghBadge) ghBadge.hidden = !save?.goldenHands;
     $('best').textContent = fmt(save.bestScore);
     if ($('runs')) $('runs').textContent = fmt(save.runs || 0);
     if ($('wins')) {
@@ -247,9 +302,10 @@ export function createUI({
       };
       list.appendChild(row);
     }
-    // records section (personal bests + local history)
+    // records section (personal bests + local history + optional online leaderboard)
     const records = $('records');
-    if (records) renderRecords(save, records, data);
+    if (records) renderRecords(save, records, data, { tgAvailable, onLoadLeaderboard });
+    renderShop();
     // daily quests panel: persist claimed coins immediately to localStorage
     const questsEl = $('quests');
     if (questsEl) {
@@ -422,44 +478,90 @@ export function createUI({
     }
   }
 
-  function showLevelUp(choices) {
+  function showLevelUp(choices, opts = {}) {
     prevFocusBeforeModal = document.activeElement || null;
     const modal = $('modal-levelup');
     modal.classList.add('active');
     const box = $('levelup-choices');
-    box.innerHTML = '';
-    const pickFns = [];
+    const rerollBtn = $('btn-reroll');
+    let currentChoices = choices;
+    let rerollsLeft = Math.max(0, Math.floor(Number(opts?.rerolls) || 0));
+    const onReroll = typeof opts?.onReroll === 'function' ? opts.onReroll : null;
+    let pickFns = [];
+    let busyReroll = false;
 
     const finishPick = (i) => {
       clearLevelupKeys();
       modal.classList.remove('active');
+      if (rerollBtn) rerollBtn.hidden = true;
       const resolve = choiceResolve;
       choiceResolve = null;
       prevFocusBeforeModal?.focus?.();
       prevFocusBeforeModal = null;
-      resolve?.(i);
+      resolve?.(i, currentChoices);
     };
 
-    choices.forEach((c, i) => {
-      const el = document.createElement('button');
-      el.type = 'button';
-      el.className = 'choice';
-      el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی'}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
-      let picked = false;
-      const pick = (e) => {
-        if (picked) return;
-        picked = true;
-        e?.preventDefault?.();
-        finishPick(i);
-      };
-      pickFns.push(pick);
-      el.addEventListener('pointerup', pick);
-      el.addEventListener('click', pick);
-      box.appendChild(el);
-    });
+    const paintChoices = () => {
+      box.innerHTML = '';
+      pickFns = [];
+      currentChoices.forEach((c, i) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'choice';
+        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی'}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
+        let picked = false;
+        const pick = (e) => {
+          if (picked) return;
+          picked = true;
+          e?.preventDefault?.();
+          finishPick(i);
+        };
+        pickFns.push(pick);
+        el.addEventListener('pointerup', pick);
+        el.addEventListener('click', pick);
+        box.appendChild(el);
+      });
+      box.children[0]?.focus?.();
+    };
 
-    // Move focus to the first choice so keyboard users land inside the dialog.
-    box.children[0]?.focus?.();
+    const updateRerollBtn = () => {
+      if (!rerollBtn) return;
+      if (onReroll && rerollsLeft > 0) {
+        rerollBtn.hidden = false;
+        rerollBtn.disabled = busyReroll;
+        rerollBtn.textContent = `تعویض انتخاب‌ها (${fmt(rerollsLeft)})`;
+      } else {
+        rerollBtn.hidden = true;
+      }
+    };
+
+    if (rerollBtn) {
+      rerollBtn.onclick = async () => {
+        if (!onReroll || rerollsLeft <= 0 || busyReroll) return;
+        busyReroll = true;
+        updateRerollBtn();
+        try {
+          const next = await onReroll();
+          if (Array.isArray(next) && next.length) {
+            currentChoices = next;
+            rerollsLeft = Math.max(0, rerollsLeft - 1);
+            paintChoices();
+          } else if (next && Array.isArray(next.choices) && next.choices.length) {
+            currentChoices = next.choices;
+            rerollsLeft = Number.isFinite(next.rerolls) ? Math.max(0, next.rerolls) : Math.max(0, rerollsLeft - 1);
+            paintChoices();
+          }
+        } catch {
+          /* keep existing choices if reroll fails */
+        } finally {
+          busyReroll = false;
+          updateRerollBtn();
+        }
+      };
+    }
+
+    paintChoices();
+    updateRerollBtn();
 
     clearLevelupKeys();
     levelupKeyHandler = (e) => {
@@ -483,11 +585,11 @@ export function createUI({
     window.addEventListener?.('keydown', levelupKeyHandler);
   }
 
-  function choose(choices) {
-    showLevelUp(choices);
+  function choose(choices, opts = {}) {
+    showLevelUp(choices, opts);
     return new Promise((resolve) => {
       // resolve with the chosen object (not its index): main.js passes it to applyChoice
-      choiceResolve = (i) => resolve(choices[i]);
+      choiceResolve = (i, latestChoices) => resolve((latestChoices || choices)[i]);
     });
   }
 
@@ -645,7 +747,8 @@ export function createUI({
       });
     });
     setTab(activeTab);
+    registerServiceWorker();
   }
 
-  return { show, renderHome, renderHud, choose, showResult, showPause, showError, showBossWarning, setTab, bind, fmt, clock };
+  return { show, renderHome, renderHud, choose, showLevelUp, showResult, showPause, showError, showBossWarning, setTab, bind, fmt, clock };
 }

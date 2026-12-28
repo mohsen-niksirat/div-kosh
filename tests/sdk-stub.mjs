@@ -3,21 +3,23 @@
 
 function a() {
   const s = globalThis.__sdkAdapter?.();
-  if (!s) throw new Error('sdk adapter not set — call setAdapter(createSdk()) first');
+  if (!s) throw new Error('sdk adapter not set: call setAdapter(createSdk()) first');
   return s;
 }
 
 // ---- table DSL shared by sdk/db ----
-const sqlType = { integer: 'INTEGER', text: 'TEXT', boolean: 'INTEGER', json: 'TEXT' };
 export function table(name, cols, cb) {
-  const t = { __name: name, cols: {}, colList: [] };
+  const t = { __name: name, cols: {}, colList: [], indexes: [] };
   for (const [k, c] of Object.entries(cols)) {
     c.table = name;
     t.cols[k] = c;
     t.colList.push(c);
     t[k] = c; // sdk/db exposes columns directly on the table object (users.tgId)
   }
-  cb?.(t);
+  const idxMap = cb?.(t);
+  if (idxMap && typeof idxMap === 'object') {
+    t.indexes = Object.values(idxMap).filter((x) => x && x.__index);
+  }
   return t;
 }
 class Col {
@@ -49,13 +51,32 @@ export const integer = mk('integer');
 export const text = mk('text');
 export const boolean = mk('boolean');
 export const json = mk('json');
-export const index = () => ({ on() { return this; }, where() { return this; } });
+const mkIndex = (unique) => (name) => ({
+  __index: true,
+  unique,
+  name,
+  cols: [],
+  on(...cols) {
+    this.cols = cols;
+    return this;
+  },
+  where() {
+    return this;
+  },
+});
+export const index = mkIndex(false);
+export const uniqueIndex = mkIndex(true);
 
 // ---- operators ----
 const colName = (x) => (x && x.__col) || (x && x.name) || x;
 export const eq = (l, r) => ({ __cmp: true, left: colName(l), op: '=', right: r });
+export const ne = (l, r) => ({ __cmp: true, left: colName(l), op: '!=', right: r });
 export const gt = (l, r) => ({ __cmp: true, left: colName(l), op: '>', right: r });
+export const gte = (l, r) => ({ __cmp: true, left: colName(l), op: '>=', right: r });
+export const lt = (l, r) => ({ __cmp: true, left: colName(l), op: '<', right: r });
+export const lte = (l, r) => ({ __cmp: true, left: colName(l), op: '<=', right: r });
 export const desc = (x) => `${colName(x)} DESC`;
+export const asc = (x) => `${colName(x)} ASC`;
 export const and = (...parts) => ({ __and: true, parts });
 export const sql = (strings, ...vals) => {
   let text = '';
@@ -64,7 +85,7 @@ export const sql = (strings, ...vals) => {
     text += s;
     if (i < vals.length) {
       const v = vals[i];
-      if (v && v.__col) text += v.__col;
+      if (v && (v.__col || v.name)) text += v.__col || v.name;
       else if (v && v.__raw) {
         text += v.sql;
         params.push(...v.params);
