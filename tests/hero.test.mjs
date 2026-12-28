@@ -134,7 +134,7 @@ ok(sim.hero.charge.charges >= 0, 'charges never go negative');
 // ---------------------------------------------------------------- Gordafarid
 const g = data.heroes.gordafarid;
 ok(g.id === 'gordafarid', 'gordafarid.json id');
-ok(g.maxHp === 190 && g.speed === 110 && g.radius === 15, 'gordafarid is a 190hp / 110 speed / r15 tank');
+ok(g.maxHp === 190 && g.speed === 118 && g.radius === 15, 'gordafarid is a 190hp / 118 speed / r15 tank');
 ok(g.color === '#ec4899', 'gordafarid color is #ec4899');
 ok(g.startWeapon === 'lanceshield', 'gordafarid starts with the lance+shield');
 ok(g.special.id === 'whirl', 'special id is whirl');

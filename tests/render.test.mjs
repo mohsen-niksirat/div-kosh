@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { drawHeroSprite, drawHeroPortrait } from '../web/src/render/heroes.js';
 import { drawDemon } from '../web/src/render/demons.js';
 import { createRenderer } from '../web/src/render/canvas.js';
+import { createPostFX } from '../web/src/render/postfx.js';
 import { upcomingBoss } from '../web/src/game/waves.js';
 
 let ops = 0;
@@ -176,6 +177,25 @@ ok(nan === 0, 'no NaN coordinates in demon drawing');
   ok(upcomingBoss(testWaves, 300, 1.5) === null, 'upcomingBoss null once spawned at 300s');
   ok(upcomingBoss(testWaves, 599, 1.5)?.id === 'akvan', 'upcomingBoss detects akvan at 599s');
   ok(upcomingBoss(testWaves, 600, 1.5) === null, 'upcomingBoss null once spawned at 600s');
+
+  // Phase 5: postfx Node-safe fallback + boss <50% HP phase halo + inner r=330 pillars
+  const pfx = createPostFX(null);
+  ok(pfx.supported === false && pfx.active === false, 'postfx degrades cleanly in Node');
+  pfx.setEnabled(false);
+  pfx.resize(400, 700, 2);
+  pfx.triggerShockwave(0.5, 0.5, 1.2);
+  ok(pfx.render(mockCanvas, { time: 1 }) === false, 'postfx render returns false when unsupported');
+  pfx.dispose();
+
+  const p2World = {
+    ...world,
+    time: 4.2,
+    enemies: [{ id: 'akvan', def: { color: '#1f2937' }, x: 60, y: 0, r: 44, hp: 500, maxHp: 1700, flash: 0, boss: true }],
+  };
+  nan = 0;
+  ops = 0;
+  renderer.draw(p2World, 0, { x: 0, y: 0, zoom: 1 }, null);
+  ok(ops > 60 && nan === 0, `renderer draws inner r=330 pillars and boss <50% HP phase halo cleanly (${ops} ops)`);
 }
 
 console.log(`\n${n} render checks passed`);

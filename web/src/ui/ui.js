@@ -43,6 +43,8 @@ export function createUI({
   shop = [],
   onShopBuy = null,
   onLoadLeaderboard = null,
+  postfxEnabled = true,
+  onTogglePostFx = null,
 }) {
   const $ = (id) => document.getElementById(id);
   const screens = {
@@ -57,6 +59,23 @@ export function createUI({
   let pauseKeyHandler = null;
   let prevFocusBeforeModal = null;
   let swRegistered = false;
+  let postfxOn = Boolean(postfxEnabled);
+  let postfxSupported = typeof onTogglePostFx === 'function';
+
+  function setPostFxState(on) {
+    postfxOn = Boolean(on);
+    const btn = $('btn-postfx');
+    if (!btn) return;
+    btn.hidden = !postfxSupported;
+    btn.textContent = postfxOn ? 'جلوه‌های نوری: روشن' : 'جلوه‌های نوری: خاموش';
+    btn.setAttribute('aria-pressed', postfxOn ? 'true' : 'false');
+  }
+
+  function setPostFxSupported(ok) {
+    postfxSupported = Boolean(ok) && typeof onTogglePostFx === 'function';
+    const btn = $('btn-postfx');
+    if (btn) btn.hidden = !postfxSupported;
+  }
 
   function registerServiceWorker() {
     if (swRegistered) return;
@@ -718,6 +737,15 @@ export function createUI({
       onPlay?.(lastMode);
     });
     onTap($('btn-pause-home'), () => goHome());
+    const postfxBtn = $('btn-postfx');
+    if (postfxBtn) {
+      setPostFxState(postfxOn);
+      onTap(postfxBtn, () => {
+        if (!postfxSupported || typeof onTogglePostFx !== 'function') return;
+        const next = onTogglePostFx(!postfxOn);
+        setPostFxState(typeof next === 'boolean' ? next : !postfxOn);
+      });
+    }
     const soundBtn = $('btn-sound');
     if (soundBtn) {
       soundBtn.onclick = () => {
@@ -750,5 +778,5 @@ export function createUI({
     registerServiceWorker();
   }
 
-  return { show, renderHome, renderHud, choose, showLevelUp, showResult, showPause, showError, showBossWarning, setTab, bind, fmt, clock };
+  return { show, renderHome, renderHud, choose, showLevelUp, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
 }

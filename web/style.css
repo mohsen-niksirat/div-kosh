@@ -467,6 +467,19 @@ button:disabled { cursor: not-allowed; }
 }
 .btn.big { font-size: 19px; padding: 14px 28px; width: 100%; min-height: 52px; }
 .btn.small { font-size: 13px; padding: 10px 14px; min-height: 44px; }
+.btn.secondary {
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+  background: var(--panel);
+  border-color: var(--lapis);
+  color: var(--lapis-2);
+}
+.btn.secondary[aria-pressed="false"] {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.btn.secondary[hidden] { display: none; }
 
 .section-title {
   font-size: 15px;
@@ -646,10 +659,12 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- game ---------- */
 #screen-game { padding: 0; justify-content: flex-start; overflow: hidden; }
-#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 0; }
+.postfx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 
 .hud.top {
   position: absolute;
+  z-index: 10;
   top: max(8px, env(safe-area-inset-top));
   left: 12px;
   right: 12px;
@@ -761,6 +776,7 @@ button:disabled { cursor: not-allowed; }
 
 .fury {
   position: absolute;
+  z-index: 10;
   right: max(14px, env(safe-area-inset-right));
   bottom: max(22px, env(safe-area-inset-bottom));
   width: 76px;
@@ -821,8 +837,21 @@ button:disabled { cursor: not-allowed; }
   display: flex;
   flex-direction: column;
   gap: 4px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+  animation: choiceEnter 0.22s ease-out both;
 }
-.choice:hover { background: var(--panel-2); border-color: var(--accent-2); }
+.choice:nth-child(2) { animation-delay: 0.05s; }
+.choice:nth-child(3) { animation-delay: 0.1s; }
+@keyframes choiceEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.choice:hover,
+.choice:focus-visible {
+  background: var(--panel-2);
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 1px rgba(245, 193, 93, 0.35);
+}
 .choice:active { transform: scale(0.98); }
 .choice-kind { font-size: 11.5px; color: var(--accent-2); font-weight: 600; }
 .choice strong { font-size: 17px; color: var(--text); }

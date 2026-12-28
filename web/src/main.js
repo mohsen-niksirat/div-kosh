@@ -6,6 +6,7 @@ import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.js';
 import { activateFury, activateCharge, activateShield } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
+import { createPostFX } from './render/postfx.js';
 import { createCamera, updateCamera } from './render/camera.js';
 import { drawHeroPortrait } from './render/heroes.js';
 import { createNav } from './core/nav.js';
@@ -89,7 +90,11 @@ async function main(data) {
   let activeMode = 'normal';
 
   const canvas = document.getElementById('game');
+  const postfxCanvas = document.getElementById('postfx');
   const renderer = createRenderer(canvas);
+  const postfx = createPostFX(postfxCanvas);
+  const motionMq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  postfx.setEnabled(save.postfx !== false);
   const camera = createCamera(0, 0);
   const pointer = createPointer(canvas);
   const keys = keyboard();
@@ -103,6 +108,24 @@ async function main(data) {
   let levelingUp = false;
   let seenSwings = new WeakSet();
   let seenArrows = new WeakSet();
+  let chargingBosses = new WeakSet();
+
+  function syncPostfxSize() {
+    const cw = canvas.clientWidth || window.innerWidth || 1;
+    const ch = canvas.clientHeight || window.innerHeight || 1;
+    postfx.resize(cw, ch, window.devicePixelRatio || 1);
+  }
+  window.addEventListener('resize', syncPostfxSize);
+
+  function shockAtWorld(wx, wy, strength = 1.0) {
+    if (!postfx.active) return;
+    const vw = canvas.clientWidth || window.innerWidth || 1;
+    const vh = canvas.clientHeight || window.innerHeight || 1;
+    const zoom = camera.zoom || 1;
+    const nx = 0.5 + ((wx - camera.x) * zoom) / vw;
+    const ny = 0.5 + ((wy - camera.y) * zoom) / vh;
+    postfx.triggerShockwave(nx, ny, strength);
+  }
   const dailyOfToday = () => getDailyConfig(getDailyKey(), data.daily);
 
   function renderHeroPortraitCanvas(canvasEl, heroDef) {
@@ -171,6 +194,7 @@ async function main(data) {
         levelingUp = false;
         ui.showPause?.(false);
         ui.showBossWarning?.('', false);
+        if (postfxCanvas) postfxCanvas.hidden = true;
         sfx.setInGame?.(false);
         sfx.setPaused?.(false);
         if (loop) loop.stop();
@@ -195,6 +219,15 @@ async function main(data) {
     onPlay: startRun,
     onPauseToggle: () => togglePause(),
     renderHeroPortrait: renderHeroPortraitCanvas,
+    postfxEnabled: save.postfx !== false,
+    onTogglePostFx: (on) => {
+      save.postfx = Boolean(on);
+      writeSave(save);
+      postfx.setEnabled(save.postfx);
+      syncPostfxSize();
+      ui.setPostFxState?.(postfx.active);
+      return postfx.active;
+    },
     tgAvailable,
     shop: data.shop?.items || [],
     onShopBuy: tgAvailable
@@ -242,6 +275,8 @@ async function main(data) {
     }
   });
   ui.bind();
+  ui.setPostFxSupported?.(postfx.supported);
+  ui.setPostFxState?.(postfx.active);
   ui.show('home');
   ui.renderHome();
   showTutorialOnce();
@@ -295,6 +330,7 @@ async function main(data) {
     levelingUp = false;
     seenSwings = new WeakSet();
     seenArrows = new WeakSet();
+    chargingBosses = new WeakSet();
     ui.showPause?.(false);
     ui.showBossWarning?.('', false);
     sfx.setInGame?.(true);
@@ -339,6 +375,8 @@ async function main(data) {
     camera.targetZoom = 1;
     nav.go('game');
     renderer.resize();
+    syncPostfxSize();
+    if (postfxCanvas) postfxCanvas.hidden = !postfx.active;
     if (loop) loop.stop();
     loop = startLoop({
       update(dt) {
@@ -391,15 +429,30 @@ async function main(data) {
             }
           }
         }
+        for (const e of world.enemies) {
+          if (e.boss && e.charge?.state === 'charge') {
+            if (!chargingBosses.has(e)) {
+              chargingBosses.add(e);
+              shockAtWorld(e.x, e.y, 0.6);
+            }
+          } else if (e.boss) {
+            chargingBosses.delete(e);
+          }
+        }
         for (const ev of world.events) {
           if (ev.type === 'bossWarning') {
             ui.showBossWarning?.(ev.name, true);
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'bossSpawn') {
             ui.showBossWarning?.('', false);
+            const boss = world.enemies.find((e) => e.boss && e.def?.name === ev.name);
+            shockAtWorld(boss ? boss.x : world.hero.x, boss ? boss.y : world.hero.y, 1.1);
             if (audioOn) sfx.boss();
+          } else if (ev.type === 'bossKill') {
+            shockAtWorld(world.hero.x, world.hero.y, 1.4);
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') {
             world.hitstop = Math.max(world.hitstop || 0, 0.035);
+            shockAtWorld(world.hero.x, world.hero.y, 1.0);
             if (audioOn) sfx.fury();
           } else if (audioOn) {
             if (ev.type === 'hurt') sfx.hit();
@@ -414,6 +467,17 @@ async function main(data) {
         if (world) {
           const clamped = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 0));
           renderer.draw(world, clamped, camera, pointer);
+          if (postfx.active) {
+            postfx.render(canvas, {
+              time: world.time,
+              fury: world.hero.fury?.active ? 1 : 0,
+              bossWarn: world.bossWarning ? 1 : 0,
+              lowHp: world.hero.hp / Math.max(1, world.hero.maxHp) < 0.3 ? 1 : 0,
+              reducedMotion: Boolean(motionMq?.matches),
+            });
+          } else if (postfxCanvas) {
+            postfxCanvas.hidden = true;
+          }
           ui.renderHud(world);
         }
       },

@@ -9,6 +9,13 @@ import { ARENA_RADIUS } from '../game/world.js';
 const BG = '#0d0b10';
 const ARENA_R = ARENA_RADIUS;
 const BRAZIER_COUNT = 8;
+const INNER_PILLAR_R = 330;
+const INNER_PILLARS = [
+  { x: Math.cos(Math.PI / 4) * INNER_PILLAR_R, y: Math.sin(Math.PI / 4) * INNER_PILLAR_R },
+  { x: Math.cos((3 * Math.PI) / 4) * INNER_PILLAR_R, y: Math.sin((3 * Math.PI) / 4) * INNER_PILLAR_R },
+  { x: Math.cos((5 * Math.PI) / 4) * INNER_PILLAR_R, y: Math.sin((5 * Math.PI) / 4) * INNER_PILLAR_R },
+  { x: Math.cos((7 * Math.PI) / 4) * INNER_PILLAR_R, y: Math.sin((7 * Math.PI) / 4) * INNER_PILLAR_R },
+];
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
 function toFaDigits(value) {
@@ -228,9 +235,10 @@ export function createRenderer(canvas) {
     ctx.scale(zoom, zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    // Shahnameh stone arena ground
+    // Shahnameh stone arena ground + 4 inner courtyard sandstone pillars/braziers
     drawArenaGround(ctx, camera, w / zoom, h / zoom);
     drawArenaEdge(ctx, world.time);
+    drawInnerPillars(ctx, world.time);
 
     // Pre-spawn boss summoning telegraph (shamseh rune ring at saved spawn point)
     if (world.bossWarning) {
@@ -509,6 +517,78 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(bx, by - 1, 3.6 * flicker, 0, TAU);
       ctx.fill();
+      drawBrazierEmbers(ctx, bx, by, time, i);
+    }
+  }
+
+  function drawBrazierEmbers(ctx, bx, by, time, seed) {
+    for (let k = 0; k < 3; k++) {
+      const phase = (time * (0.65 + k * 0.12) + seed * 0.37 + k * 0.33) % 1;
+      const ex = bx + Math.sin(time * 2.8 + seed * 2 + k * 2.1) * (4 + phase * 10);
+      const ey = by - 4 - phase * 34;
+      const a = (1 - phase) * 0.72;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = k === 0 ? '#fff4d6' : '#f5c15d';
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.4 + (1 - phase) * 1.1, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawInnerPillars(ctx, time) {
+    for (let i = 0; i < INNER_PILLARS.length; i++) {
+      const { x: px, y: py } = INNER_PILLARS[i];
+      const flicker = 0.86 + 0.14 * Math.sin(time * 8.5 + i * 2.2) * Math.cos(time * 12.1 + i);
+
+      drawShadow(px + 2, py + 12, 26, 12, 0.8);
+
+      // Stepped carved sandstone pedestal base
+      ctx.fillStyle = '#251e2c';
+      ctx.strokeStyle = 'rgba(229,164,58,0.45)';
+      ctx.lineWidth = 1.5;
+      roundRectPath(ctx, px - 18, py - 18, 36, 36, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner octagonal carved pillar cap
+      ctx.fillStyle = '#33293a';
+      ctx.strokeStyle = '#e5a43a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const ka = (k / 8) * TAU + Math.PI / 8;
+        const cx = px + Math.cos(ka) * 13;
+        const cy = py + Math.sin(ka) * 13;
+        if (k === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Corner fire bowl & live ember flame
+      ctx.fillStyle = '#120d14';
+      ctx.beginPath();
+      ctx.arc(px, py, 8.2, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = '#d94848';
+      ctx.beginPath();
+      ctx.arc(px, py, 6.2 * flicker, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = '#f5c15d';
+      ctx.beginPath();
+      ctx.arc(px, py - 1, 3.8 * flicker, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff4d6';
+      ctx.beginPath();
+      ctx.arc(px, py - 1.5, 1.8 * flicker, 0, TAU);
+      ctx.fill();
+
+      drawBrazierEmbers(ctx, px, py, time, i + 10);
     }
   }
 
@@ -516,6 +596,19 @@ export function createRenderer(canvas) {
     if (typeof ctx.createRadialGradient !== 'function') return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < INNER_PILLARS.length; i++) {
+      const { x: bx, y: by } = INNER_PILLARS[i];
+      const pulse = 0.88 + 0.12 * Math.sin(time * 7.5 + i * 1.9);
+      const rad = 148 * pulse;
+      const g = ctx.createRadialGradient(bx, by, 4, bx, by, rad);
+      g.addColorStop(0, 'rgba(245,175,70,0.14)');
+      g.addColorStop(0.45, 'rgba(229,120,40,0.055)');
+      g.addColorStop(1, 'rgba(229,100,20,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, rad, 0, TAU);
+      ctx.fill();
+    }
     for (let i = 0; i < BRAZIER_COUNT; i++) {
       const ang = (i / BRAZIER_COUNT) * TAU;
       const bx = Math.cos(ang) * ARENA_R;
@@ -813,6 +906,34 @@ export function createRenderer(canvas) {
     }
     ctx.restore();
     if (e.boss) {
+      // Phase 2 (<50% HP) crimson-gold escalating rune halo & orbiting embers
+      if (e.hp > 0 && e.hp < e.maxHp * 0.5) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 14);
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        ctx.strokeStyle = `rgba(217,72,72,${0.48 + 0.4 * pulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 12 + pulse * 4, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(245,193,93,0.65)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r + 19, time * 2.6, time * 2.6 + TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let k = 0; k < 6; k++) {
+          const ang = time * 3.8 + (k / 6) * TAU;
+          const ox = Math.cos(ang) * (e.r + 16);
+          const oy = Math.sin(ang) * (e.r + 16);
+          ctx.fillStyle = k % 2 === 0 ? '#f5c15d' : '#d94848';
+          ctx.beginPath();
+          ctx.arc(ox, oy, 2.8, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
       const bw = 92;
       const ratio = clamp01(e.hp / Math.max(1, e.maxHp));
       ctx.fillStyle = '#0d0b10';

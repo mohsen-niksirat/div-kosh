@@ -39,6 +39,7 @@ const DEFAULT_SAVE = {
   rerolls: 0, // Star perk: consumable level-up choice rerolls
   seenIntro: false,
   sound: true,
+  postfx: true,
   // best first; each run: { ts, score, kills, time, won, coins, weapons:[{id, level}] }
   history: [],
   personalBests: { score: 0, kills: 0, time: 0, won: false },
@@ -117,6 +118,7 @@ export function migrateSave(parsed) {
     meta,
     goldenHands: Boolean(src.goldenHands || meta.golden_hands),
     rerolls: Math.min(1000, Math.floor(num(src.rerolls))),
+    postfx: typeof src.postfx === 'boolean' ? src.postfx : true,
     version: SCHEMA_VERSION,
     coins: Math.floor(num(src.coins)),
     bestScore: Math.floor(num(src.bestScore)),
@@ -200,6 +202,7 @@ export function loadSave() {
     merged.rerolls = Math.min(1000, Math.max(a.rerolls || 0, b.rerolls || 0));
     merged.seenIntro = a.seenIntro || b.seenIntro;
     if (typeof a.sound !== 'boolean') merged.sound = b.sound;
+    if (typeof a.postfx !== 'boolean') merged.postfx = typeof b.postfx === 'boolean' ? b.postfx : true;
     merged.history = cleanHistory([...a.history, ...b.history]);
     const pbA = a.personalBests;
     const pbB = b.personalBests;
