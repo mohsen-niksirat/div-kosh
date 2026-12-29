@@ -17,6 +17,7 @@ export const MAX_DECALS = 220; // persistent ground/wall scar ring buffer
 export const MAX_CORPSES = 24; // flung lethal body pool
 export const MAX_DEBRIS = 40; // tumbling splinters/chips before settling into decals
 export const MAX_FLASHES = 20; // brief weapon release/muzzle flashes
+export const MAX_FIRE_POOLS = 24; // active sacred ember pools from Siavash
 
 function splatterColorFor(enemy) {
   if (!enemy) return 'rgba(110,24,34,0.46)';
@@ -88,6 +89,25 @@ export function addMuzzleFlash(world, { x, y, angle = 0, size = 14, color = '#ff
   const list = (world.muzzleFlashes ||= []);
   if (list.length >= MAX_FLASHES) list.shift();
   list.push({ x, y, angle, size, color, t: 0, dur, kind });
+}
+
+/** Add a bounded glowing ember pool (evicts oldest when MAX_FIRE_POOLS reached). */
+export function addFirePool(world, x, y, r = 30, dmg = 10, life = 2.0, evolved = false) {
+  const list = (world.firePools ||= []);
+  if (list.length >= MAX_FIRE_POOLS) list.shift();
+  const maxLife = Math.max(0.2, Number(life) || 2.0);
+  const pool = {
+    x: Number(x) || 0,
+    y: Number(y) || 0,
+    r: Math.max(8, Number(r) || 30),
+    dmg: Math.max(0, Number(dmg) || 0),
+    life: maxLife,
+    maxLife,
+    tick: 0,
+    evolved: Boolean(evolved),
+  };
+  list.push(pool);
+  return pool;
 }
 
 export function addSparks(world, x, y, dirAngle, count = 6, color = '#fde68a', spread = 0.9, speed = 175) {
@@ -215,6 +235,22 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
             cooldownMax: hero.special.cooldown,
           }
         : null,
+      firewalk: hero.special.id === 'firewalk'
+        ? {
+            charges: hero.special.charges,
+            active: false,
+            timer: 0,
+            duration: hero.special.duration,
+            dmg: hero.special.damage,
+            mult: hero.special.damageTaken,
+            speedMult: hero.special.speedMult,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            poolRadius: hero.special.poolRadius,
+            poolLife: hero.special.poolLife,
+            dropTimer: 0,
+          }
+        : null,
       shieldFront: startFrontReduce,
       invuln: 0,
       hurt: 0,
@@ -231,6 +267,7 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     corpses: [],
     debris: [],
     muzzleFlashes: [],
+    firePools: [],
     shake: 0,
     camKickX: 0,
     camKickY: 0,

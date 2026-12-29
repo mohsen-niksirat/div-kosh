@@ -11,13 +11,13 @@
 import { readFileSync } from 'node:fs';
 import { createWorld, addWeapon } from '../web/src/game/world.js';
 import { stepWorld, rollChoices, applyChoice } from '../web/src/game/step.js';
-import { activateFury, activateCharge, activateShield } from '../web/src/game/hero.js';
+import { activateFury, activateCharge, activateShield, activateFirewalk } from '../web/src/game/hero.js';
 
 const root = new URL('../web/data/', import.meta.url);
 const j = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 
-const HEROES = ['rostam', 'sohrab', 'gordafarid'];
-const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield'];
+const HEROES = ['rostam', 'sohrab', 'gordafarid', 'siavash'];
+const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand'];
 const ENEMIES = ['div_light', 'div_heavy', 'div_archer', 'div_bomber', 'div_shield', 'div_stalker'];
 
 const heroId = process.argv[2];
@@ -42,6 +42,7 @@ const SPECIAL = {
   fury: activateFury,
   charge: activateCharge, // dashes in the current movement direction (set by moveHero)
   whirl: activateShield,
+  firewalk: activateFirewalk,
 };
 
 const hero = data.heroes[heroId];

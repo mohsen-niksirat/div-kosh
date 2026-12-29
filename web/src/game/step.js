@@ -5,8 +5,8 @@ import { moveHero } from './hero.js';
 import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
-import { updateBullets, updatePickups, updateEffects, addDust } from './effects.js';
-import { emit, addWeapon, burst, ARENA_RADIUS, resolveWorldBounds } from './world.js';
+import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
+import { emit, addWeapon, burst, damageEnemy, ARENA_RADIUS, resolveWorldBounds } from './world.js';
 
 export { ARENA_RADIUS };
 
@@ -63,6 +63,7 @@ export function stepWorld(world, dt, data, input) {
   updateEnemies(world, dt, data);
   updateWeapons(world, dt, data);
   updateBullets(world, dt, data);
+  updateFirePools(world, dt, data);
   updatePickups(world, dt, data);
   updateEffects(world, dt);
 
@@ -79,6 +80,32 @@ export function stepWorld(world, dt, data, input) {
     world.won = true;
     emit(world, 'victory');
   }
+}
+
+function updateFirePools(world, dt, data) {
+  const pools = world.firePools;
+  if (!pools || !pools.length) return;
+  const rnd = world.rng || Math.random;
+  let wp = 0;
+  for (let i = 0; i < pools.length; i++) {
+    const p = pools[i];
+    p.life -= dt;
+    if (p.life <= 0) continue;
+    p.tick = (p.tick || 0) - dt;
+    if (p.tick <= 0) {
+      p.tick = 0.3;
+      for (const e of world.enemies) {
+        if (e.dead) continue;
+        const reach = p.r + e.r;
+        if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= reach * reach) {
+          damageEnemy(world, e, p.dmg, data, p.x, p.y, 18, { weight: 0.45 });
+        }
+      }
+      if (rnd() < 0.65) addEmbers(world, p.x, p.y, 2, p.evolved ? '#f5c15d' : '#f97316');
+    }
+    pools[wp++] = p;
+  }
+  pools.length = wp;
 }
 
 export function applyPassive(world, id) {

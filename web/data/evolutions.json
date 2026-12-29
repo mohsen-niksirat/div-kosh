@@ -46,5 +46,13 @@
     "name": "سپر رویین‌تن",
     "desc": "دفاع افسانه‌ای: ۷۰٪ کاهش آسیب روبه‌رو، برد +۲۰٪ و آسیب ×۱٫۴",
     "stats": { "damageMult": 1.4, "rangeMult": 1.2, "frontReduce": 0.7 }
+  },
+  {
+    "id": "atashkadeh_javid",
+    "weapon": "firebrand",
+    "passive": "damage",
+    "name": "آتشکده‌ی جاوید",
+    "desc": "آتش دوگانه: آسیب ×۱٫۴۵، برد +۳۰٪ و گُدازه‌ی پایدارتر",
+    "stats": { "damageMult": 1.45, "rangeMult": 1.3, "extraCount": 1, "cooldownMult": 0.85 }
   }
 ]

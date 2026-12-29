@@ -1,6 +1,6 @@
 // Hero movement, fury (special) and damage intake.
 
-import { heroMods, emit, burst, nearestEnemy, damageEnemy } from './world.js';
+import { heroMods, emit, burst, nearestEnemy, damageEnemy, addFirePool } from './world.js';
 
 export function moveHero(world, dt, data, input) {
   const h = world.hero;
@@ -43,7 +43,8 @@ export function moveHero(world, dt, data, input) {
   }
 
   if (mx || my) {
-    const speed = h.speed * mods.speed * mag;
+    const fwMult = h.firewalk?.active ? h.firewalk.speedMult || 1 : 1;
+    const speed = h.speed * mods.speed * mag * fwMult;
     h.x += mx * speed * dt;
     h.y += my * speed * dt;
     h.moveX = mx;
@@ -95,6 +96,18 @@ export function moveHero(world, dt, data, input) {
     if (h.whirl.timer <= 0) h.whirl.active = false;
   }
   if (h.whirl && !h.whirl.active && h.whirl.cooldown > 0) h.whirl.cooldown -= dt;
+  // Firewalk (Siavash): speed surge, 40% damage intake, trailing sacred fire pools.
+  if (h.firewalk?.active) {
+    const fw = h.firewalk;
+    fw.timer -= dt;
+    fw.dropTimer = (fw.dropTimer || 0) - dt;
+    if (fw.dropTimer <= 0) {
+      fw.dropTimer = 0.22;
+      addFirePool(world, h.x, h.y, fw.poolRadius, fw.dmg, fw.poolLife, false);
+    }
+    if (fw.timer <= 0) fw.active = false;
+  }
+  if (h.firewalk && !h.firewalk.active && h.firewalk.cooldown > 0) h.firewalk.cooldown -= dt;
   h.invuln = Math.max(0, h.invuln - dt);
   h.hurt = Math.max(0, h.hurt - dt);
 }
@@ -162,6 +175,23 @@ export function activateShield(world) {
   return true;
 }
 
+/** Siavash's special «گذر از آتش»: speed surge, reduced damage, burning trail. */
+export function activateFirewalk(world) {
+  const h = world.hero;
+  const fw = h.firewalk;
+  if (!fw || fw.active || fw.charges <= 0 || fw.cooldown > 0 || world.over) return false;
+  fw.active = true;
+  fw.timer = fw.duration;
+  fw.dropTimer = 0.22;
+  fw.charges--;
+  fw.cooldown = fw.cooldownMax;
+  world.shake = 0.25;
+  addFirePool(world, h.x, h.y, fw.poolRadius, fw.dmg, fw.poolLife, false);
+  burst(world, h.x, h.y, '#f97316', 18, 210);
+  emit(world, 'firewalk');
+  return true;
+}
+
 export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   const h = world.hero;
   if (h.invuln > 0 || h.fury?.active || h.charge?.active || world.over) return false;
@@ -180,6 +210,8 @@ export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   }
   // Whirling shield: every incoming blow is halved for the duration (not removed).
   if (h.whirl?.active) dmg *= h.whirl.mult;
+  // Firewalk (Siavash): flames temper incoming hits to 40%.
+  if (h.firewalk?.active) dmg *= h.firewalk.mult;
   h.hp -= dmg;
   h.invuln = 0.5;
   h.hurt = 0.3;

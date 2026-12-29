@@ -11,6 +11,7 @@ import {
   addDecal,
   addCameraKick,
   applyHeroRecoil,
+  addFirePool,
   emit,
 } from './world.js';
 
@@ -23,6 +24,7 @@ const FIRE = {
   orbit: fireOrbit,
   'spear-thrust': fireSpearThrust,
   'lance-shield': fireSpearThrust,
+  'fire-ring': fireRing,
 };
 
 function evoStats(w) {
@@ -256,6 +258,48 @@ function fireSpearThrust(world, w, def, s, data) {
       trail: [],
       evolved: gold,
     });
+  }
+  return true;
+}
+
+function fireRing(world, w, def, s, data) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const gold = isGoldEvo(w);
+  const radius = s.radius * (evo?.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1);
+  const poolDmg = s.poolDamage * (evo?.damageMult || 1);
+  const poolRadius = s.poolRadius * (evo?.rangeMult || 1);
+  const poolLife = s.poolLife * (evo?.rangeMult ? 1.15 : 1);
+  const pulses = 1 + (evo?.extraCount || 0);
+  const target = nearestEnemy(world, h.x, h.y, radius + 40);
+  if (!target) return false;
+
+  addMuzzleFlash(world, { x: h.x, y: h.y, angle: 0, size: gold ? 26 : 18, color: gold ? '#f5c15d' : '#fb923c', dur: 0.14, kind: 'burst' });
+  addFirePool(world, h.x, h.y, poolRadius, poolDmg, poolLife, gold);
+  world.swings = world.swings || [];
+  for (let p = 0; p < pulses; p++) {
+    const ringR = radius * (p === 0 ? 1 : 0.72);
+    world.swings.push({
+      x: h.x,
+      y: h.y,
+      base: p * 1.4,
+      arc: TAU,
+      range: ringR,
+      t: 0,
+      dur: 0.24 + p * 0.06,
+      color: gold ? '#f5c15d' : '#f97316',
+      evolved: gold,
+    });
+  }
+  world.shake = Math.max(world.shake || 0, gold ? 0.14 : 0.08);
+
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const reach = radius + e.r;
+    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, 45 * (evo?.knockbackMult || 1), { weight: 0.7 });
+    }
   }
   return true;
 }

@@ -234,6 +234,7 @@ export function createRenderer(canvas) {
     // Shahnameh stone arena ground -> persistent low-contrast battle decals -> flung corpses -> landmarks
     drawArenaGround(ctx, camera, w / zoom, h / zoom);
     drawDecals(ctx, world.decals || []);
+    drawFirePools(ctx, world.firePools || [], world.time);
     drawCorpses(ctx, world.corpses || []);
     drawArenaEdge(ctx, world.time);
     drawInnerPillars(ctx, world.time);
@@ -594,6 +595,51 @@ export function createRenderer(canvas) {
       ctx.arc(Math.cos(da) * dist, Math.sin(da) * dist * 0.8, dr, 0, TAU);
       ctx.fill();
     }
+  }
+
+  function drawFirePools(ctx, pools, time) {
+    if (!pools.length) return;
+    ctx.save();
+    for (let i = 0; i < pools.length; i++) {
+      const p = pools[i];
+      if (!p || p.life <= 0) continue;
+      const fade = clamp01(p.life / Math.max(0.2, p.maxLife || 2));
+      const pulse = 0.88 + 0.12 * Math.sin(time * 9 + i * 1.4);
+      const r = Math.max(4, p.r * (0.94 + 0.06 * pulse));
+      if (typeof ctx.createRadialGradient === 'function') {
+        const g = ctx.createRadialGradient(p.x, p.y, r * 0.12, p.x, p.y, r);
+        if (p.evolved) {
+          g.addColorStop(0, 'rgba(255,244,214,0.52)');
+          g.addColorStop(0.5, 'rgba(245,193,93,0.34)');
+          g.addColorStop(0.85, 'rgba(56,189,248,0.18)');
+          g.addColorStop(1, 'rgba(249,115,22,0)');
+        } else {
+          g.addColorStop(0, 'rgba(254,240,138,0.44)');
+          g.addColorStop(0.55, 'rgba(249,115,22,0.30)');
+          g.addColorStop(1, 'rgba(217,72,72,0)');
+        }
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = fade * 0.35;
+        ctx.fillStyle = p.evolved ? '#f5c15d' : '#f97316';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, TAU);
+        ctx.fill();
+      }
+      // Subtle animated inner flame ring
+      ctx.globalAlpha = fade * 0.55;
+      ctx.strokeStyle = p.evolved ? '#f5c15d' : '#fb923c';
+      ctx.lineWidth = p.evolved ? 2.2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 0.72 * pulse, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   function drawDecals(ctx, decals) {
@@ -1034,6 +1080,22 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
       ctx.restore();
+    }
+    // firewalk embers (Siavash)
+    if (h.firewalk?.active) {
+      const pulse = 0.88 + 0.12 * Math.sin(world.time * 14);
+      ctx.strokeStyle = 'rgba(249,115,22,0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, (h.r + 11) * pulse, 0, TAU);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const fa = world.time * 6 + (i / 4) * TAU;
+        ctx.fillStyle = i % 2 === 0 ? '#f5c15d' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(Math.cos(fa) * (h.r + 12), Math.sin(fa) * (h.r + 12), 2.8, 0, TAU);
+        ctx.fill();
+      }
     }
     // Sohrab dash: after-images + speed lines
     if (h.charge?.active) {

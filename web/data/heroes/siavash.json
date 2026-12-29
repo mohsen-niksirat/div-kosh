@@ -1,0 +1,22 @@
+{
+  "id": "siavash",
+  "name": "سیاوش",
+  "title": "پهلوان گذر از آتش",
+  "color": "#f97316",
+  "maxHp": 165,
+  "speed": 132,
+  "radius": 14,
+  "startWeapon": "firebrand",
+  "special": {
+    "id": "firewalk",
+    "name": "گذر از آتش",
+    "charges": 3,
+    "damage": 24,
+    "damageTaken": 0.4,
+    "speedMult": 1.25,
+    "duration": 4.5,
+    "cooldown": 9,
+    "poolRadius": 34,
+    "poolLife": 2.2
+  }
+}

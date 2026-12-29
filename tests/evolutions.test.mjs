@@ -12,7 +12,7 @@ import { sfx } from '../web/src/core/audio.js';
 import { createRenderer } from '../web/src/render/canvas.js';
 
 const j = (p) => JSON.parse(readFileSync(new URL('../web/data/' + p, import.meta.url), 'utf8'));
-const WEAPON_IDS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield'];
+const WEAPON_IDS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand'];
 const baseData = {
   heroes: {
     rostam: j('heroes/rostam.json'),
@@ -104,10 +104,10 @@ async function test(name, fn) {
   }
 }
 
-// 1. evolutions.json validates all 6 Shahnameh entries against real weapons and passives.
-await test('evolutions.json defines 6 valid weapon + passive evolutions', () => {
+// 1. evolutions.json validates all weapon + passive evolutions.
+await test('evolutions.json defines valid weapon + passive evolutions for every weapon', () => {
   const evos = loadEvoList();
-  assert.equal(evos.length, 6, 'expected exactly 6 evolutions');
+  assert.equal(evos.length, WEAPON_IDS.length, `expected ${WEAPON_IDS.length} evolutions`);
   const validPassives = new Set(baseData.upgrades.passives.map((p) => p.id));
   const seenIds = new Set();
   const seenWeapons = new Set();

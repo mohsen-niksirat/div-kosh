@@ -1105,6 +1105,44 @@ button:disabled { cursor: not-allowed; }
 #hud-fury, #modal-levelup .choice, #btn-pause, .btn { touch-action: manipulation; -webkit-user-select: none; }
 #screen-game { overscroll-behavior: none; }
 
+/* desktop layout: 2x2 Shahnameh hero grid keeps all 4 heroes + CTAs above the fold */
+@media (min-width: 720px) {
+  #screen-home .home-col { width: min(680px, 100%); }
+  .hero-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .hero-card {
+    height: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .hero-card .hero-select {
+    width: 100%;
+    min-height: 54px;
+  }
+  .hero-card .hero-unlock {
+    width: 100%;
+    max-width: none;
+    min-height: 44px;
+  }
+  .hero-card .hero-selected-tag {
+    align-self: flex-start;
+  }
+  .play-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+  }
+  .play-actions .btn.big { min-height: 54px; }
+  .daily-hero-note { grid-column: 1 / -1; }
+}
+
 /* narrow phones (380px and below) */
 @media (max-width: 380px) {
   .screen { padding-inline: 10px; }

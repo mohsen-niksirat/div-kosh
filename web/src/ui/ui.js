@@ -22,8 +22,8 @@ import {
 } from './icons.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
-const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه', lanceshield: 'نیزه و سپر' };
-const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid'];
+const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه', lanceshield: 'نیزه و سپر', firebrand: 'شعله‌ی سیاوش' };
+const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash'];
 const TAB_IDS = ['play', 'meta', 'quests', 'records'];
 const MAX_FURY_CHARGES = 3;
 
@@ -508,16 +508,17 @@ export function createUI({
     $('hud-xp').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     $('hud-level').textContent = fmt(h.level);
     const f = h.fury;
-    // special button adapts to Rostam (fury), Sohrab (charge), and Gordafarid (whirl)
+    // special button adapts to Rostam (fury), Sohrab (charge), Gordafarid (whirl), and Siavash (firewalk)
     const isCharge = !!h.charge;
     const isWhirl = !!h.whirl;
-    const sp = isWhirl ? h.whirl : isCharge ? h.charge : f;
+    const isFirewalk = !!h.firewalk;
+    const sp = isFirewalk ? h.firewalk : isWhirl ? h.whirl : isCharge ? h.charge : f;
     const charges = sp.charges;
     const active = sp.active;
-    const maxCharges = isWhirl ? 2 : isCharge ? 3 : MAX_FURY_CHARGES;
+    const maxCharges = isFirewalk ? 3 : isWhirl ? 2 : isCharge ? 3 : MAX_FURY_CHARGES;
     const face = $('hud-fury-face');
     if (face) {
-      const iconKey = isWhirl ? 'shield' : isCharge ? 'horse' : active ? 'flame' : 'swords';
+      const iconKey = isFirewalk ? 'flame' : isWhirl ? 'shield' : isCharge ? 'horse' : active ? 'flame' : 'swords';
       if (face.dataset.iconKey !== iconKey) {
         face.dataset.iconKey = iconKey;
         face.innerHTML = iconKey === 'shield' ? shieldSvg(28) : iconKey === 'horse' ? horseSvg(28) : iconKey === 'flame' ? flameSvg(28) : swordsSvg(28);
@@ -525,10 +526,10 @@ export function createUI({
     }
     $('hud-fury').classList.toggle('active', active);
     $('hud-fury').classList.toggle('empty', charges <= 0 && !active);
-    $('hud-fury').classList.toggle('cooling', (isCharge || isWhirl) && !active && sp.cooldown > 0);
+    $('hud-fury').classList.toggle('cooling', (isFirewalk || isCharge || isWhirl) && !active && sp.cooldown > 0);
     $('hud-fury-count').textContent = '●'.repeat(Math.max(0, charges)) + '○'.repeat(Math.max(0, maxCharges - charges));
     const btn = $('hud-fury');
-    btn.title = isWhirl ? 'سپر گردان گردآفرید' : isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
+    btn.title = isFirewalk ? 'گذر از آتش سیاوش' : isWhirl ? 'سپر گردان گردآفرید' : isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
     btn.setAttribute('aria-label', btn.title);
     // weapon chips under the XP bar (rebuilt only when the set, level, or evolution changes)
     const box = $('hud-weapons');

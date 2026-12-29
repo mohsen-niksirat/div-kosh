@@ -4,7 +4,7 @@ import { startLoop, createPointer, keyboard } from './core/engine.js';
 import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.js';
-import { activateFury, activateCharge, activateShield } from './game/hero.js';
+import { activateFury, activateCharge, activateShield, activateFirewalk } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
 import { createPostFX } from './render/postfx.js';
 import { createCamera, updateCamera } from './render/camera.js';
@@ -52,6 +52,8 @@ const INDEX = [
   'shop.json',
   'evolutions.json',
   'heroes/gordafarid.json',
+  'heroes/siavash.json',
+  'weapons/firebrand.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
@@ -60,7 +62,7 @@ const HERO_KEY = 'divkosh.heroId';
 function loadHeroId() {
   try {
     const id = localStorage.getItem(HERO_KEY);
-    return id === 'gordafarid' || id === 'sohrab' || id === 'rostam' ? id : 'rostam';
+    return id === 'siavash' || id === 'gordafarid' || id === 'sohrab' || id === 'rostam' ? id : 'rostam';
   } catch {
     return 'rostam';
   }
@@ -74,7 +76,7 @@ function saveHeroId(id) {
   }
 }
 
-const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid'];
+const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash'];
 
 async function loadData() {
   const data = { heroes: {}, weapons: {}, enemies: {}, bosses: {} };
@@ -540,7 +542,7 @@ async function main(data) {
           } else if (ev.type === 'evolution') {
             shockAtWorld(run.world.hero.x, run.world.hero.y, 1.15);
             if (audioOn) sfx.evolution?.();
-          } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') {
+          } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk') {
             run.world.hitstop = Math.max(run.world.hitstop || 0, 0.035);
             shockAtWorld(run.world.hero.x, run.world.hero.y, 1.0);
             if (audioOn) sfx.fury();
@@ -650,11 +652,13 @@ async function main(data) {
     activateSpecial: () => {
       if (!canActivateSpecial(activeRun)) return false;
       const w = activeRun.world;
-      return w.hero.whirl
-        ? activateShield(w)
-        : w.hero.charge
-          ? activateCharge(w)
-          : activateFury(w);
+      return w.hero.firewalk
+        ? activateFirewalk(w)
+        : w.hero.whirl
+          ? activateShield(w)
+          : w.hero.charge
+            ? activateCharge(w)
+            : activateFury(w);
     },
   };
 }

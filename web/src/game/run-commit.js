@@ -110,7 +110,7 @@ export function canShowRunResult(run, lastEndedRunId) {
   return Boolean(run && !run.abandoned && run.ended && !run.resultShown && lastEndedRunId === run.id);
 }
 
-const VALID_HEROES = new Set(['rostam', 'sohrab', 'gordafarid']);
+const VALID_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash']);
 const MAX_UINT32 = 0xffffffff;
 
 function fmtFa(n) {

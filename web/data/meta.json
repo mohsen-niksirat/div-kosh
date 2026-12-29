@@ -7,6 +7,7 @@
     { "id": "greed", "name": "جذب گنج", "desc": "۱۰٪ سکه و ۱۰٪ شعاع آهنربای بیشتر", "maxLevel": 5, "value": 0.1, "baseCost": 60, "costGrowth": 1.6 },
     { "id": "second_weapon", "name": "سلاح دوم", "desc": "شروع با یک سلاح اضافه", "maxLevel": 1, "value": 1, "baseCost": 300, "costGrowth": 1 },
     { "id": "unlock_sohrab", "name": "سهراب", "desc": "قهرمان دوم: نیزه‌باز تند و کم‌جان با یال‌تازان", "maxLevel": 1, "value": 1, "baseCost": 400, "costGrowth": 1 },
-    { "id": "unlock_gordafarid", "name": "گردآفرید", "desc": "قهرمان سوم: سپردار پرجان با نیزه و سپر و سپر گردان", "maxLevel": 1, "value": 1, "baseCost": 700, "costGrowth": 1 }
+    { "id": "unlock_gordafarid", "name": "گردآفرید", "desc": "قهرمان سوم: سپردار پرجان با نیزه و سپر و سپر گردان", "maxLevel": 1, "value": 1, "baseCost": 700, "costGrowth": 1 },
+    { "id": "unlock_siavash", "name": "سیاوش", "desc": "قهرمان چهارم: پهلوان گذر از آتش با شعله‌ی سیاوش", "maxLevel": 1, "value": 1, "baseCost": 1000, "costGrowth": 1 }
   ]
 }

@@ -22,14 +22,19 @@ const LOOKS = {
     skin: '#f9d9c4', cloth: '#ec4899', cloth2: '#831843', hair: '#7c2d12', metal: '#fcd34d',
     shield: '#fde68a',
   },
+  siavash: {
+    skin: '#f6d5b2', cloth: '#f5efe6', cloth2: '#c9bfb1', hair: '#1e1b22', metal: '#f5c15d',
+    sash: '#f97316',
+  },
 };
 
 /** Which hero is playing: explicit id first, falling back to color only for legacy callers. */
 function heroKind(h) {
-  if (h.id === 'rostam' || h.id === 'sohrab' || h.id === 'gordafarid') return h.id;
+  if (h.id === 'rostam' || h.id === 'sohrab' || h.id === 'gordafarid' || h.id === 'siavash') return h.id;
   const c = (h.color || '').toLowerCase();
   if (c === '#0ea5e9') return 'sohrab';
   if (c === '#ec4899') return 'gordafarid';
+  if (c === '#f97316') return 'siavash';
   return 'rostam';
 }
 
@@ -82,6 +87,31 @@ function drawWeapon(ctx, kind, x, y, a, look) {
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
+  } else if (kind === 'firebrand') {
+    // Sacred torch shaft + blazing saffron-gold and vermilion flame crown
+    limb(ctx, x, y, a, 14, 2.3, '#5b3a1e', INK, 1);
+    const fx = x + Math.cos(a) * 16;
+    const fy = y + Math.sin(a) * 16;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(a);
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.quadraticCurveTo(2, -5.5, -3.5, -3);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-3.5, 3);
+    ctx.quadraticCurveTo(2, 5.5, 8, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#f5c15d';
+    ctx.beginPath();
+    ctx.arc(1.5, 0, 2.7, 0, TAU);
+    ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -115,6 +145,25 @@ function drawHead(ctx, j, kind, look, t) {
     ctx.moveTo(hx - 4, hy - 1.4);
     ctx.lineTo(hx + 4, hy - 1.4);
     ctx.stroke();
+  } else if (kind === 'siavash') {
+    // Dark royal hair + golden Shahnameh prince diadem with ember gem
+    blob(ctx, hx, hy - 2.6, 4.3, 2.3, look.hair, INK, 1.2);
+    ctx.fillStyle = look.metal;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(hx - 4.2, hy - 1.5);
+    ctx.lineTo(hx - 2.8, hy - 5.2);
+    ctx.lineTo(hx, hy - 6.6);
+    ctx.lineTo(hx + 2.8, hy - 5.2);
+    ctx.lineTo(hx + 4.2, hy - 1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = look.sash;
+    ctx.beginPath();
+    ctx.arc(hx, hy - 3.6, 1.15, 0, TAU);
+    ctx.fill();
   } else {
     // long braid
     blob(ctx, hx, hy - 2.8, 4.3, 2.4, look.hair, INK, 1.2);
@@ -219,6 +268,25 @@ function drawBody(ctx, world, h, kind, look) {
     ctx.lineWidth = 1.2;
     ctx.stroke();
   }
+  if (kind === 'siavash') {
+    // Diagonal ember-vermilion sash across ivory ceremonial cloak
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(j.chest.a - UP);
+    ctx.strokeStyle = look.sash;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-4, -3.5);
+    ctx.lineTo(4.2, 3.8);
+    ctx.stroke();
+    ctx.strokeStyle = look.metal;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(-4.2, -1.8);
+    ctx.lineTo(3.8, 5.2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // --- front leg ---
   limb(ctx, j.kneeR.x, j.kneeR.y, j.kneeR.a, j.kneeR.len, 3.4, look.cloth, INK, 1.5);
@@ -285,12 +353,12 @@ export function drawHeroPortrait(ctx, w, h, heroDef, time = 0) {
   const cy = h / 2;
   const rad = Math.min(w, h) * 0.46;
   const def = heroDef || {};
-  const id = def.id === 'sohrab' || def.id === 'gordafarid' ? def.id : heroKind({ id: def.id, color: def.color });
+  const id = def.id === 'sohrab' || def.id === 'gordafarid' || def.id === 'siavash' ? def.id : heroKind({ id: def.id, color: def.color });
   const look = LOOKS[id] || LOOKS.rostam;
   const accent = def.color || look.cloth;
   const rawWeapons = Array.isArray(def.weapons) && def.weapons.length
     ? def.weapons.map((wp) => (typeof wp === 'string' ? { id: wp, level: 1 } : wp))
-    : [{ id: def.startWeapon || (id === 'sohrab' ? 'spear' : id === 'gordafarid' ? 'lanceshield' : 'mace'), level: 1 }];
+    : [{ id: def.startWeapon || (id === 'sohrab' ? 'spear' : id === 'gordafarid' ? 'lanceshield' : id === 'siavash' ? 'firebrand' : 'mace'), level: 1 }];
 
   ctx.save();
   ctx.clearRect?.(0, 0, w, h);
@@ -341,6 +409,7 @@ export function drawHeroPortrait(ctx, w, h, heroDef, time = 0) {
       fury: { active: false },
       charge: null,
       whirl: null,
+      firewalk: null,
     },
   };
   drawBody(ctx, fakeWorld, fakeWorld.hero, id, look);
