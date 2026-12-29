@@ -2,7 +2,7 @@
 // Keeps reward, aggregate counters, history records, daily quests, and streak
 // committed together in one writeSave call before any result-screen timer runs.
 
-import { writeSave, recordRun, makeRun } from '../core/save.js';
+import { writeSave, recordRun, makeRun, recordCodex } from '../core/save.js';
 import { dailyScore } from './daily.js';
 import { applyRun as applyQuestRun, questKey } from './quests.js';
 import { applyRunToStreak, streakKey } from './streak.js';
@@ -20,6 +20,7 @@ export function createRunContext({ id, mode = 'normal', dailyCfg = null, world =
     dailyCfg,
     paused: false,
     levelingUp: false,
+    chestOpen: false,
     pauseAfterLevelUp: false,
     coinsEarned: 0,
     score: 0,
@@ -72,6 +73,7 @@ export function commitRunResult(
     data?.quests
   );
   applyRunToStreak(save, streakDay);
+  recordCodex(save, w);
   write(save);
 
   run.coinsEarned = coinsEarned;
@@ -88,7 +90,8 @@ export function canActivateSpecial(run) {
       !run.abandoned &&
       !run.ended &&
       !run.paused &&
-      !run.levelingUp
+      !run.levelingUp &&
+      !run.chestOpen
   );
 }
 
@@ -198,7 +201,7 @@ export function applyPauseOnHide(run) {
     return { action: 'none' };
   }
   run.paused = true;
-  if (run.levelingUp) {
+  if (run.levelingUp || run.chestOpen) {
     run.pauseAfterLevelUp = true;
     return { action: 'pause-after-levelup' };
   }

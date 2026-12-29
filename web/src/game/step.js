@@ -6,7 +6,7 @@ import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
-import { emit, addWeapon, burst, damageEnemy, ARENA_RADIUS, resolveWorldBounds } from './world.js';
+import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, ARENA_RADIUS, resolveWorldBounds } from './world.js';
 
 export { ARENA_RADIUS };
 
@@ -123,17 +123,128 @@ function evolutionList(data) {
   return Array.isArray(raw) ? raw : Array.isArray(raw?.evolutions) ? raw.evolutions : [];
 }
 
+function unionList(data) {
+  const raw = data?.unions;
+  return Array.isArray(raw) ? raw : Array.isArray(raw?.unions) ? raw.unions : [];
+}
+
+/** Return eligible cross-weapon Unions whose two source weapons are maxed or evolved. */
+export function eligibleUnions(world, data) {
+  const h = world?.hero;
+  if (!h) return [];
+  const out = [];
+  for (const u of unionList(data)) {
+    if (!u || !Array.isArray(u.sources) || u.sources.length !== 2) continue;
+    if (h.weapons.some((w) => w.id === u.id)) continue;
+    const ok = u.sources.every((srcId) => {
+      const w = h.weapons.find((it) => it.id === srcId);
+      const def = data?.weapons?.[srcId];
+      return Boolean(w && def && (w.level >= def.maxLevel || w.evolved));
+    });
+    if (ok) out.push(u);
+  }
+  return out;
+}
+
+/** Fuse the two source weapons into one Union weapon slot. */
+export function applyUnion(world, u, data) {
+  const h = world?.hero;
+  if (!h || !u) return false;
+  const srcSet = new Set(u.sources || []);
+  h.weapons = h.weapons.filter((w) => !srcSet.has(w.id));
+  const rnd = world.rng || Math.random;
+  h.weapons.push({
+    id: u.id,
+    level: 5,
+    union: true,
+    evolved: true,
+    evolvedId: u.id,
+    evolvedName: u.name,
+    sources: [...(u.sources || [])],
+    timer: 0,
+    pulseTimer: 0,
+    poolDropTimer: 0,
+    angle: rnd() * Math.PI * 2,
+    hitSet: new Set(),
+    hitTimes: new Map(),
+    limitBreak: 0,
+    lbMods: { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 },
+  });
+  if (Number(u.frontReduce) > 0) {
+    h.shieldFront = Math.max(h.shieldFront || 0, Number(u.frontReduce));
+  }
+  burst(world, h.x, h.y, '#f5c15d', 28, 240);
+  emit(world, 'evolution', { id: u.id, weaponId: u.id, name: u.name, union: true });
+  return true;
+}
+
+function applyLimitBreak(w, stat) {
+  const lb = (w.lbMods ||= { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 });
+  w.limitBreak = (w.limitBreak || 0) + 1;
+  if (stat === 'damage') lb.damageMult *= 1.12;
+  else if (stat === 'range') lb.rangeMult *= 1.1;
+  else if (stat === 'cooldown') lb.cooldownMult = Math.max(0.45, lb.cooldownMult * 0.94);
+  else if (stat === 'count') lb.extraCount = (lb.extraCount || 0) + 1;
+}
+
+/**
+ * If `choice` pairs with an already-owned weapon/passive to unlock a not-yet-evolved
+ * evolution or cross-weapon Union, return { id, name, partnerName, label? }.
+ */
+export function evolutionHintForChoice(world, choice, data) {
+  if (!world?.hero || !choice) return null;
+  const h = world.hero;
+  // Cross-weapon Union hint takes precedence when partner source is already owned.
+  if (choice.type === 'weapon' || choice.type === 'new-weapon') {
+    for (const u of unionList(data)) {
+      if (!Array.isArray(u.sources) || !u.sources.includes(choice.id)) continue;
+      if (h.weapons.some((w) => w.id === u.id)) continue;
+      const partnerId = u.sources.find((s) => s !== choice.id);
+      if (partnerId && h.weapons.some((w) => w.id === partnerId)) {
+        const partnerDef = data?.weapons?.[partnerId];
+        return { id: u.id, name: u.name, partnerName: partnerDef?.name || partnerId, label: 'جفت ترکیب' };
+      }
+    }
+  }
+  const evos = evolutionList(data);
+  for (const evo of evos) {
+    const w = h.weapons.find((it) => it.id === evo.weapon);
+    if (w?.evolved || w?.union) continue;
+    if ((choice.type === 'weapon' || choice.type === 'new-weapon') && choice.id === evo.weapon) {
+      if ((h.passives?.[evo.passive] || 0) >= 1) {
+        const pDef = data?.upgrades?.passives?.find((p) => p.id === evo.passive);
+        return { id: evo.id, name: evo.name, partnerName: pDef?.name || evo.passive };
+      }
+    } else if (choice.type === 'passive' && choice.id === evo.passive) {
+      if (w) {
+        const wDef = data?.weapons?.[evo.weapon];
+        return { id: evo.id, name: evo.name, partnerName: wDef?.name || evo.weapon };
+      }
+    }
+  }
+  return null;
+}
+
 /** Build the 3 offered choices for a level-up. */
 export function rollChoices(world, data, rng = world.rng || Math.random) {
   const h = world.hero;
   const pool = [];
 
-  // Eligible legendary evolutions take priority in slot 0.
+  // Slot-0 priority: eligible cross-weapon Unions first, then single evolutions.
+  const unionOffers = eligibleUnions(world, data).map((u) => ({
+    type: 'union',
+    id: u.id,
+    name: u.name,
+    desc: u.desc,
+    sources: u.sources,
+    weight: 120,
+  }));
+
   const eligibleEvos = [];
   for (const evo of evolutionList(data)) {
     const w = h.weapons.find((it) => it.id === evo.weapon);
     const def = data.weapons?.[evo.weapon];
-    if (!w || !def || w.evolved) continue;
+    if (!w || !def || w.evolved || w.union) continue;
     if (w.level >= def.maxLevel && (h.passives[evo.passive] || 0) >= 1) {
       eligibleEvos.push({
         type: 'evolution',
@@ -146,15 +257,23 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     }
   }
 
+  const consumedSources = new Set();
   for (const w of h.weapons) {
-    const def = data.weapons[w.id];
-    if (w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 3 });
+    if (w.union && Array.isArray(w.sources)) {
+      for (const s of w.sources) consumedSources.add(s);
+    }
+  }
+
+  for (const w of h.weapons) {
+    if (w.union) continue;
+    const def = weaponDefFor(data, w.id);
+    if (def && w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 3 });
   }
   const owned = new Set(h.weapons.map((w) => w.id));
   const newWeapons = [];
   if (h.weapons.length < 4) {
     for (const id of Object.keys(data.weapons)) {
-      if (!owned.has(id)) {
+      if (!owned.has(id) && !consumedSources.has(id)) {
         const wDef = data.weapons[id];
         newWeapons.push({ type: 'new-weapon', id, name: wDef.name, desc: wDef.summary || 'سلاح جدید', weight: 2 });
       }
@@ -166,11 +285,11 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     if (lv < p.maxLevel) pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1 });
   }
 
-  // Guarantee: prioritize an eligible evolution in slot 0; otherwise, until the
-  // hero holds 3 weapons, always offer a new weapon.
   const out = [];
   const copy = pool.slice();
-  if (eligibleEvos.length) {
+  if (unionOffers.length) {
+    out.push(unionOffers[0]);
+  } else if (eligibleEvos.length) {
     out.push(eligibleEvos[0]);
   }
   if (out.length < 3 && h.weapons.length < 3 && newWeapons.length) {
@@ -193,16 +312,56 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     }
     out.push(copy.splice(pickIdx, 1)[0]);
   }
+
+  // Limit Break (فرّ بی‌پایان): fill open slots once hero holds maxed/union weapons.
+  if (out.length < 3) {
+    const lbCandidates = [];
+    for (const w of h.weapons) {
+      const def = weaponDefFor(data, w.id);
+      if (!def || (!w.union && w.level < (def.maxLevel || 5))) continue;
+      const label = w.evolvedName || def.name || w.id;
+      lbCandidates.push(
+        { type: 'limit-break', id: `${w.id}:damage`, weaponId: w.id, stat: 'damage', name: `${label}`, desc: 'فرّ بی‌پایان: آسیب +۱۲٪' },
+        { type: 'limit-break', id: `${w.id}:range`, weaponId: w.id, stat: 'range', name: `${label}`, desc: 'فرّ بی‌پایان: برد +۱۰٪' },
+        { type: 'limit-break', id: `${w.id}:cooldown`, weaponId: w.id, stat: 'cooldown', name: `${label}`, desc: 'فرّ بی‌پایان: شتاب +۶٪' },
+      );
+      if (['projectile-nearest', 'projectile-aimed', 'orbit', 'union-horizon-arrow', 'union-phoenix'].includes(def.kind)) {
+        lbCandidates.push({ type: 'limit-break', id: `${w.id}:count`, weaponId: w.id, stat: 'count', name: `${label}`, desc: 'فرّ بی‌پایان: +۱ پرتابه / پرنده' });
+      }
+    }
+    const usedIds = new Set(out.map((c) => c.id));
+    while (out.length < 3 && lbCandidates.length) {
+      const idx = Math.floor(rng() * lbCandidates.length);
+      const pick = lbCandidates.splice(idx, 1)[0];
+      if (!usedIds.has(pick.id)) {
+        usedIds.add(pick.id);
+        out.push(pick);
+      }
+    }
+  }
+
+  for (const c of out) {
+    if (c.type === 'evolution' || c.type === 'union' || c.type === 'limit-break') continue;
+    const pair = evolutionHintForChoice(world, c, data);
+    if (pair) c.evoPair = pair;
+  }
   return out;
 }
 
 export function applyChoice(world, choice, data) {
   const h = world.hero;
-  if (choice.type === 'evolution') {
+  if (choice.type === 'union') {
+    const u = unionDefFor(data, choice.id);
+    if (u) applyUnion(world, u, data);
+  } else if (choice.type === 'limit-break') {
+    const w = h.weapons.find((it) => it.id === choice.weaponId);
+    if (w) applyLimitBreak(w, choice.stat);
+  } else if (choice.type === 'evolution') {
     const evo = evolutionList(data).find((it) => it.id === choice.id);
     const w = evo ? h.weapons.find((it) => it.id === evo.weapon) : null;
     if (evo && w && !w.evolved) {
       w.evolved = true;
+      w.evolvedId = evo.id;
       w.evolvedName = evo.name;
       w.evo = { ...(evo.stats || {}) };
       if (Number(w.evo.frontReduce) > 0) {

@@ -252,6 +252,7 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
           }
         : null,
       shieldFront: startFrontReduce,
+      revivesLeft: Math.max(0, Math.floor(Number(meta?.revival) || 0)),
       invuln: 0,
       hurt: 0,
     },
@@ -287,6 +288,9 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     spawnTimer: 0,
     waveIdx: 0,
     pendingLevelUps: 0,
+    pendingChests: 0,
+    pendingChestQueue: [],
+    minibossesSpawned: [],
     killsSinceMagnet: 0,
     dropCooldowns: {},
     stats: { damageDealt: 0, furyUsed: 0 },
@@ -301,6 +305,32 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
 
 export function emit(world, type, data = {}) {
   world.events.push({ type, ...data });
+}
+
+export function unionDefFor(data, id) {
+  const list = Array.isArray(data?.unions) ? data.unions : Array.isArray(data?.unions?.unions) ? data.unions.unions : [];
+  return list.find((u) => u && u.id === id) || null;
+}
+
+export function weaponDefFor(data, id) {
+  return data?.weapons?.[id] || unionDefFor(data, id) || null;
+}
+
+/** Visual progression tier: 1 (base), 2 (weapon>=3 or >=3 gameplay meta), 3 (any evolved/union). */
+export function heroVisualTier(world) {
+  const h = world?.hero;
+  if (!h) return 1;
+  const weapons = Array.isArray(h.weapons) ? h.weapons : [];
+  if (weapons.some((w) => w && (w.evolved || w.union))) return 3;
+  if (weapons.some((w) => w && (Number(w.level) || 0) >= 3)) return 2;
+  const meta = world?.meta && typeof world.meta === 'object' ? world.meta : {};
+  let metaSum = 0;
+  for (const k of Object.keys(meta)) {
+    if (k.startsWith('unlock_')) continue;
+    const v = Number(meta[k]);
+    if (Number.isFinite(v) && v > 0) metaSum += Math.floor(v);
+  }
+  return metaSum >= 3 ? 2 : 1;
 }
 
 /** Aggregate multipliers from meta (permanent) and in-run passives. */
@@ -319,6 +349,10 @@ export function heroMods(world, data) {
     speed: 1 + metaVal('swiftness') + passiveVal('speed', 0.08),
     magnet: 1 + metaVal('greed') + passiveVal('magnet', 0.2),
     cooldown: 1 - passiveVal('cooldown', 0.08),
+    armor: metaVal('armor'),
+    recovery: metaVal('recovery'),
+    luck: 1 + metaVal('luck'),
+    growth: 1 + metaVal('growth'),
   };
 }
 
@@ -343,6 +377,7 @@ export function spawnEnemy(world, def, x, y) {
     kby: 0,
     stun: 0,
     boss: !!def.boss,
+    miniboss: !!def.miniboss,
     ranged: def.ranged ? { ...def.ranged, timer: def.ranged.cooldown * 0.5 } : null,
     exploder: def.exploder ? { ...def.exploder, armed: true, fuse: -1 } : null,
     charge: def.charge ? { ...def.charge, state: 'idle', timer: def.charge.cooldown, vx: 0, vy: 0, dirX: 0, dirY: 0 } : null,
@@ -479,11 +514,13 @@ function maybeSpawnDrop(world, e, data) {
     ['heal', cfg.heal, cfg.heal?.healFraction || 0.25],
     ['gold', cfg.gold, cfg.gold?.coins || 30],
   ];
+  const luckMult = heroMods(world, data).luck || 1;
   for (const [kind, def, val] of rollOrder) {
     if (!def) continue;
     const cd = Number(def.cooldown) || 0;
     if (world.time - (cds[kind] ?? -999) < cd) continue;
-    const chance = isHeavy ? Number(def.heavyChance) || 0 : Number(def.chance) || 0;
+    const baseChance = isHeavy ? Number(def.heavyChance) || 0 : Number(def.chance) || 0;
+    const chance = Math.min(0.6, baseChance * luckMult);
     if (chance > 0 && rnd() < chance) {
       cds[kind] = world.time;
       if (kind === 'magnet') world.killsSinceMagnet = 0;
@@ -634,6 +671,11 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
   world.floaters.push({ x: e.x, y: e.y - e.r, text: `+${e.def.score}`, t: 0, color: '#fbbf24' });
   world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.36 : 0.22, t: 0, color: '#fde68a', r: e.boss ? Math.min(26, e.r * 0.72) : Math.min(14, e.r * 0.8), ring: true });
   addXpPickup(world, e.x, e.y, e.def.xp);
+  if (e.miniboss || e.boss) {
+    const chestMin = e.boss ? Number(data?.chests?.bossGuaranteedTier) || 3 : 0;
+    const chestR = Number(data?.chests?.chestRadius) || 12;
+    addDropPickup(world, 'chest', e.x, e.y, chestMin, chestR);
+  }
   maybeSpawnDrop(world, e, data);
 
   const isHeavy = e.def.xp >= 4;

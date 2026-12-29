@@ -1,0 +1,19 @@
+{
+  "minibossTimes": [120, 240, 360, 480],
+  "minibossHp": 220,
+  "minibossHpStep": 140,
+  "minibossDamage": 18,
+  "minibossSpeed": 62,
+  "minibossRadius": 22,
+  "minibossScore": 180,
+  "minibossXp": 12,
+  "minibossName": "پهلوان دیو",
+  "tiers": [
+    { "count": 1, "weight": 70, "coins": 25, "label": "صندوقچه‌ی معمولی" },
+    { "count": 3, "weight": 25, "coins": 65, "label": "صندوقچه‌ی سیمین" },
+    { "count": 5, "weight": 5, "coins": 120, "label": "صندوقچه‌ی شاهی" }
+  ],
+  "luckWeightPerLevel": { "3": 5, "5": 2.5 },
+  "chestRadius": 12,
+  "bossGuaranteedTier": 3
+}

@@ -4,7 +4,7 @@
 import { TAU } from '../core/engine.js';
 import { drawDemon } from './demons.js';
 import { drawHeroSprite } from './heroes.js';
-import { ARENA_RADIUS, PILLARS } from '../game/world.js';
+import { ARENA_RADIUS, PILLARS, heroVisualTier } from '../game/world.js';
 
 const BG = '#0d0b10';
 const ARENA_R = ARENA_RADIUS;
@@ -298,7 +298,7 @@ export function createRenderer(canvas) {
             const bx = hPos.x + Math.cos(ang) * s.radius;
             const by = hPos.y + Math.sin(ang) * s.radius;
             drawShadow(bx, by + 12, 10, 4.5, 0.35);
-            drawBird(ctx, bx, by, ang + Math.PI / 2, world.time, Boolean(s.evolved || wp.evolved));
+            drawBird(ctx, bx, by, ang + Math.PI / 2, world.time, Boolean(s.evolved || wp.evolved), Boolean(s.phoenix || wp.union));
           }
         }
         drawHero(ctx, world, hPos);
@@ -902,6 +902,38 @@ export function createRenderer(canvas) {
         ctx.beginPath();
         ctx.arc(-r * 0.25, 0, Math.max(1.3, r * 0.22), 0, TAU);
         ctx.fill();
+      } else if (p.kind === 'chest') {
+        // Elevated 2.5D gold-bound Shahnameh treasure chest
+        const pulse = 1 + 0.06 * Math.sin(time * 5);
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = '#f5c15d';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.48 * pulse, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        // Walnut wood base
+        ctx.fillStyle = '#5c3317';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        roundRectPath(ctx, -r * 0.95, -r * 0.2, r * 1.9, r * 0.98, 2.5);
+        ctx.fill();
+        ctx.stroke();
+        // Domed lid
+        ctx.fillStyle = '#7c451f';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.95, -r * 0.16);
+        ctx.quadraticCurveTo(0, -r * 1.25, r * 0.95, -r * 0.16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Gold vertical straps and center clasp
+        ctx.fillStyle = '#f5c15d';
+        ctx.fillRect(-r * 0.56, -r * 0.62, r * 0.22, r * 1.38);
+        ctx.fillRect(r * 0.34, -r * 0.62, r * 0.22, r * 1.38);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(-r * 0.22, -r * 0.32, r * 0.44, r * 0.44);
+        ctx.strokeRect(-r * 0.22, -r * 0.32, r * 0.44, r * 0.44);
       } else if (p.kind === 'purge') {
         // Azure-gold sacred flame crystal (شعله‌ی تطهیر)
         const pulse = 1 + 0.08 * Math.sin(time * 7);
@@ -1241,6 +1273,16 @@ export function createRenderer(canvas) {
     ctx.translate(pos.x, pos.y);
     ctx.globalAlpha = blink ? 0.45 : 1;
 
+    // Tier 3 Farr-e Izadi subtle golden foot aura ring
+    if (heroVisualTier(world) >= 3) {
+      const p = 0.28 + 0.12 * Math.sin(world.time * 4.5);
+      ctx.strokeStyle = `rgba(245,193,93,${p})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, h.r * 0.72, h.r * 1.35, h.r * 0.62, 0, 0, TAU);
+      ctx.stroke();
+    }
+
     // fury aura (Rostam)
     if (h.fury?.active) {
       ctx.strokeStyle = 'rgba(245,193,93,0.85)';
@@ -1371,6 +1413,29 @@ export function createRenderer(canvas) {
       ctx.arc(0, 0, r + 6 + k * 6, 0, TAU);
       ctx.stroke();
     }
+    if (e.miniboss) {
+      // Gold-bronze diamond rim + tiny crown pip marking chest-carrying minibosses.
+      ctx.save();
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r - 8);
+      ctx.lineTo(r + 8, 0);
+      ctx.lineTo(0, r + 8);
+      ctx.lineTo(-r - 8, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = '#f5c15d';
+      ctx.beginPath();
+      ctx.moveTo(-6, -r - 4);
+      ctx.lineTo(-4, -r - 11);
+      ctx.lineTo(0, -r - 7);
+      ctx.lineTo(4, -r - 11);
+      ctx.lineTo(6, -r - 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
     if (e.charge?.state === 'windup') {
       ctx.strokeStyle = 'rgba(217,72,72,0.85)';
       ctx.lineWidth = 4;
@@ -1423,21 +1488,21 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawBird(ctx, x, y, dir, time = 0, evolved = false) {
+  function drawBird(ctx, x, y, dir, time = 0, evolved = false, phoenix = false) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(dir);
-    if (evolved) {
-      ctx.globalAlpha = 0.28;
-      ctx.fillStyle = '#f5c15d';
+    if (phoenix || evolved) {
+      ctx.globalAlpha = phoenix ? 0.34 : 0.28;
+      ctx.fillStyle = phoenix ? '#f97316' : '#f5c15d';
       ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, TAU);
+      ctx.arc(0, 0, phoenix ? 17 : 15, 0, TAU);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    ctx.fillStyle = evolved ? '#f5c15d' : '#4da6ba';
-    ctx.strokeStyle = evolved ? '#fff4d6' : '#efe6d5';
-    ctx.lineWidth = evolved ? 1.8 : 1.5;
+    ctx.fillStyle = phoenix ? '#dc2626' : evolved ? '#f5c15d' : '#4da6ba';
+    ctx.strokeStyle = phoenix ? '#f5c15d' : evolved ? '#fff4d6' : '#efe6d5';
+    ctx.lineWidth = phoenix || evolved ? 1.8 : 1.5;
     // body
     ctx.beginPath();
     ctx.moveTo(9, 0);
@@ -1486,7 +1551,38 @@ export function createRenderer(canvas) {
       ctx.restore();
     }
     ctx.fillStyle = b.color;
-    if (b.shape === 'spear') {
+    if (b.shape === 'horizon-arrow') {
+      // Blazing saffron-gold Arash Horizon Arrow beam
+      const len = Number(b.len) > 0 ? Number(b.len) : 48;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.globalAlpha = 0.32;
+      ctx.fillStyle = '#f5c15d';
+      ctx.beginPath();
+      ctx.ellipse(-len * 0.1, 0, len * 0.85, 8.5, 0, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffd460';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.72, 0);
+      ctx.lineTo(len * 0.38, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#fff4d6';
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(len * 0.68, 0);
+      ctx.lineTo(len * 0.18, 6.5);
+      ctx.lineTo(len * 0.3, 0);
+      ctx.lineTo(len * 0.18, -6.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (b.shape === 'spear') {
       const len = Number(b.len) > 0 ? Number(b.len) : 28;
       const hw = Math.max(3, (Number(b.r) || 5) * 0.72);
       ctx.save();

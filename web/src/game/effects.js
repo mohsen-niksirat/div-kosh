@@ -95,6 +95,16 @@ export function updateBullets(world, dt, data) {
       if (e.dead || (b.hitSet && b.hitSet.has(e))) continue;
       if (dist2(b.x, b.y, e.x, e.y) < (b.r + e.r) ** 2) {
         damageEnemy(world, e, b.dmg, data, b.x - b.vx, b.y - b.vy, b.kb ?? 55, { weight: b.weight ?? 0.85 });
+        if (Number(b.shockRadius) > 0) {
+          const sr = Number(b.shockRadius);
+          world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.22, t: 0, color: '#f5c15d', r: sr * 0.42, ring: true });
+          for (const other of world.enemies) {
+            if (other === e || other.dead) continue;
+            if (dist2(e.x, e.y, other.x, other.y) <= (sr + other.r) ** 2) {
+              damageEnemy(world, other, b.dmg * 0.45, data, e.x, e.y, 65, { weight: 0.7 });
+            }
+          }
+        }
         (b.hitSet ||= new Set()).add(e);
         b.pierce--;
         if (b.pierce <= 0) {
@@ -119,13 +129,13 @@ export function updatePickups(world, dt, data) {
     const dx = h.x - p.x;
     const dy = h.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
-    if (p.vacuum) {
+    if (p.vacuum && p.kind !== 'chest') {
       // Vampire-Survivors map-wide vacuum: accelerates cleanly and survives level-up pauses.
       p.vacSpeed = Math.min(780, (Number(p.vacSpeed) || 220) + 520 * dt);
       const step = Math.min(d, p.vacSpeed * dt);
       p.x += (dx / d) * step;
       p.y += (dy / d) * step;
-    } else if (d < magnetR) {
+    } else if (p.kind !== 'chest' && d < magnetR) {
       const pull = 140 + 260 * (1 - d / magnetR);
       p.x += (dx / d) * pull * dt;
       p.y += (dy / d) * pull * dt;
@@ -154,6 +164,11 @@ export function updatePickups(world, dt, data) {
       } else if (p.kind === 'magnet') {
         triggerMagnet(world);
         world.floaters.push({ x: p.x, y: p.y - 8, text: 'آهنربا!', t: 0, color: '#38bdf8' });
+      } else if (p.kind === 'chest') {
+        world.pendingChests = (Number(world.pendingChests) || 0) + 1;
+        (world.pendingChestQueue ||= []).push({ minCount: Number(p.value) || 0 });
+        emit(world, 'chest', { minCount: Number(p.value) || 0 });
+        world.floaters.push({ x: p.x, y: p.y - 10, text: 'صندوقچه!', t: 0, color: '#f5c15d' });
       } else if (p.kind === 'purge') {
         const sweepR = Number(data?.drops?.purge?.sweepRadius) || 280;
         const dmg = Number(p.value) || Number(data?.drops?.purge?.damage) || 120;
@@ -182,7 +197,8 @@ export function updatePickups(world, dt, data) {
 
 export function gainXp(world, value, data) {
   const h = world.hero;
-  h.xp += value;
+  const scaled = value * (heroMods(world, data).growth || 1);
+  h.xp += scaled;
   const table = data.upgrades.xpToLevel;
   while (h.xp >= h.xpNext) {
     h.xp -= h.xpNext;

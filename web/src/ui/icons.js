@@ -59,3 +59,18 @@ export function crownSvg(size = 16) {
 export function warningSvg(size = 16) {
   return `<svg class="ico ico-warning" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M8 1.8L14.4 13.2H1.6z" fill="#d94848" stroke="#f5c15d" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 5.8v3.8" stroke="#efe6d5" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.4" r="0.9" fill="#efe6d5"/></svg>`;
 }
+
+/** Gold-bound Shahnameh treasure chest icon. */
+export function chestSvg(size = 18) {
+  return `<svg class="ico ico-chest" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M2 7c0-2.1 1.4-3.6 3.2-3.6h5.6C12.6 3.4 14 4.9 14 7v5.2c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2V7z" fill="#6b3e1b" stroke="#f5c15d" stroke-width="1.2" stroke-linejoin="round"/><path d="M2 7.2h12" stroke="#f5c15d" stroke-width="1.2"/><path d="M5 3.6v9.6M11 3.6v9.6" stroke="#c98a2e" stroke-width="1"/><path d="M8 5.8L9.6 7.4 8 9 6.4 7.4z" fill="#f5c15d" stroke="#1a1103" stroke-width="0.7"/></svg>`;
+}
+
+/** Open illuminated manuscript icon for the weapon/evolution codex. */
+export function bookSvg(size = 16) {
+  return `<svg class="ico ico-book" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M8 3.6C6.7 2.8 4.9 2.5 2.4 2.8v9.9c2.5-.3 4.3 0 5.6.9 1.3-.9 3.1-1.2 5.6-.9V2.8c-2.5-.3-4.3 0-5.6.8z" fill="#221c29" stroke="#f5c15d" stroke-width="1.15" stroke-linejoin="round"/><path d="M8 3.6v10" stroke="#e5a43a" stroke-width="1"/><path d="M4.1 6h2.4M4.1 8.4h2.2M9.5 6h2.4M9.5 8.4h2.2" stroke="#b8ad9b" stroke-width="0.95" stroke-linecap="round"/></svg>`;
+}
+
+/** Circular return arrow icon for full meta refund button. */
+export function refundSvg(size = 15) {
+  return `<svg class="ico ico-refund" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M3.2 7.2A4.8 4.8 0 118 12.8a4.7 4.7 0 01-3.5-1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M2.2 4.6l.9 2.8 2.8-.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.4" fill="#f5c15d"/></svg>`;
+}

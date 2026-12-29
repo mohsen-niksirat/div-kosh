@@ -19,6 +19,11 @@ export const META_UPGRADES = Object.freeze([
   { id: 'unlock_sohrab', name: 'سهراب', maxLevel: 1, value: 1, baseCost: 400, costGrowth: 1 },
   { id: 'unlock_gordafarid', name: 'گردآفرید', maxLevel: 1, value: 1, baseCost: 700, costGrowth: 1 },
   { id: 'unlock_siavash', name: 'سیاوش', maxLevel: 1, value: 1, baseCost: 1000, costGrowth: 1 },
+  { id: 'armor', name: 'زره رویین', maxLevel: 3, value: 1, baseCost: 80, costGrowth: 1.8 },
+  { id: 'recovery', name: 'مرهم سیمرغ', maxLevel: 5, value: 0.15, baseCost: 60, costGrowth: 1.7 },
+  { id: 'luck', name: 'بخت فرّخ', maxLevel: 5, value: 0.1, baseCost: 70, costGrowth: 1.7 },
+  { id: 'growth', name: 'فراگیری', maxLevel: 5, value: 0.03, baseCost: 60, costGrowth: 1.65 },
+  { id: 'revival', name: 'رستاخیز', maxLevel: 1, value: 1, baseCost: 500, costGrowth: 1 },
 ]);
 
 export const META_BY_ID = Object.freeze(

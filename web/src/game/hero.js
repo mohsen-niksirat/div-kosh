@@ -108,6 +108,10 @@ export function moveHero(world, dt, data, input) {
     if (fw.timer <= 0) fw.active = false;
   }
   if (h.firewalk && !h.firewalk.active && h.firewalk.cooldown > 0) h.firewalk.cooldown -= dt;
+  // Passive recovery regen (merham-e simorgh meta upgrade).
+  if (mods.recovery > 0 && h.hp > 0 && h.hp < h.maxHp) {
+    h.hp = Math.min(h.maxHp, h.hp + mods.recovery * dt);
+  }
   h.invuln = Math.max(0, h.invuln - dt);
   h.hurt = Math.max(0, h.hurt - dt);
 }
@@ -206,12 +210,15 @@ export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
     const ax = h.x - srcX;
     const ay = h.y - srcY;
     const len = Math.hypot(ax, ay) || 1;
-    if ((ax / len) * h.moveX + (ay / len) * h.moveY < 0) dmg *= 0.5;
+    if ((ax / len) * h.moveX + (ay / len) * h.moveY < 0) dmg *= 1 - Math.min(0.8, h.shieldFront);
   }
   // Whirling shield: every incoming blow is halved for the duration (not removed).
   if (h.whirl?.active) dmg *= h.whirl.mult;
   // Firewalk (Siavash): flames temper incoming hits to 40%.
   if (h.firewalk?.active) dmg *= h.firewalk.mult;
+  // Flat armor reduction (zereh-e rooyin meta upgrade), clamped to minimum 1 damage.
+  const armor = heroMods(world, data).armor || 0;
+  if (armor > 0) dmg = Math.max(1, dmg - armor);
   h.hp -= dmg;
   h.invuln = 0.5;
   h.hurt = 0.3;
@@ -219,6 +226,27 @@ export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   burst(world, h.x, h.y, '#dc2626', 8, 140);
   emit(world, 'hurt');
   if (h.hp <= 0) {
+    if ((h.revivesLeft || 0) > 0) {
+      h.revivesLeft--;
+      h.hp = Math.max(1, Math.round(h.maxHp * 0.5));
+      h.invuln = 2.0;
+      for (const e of world.enemies) {
+        if (e.dead) continue;
+        const dx = e.x - h.x;
+        const dy = e.y - h.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d <= 220) {
+          const kb = e.boss ? 60 : 260;
+          e.kbx = (e.kbx || 0) + (dx / d) * kb;
+          e.kby = (e.kby || 0) + (dy / d) * kb;
+        }
+      }
+      burst(world, h.x, h.y, '#f5c15d', 20, 220);
+      world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.36, t: 0, color: '#f5c15d', r: 26, ring: true });
+      world.floaters.push({ x: h.x, y: h.y - h.r - 10, text: 'رستاخیز!', t: 0, color: '#f5c15d' });
+      emit(world, 'revive');
+      return true;
+    }
     h.hp = 0;
     world.over = true;
     emit(world, 'death');

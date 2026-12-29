@@ -8,6 +8,11 @@
     { "id": "second_weapon", "name": "سلاح دوم", "desc": "شروع با یک سلاح اضافه", "maxLevel": 1, "value": 1, "baseCost": 300, "costGrowth": 1 },
     { "id": "unlock_sohrab", "name": "سهراب", "desc": "قهرمان دوم: نیزه‌باز تند و کم‌جان با یال‌تازان", "maxLevel": 1, "value": 1, "baseCost": 400, "costGrowth": 1 },
     { "id": "unlock_gordafarid", "name": "گردآفرید", "desc": "قهرمان سوم: سپردار پرجان با نیزه و سپر و سپر گردان", "maxLevel": 1, "value": 1, "baseCost": 700, "costGrowth": 1 },
-    { "id": "unlock_siavash", "name": "سیاوش", "desc": "قهرمان چهارم: پهلوان گذر از آتش با شعله‌ی سیاوش", "maxLevel": 1, "value": 1, "baseCost": 1000, "costGrowth": 1 }
+    { "id": "unlock_siavash", "name": "سیاوش", "desc": "قهرمان چهارم: پهلوان گذر از آتش با شعله‌ی سیاوش", "maxLevel": 1, "value": 1, "baseCost": 1000, "costGrowth": 1 },
+    { "id": "armor", "name": "زره رویین", "desc": "کاهش ۱ آسیب ثابت از هر ضربه", "maxLevel": 3, "value": 1, "baseCost": 80, "costGrowth": 1.8 },
+    { "id": "recovery", "name": "مرهم سیمرغ", "desc": "بازیابی ۰٫۱۵ جان در ثانیه", "maxLevel": 5, "value": 0.15, "baseCost": 60, "costGrowth": 1.7 },
+    { "id": "luck", "name": "بخت فرّخ", "desc": "۱۰٪ شانس بیشتر برای افتادنی نادر و صندوقچه‌های ۳/۵ آیتمه", "maxLevel": 5, "value": 0.1, "baseCost": 70, "costGrowth": 1.7 },
+    { "id": "growth", "name": "فراگیری", "desc": "۳٪ تجربه‌ی بیشتر از هر گوهر", "maxLevel": 5, "value": 0.03, "baseCost": 60, "costGrowth": 1.65 },
+    { "id": "revival", "name": "رستاخیز", "desc": "یک بازگشت در هر دست با ۵۰٪ جان و موج عقب‌زنی", "maxLevel": 1, "value": 1, "baseCost": 500, "costGrowth": 1 }
   ]
 }

@@ -2,8 +2,37 @@
 // Pure DOM, no game imports; scoped `.rec-*` styles injected once.
 
 import { HISTORY_LIMIT } from '../core/save.js';
+import { bookSvg } from './icons.js';
 
 let styleInjected = false;
+let codexStyleInjected = false;
+
+const CODEX_CSS = `
+.codex{width:100%;margin-top:8px}
+.codex:empty{display:none}
+.codex-details{border:1px solid var(--line,#31293d);border-radius:12px;background:var(--panel,#17131d);overflow:hidden}
+.codex-summary{min-height:44px;padding:10px 12px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;color:var(--accent-2,#f5c15d);font-size:14.5px;font-weight:700;user-select:none}
+.codex-summary::-webkit-details-marker{display:none}
+.codex-summary:focus-visible{outline:2px solid var(--accent-2,#f5c15d);outline-offset:-2px}
+.codex-count{margin-inline-start:auto;font-size:12px;font-weight:600;color:var(--muted,#b8ad9b);white-space:nowrap}
+.codex-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:10px;border-top:1px solid rgba(49,41,61,.7)}
+.codex-subhead{font-size:12.5px;font-weight:700;color:var(--accent-2,#f5c15d);margin:10px 0 0;text-align:start}
+.codex-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.codex-card{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border-radius:10px;border:1px solid var(--line,#31293d);background:rgba(13,11,16,.55);text-align:start;min-width:0}
+.codex-card strong{font-size:13.5px;color:var(--text,#efe6d5);line-height:1.3}
+.codex-card span{font-size:11.5px;color:var(--muted,#b8ad9b);line-height:1.45}
+.codex-card.is-hidden strong{color:var(--muted,#b8ad9b);letter-spacing:1px}
+.codex-card.is-found{border-color:rgba(245,193,93,.35);background:rgba(34,28,41,.92)}
+.codex-card.is-evo.is-found{border-color:var(--accent-2,#f5c15d);background:linear-gradient(180deg,rgba(229,164,58,.18),rgba(34,28,41,.95))}
+.codex-card.is-evo.is-found strong{color:#ffe09a}
+.codex-card.is-evo.is-found span{color:#e2d5bf}
+.codex-card.is-union.is-found{border-color:var(--lapis-2,#4da6ba);background:linear-gradient(135deg,rgba(42,125,145,.24),rgba(229,164,58,.14) 58%,rgba(34,28,41,.96));box-shadow:inset 0 0 0 1px rgba(245,193,93,.32)}
+.codex-card.is-union.is-found strong{color:#fff3d6}
+.codex-card.is-union.is-found span{color:#d7e8ec}
+@media (max-width:380px){
+  .codex-grid{grid-template-columns:minmax(0,1fr)}
+  .codex-summary{flex-wrap:wrap;gap:4px 8px;font-size:13.5px}
+}`;
 
 const CSS = `
 .rec-wrap{width:100%;margin-top:4px}
@@ -208,6 +237,89 @@ export function renderRecords(save, mountEl, data = null, opts = {}) {
   if (scope === 'local') drawScope('local', bestsRow(pb) + localTable(history));
   else loadOnline(scope);
   mountEl._recName = weaponNames(data);
+}
+
+function ensureCodexStyle(doc) {
+  if (codexStyleInjected || !doc?.getElementById) return;
+  if (doc.getElementById('codex-style')) {
+    codexStyleInjected = true;
+    return;
+  }
+  const tag = doc.createElement('style');
+  tag.id = 'codex-style';
+  tag.textContent = CODEX_CSS;
+  doc.head.appendChild(tag);
+  codexStyleInjected = true;
+}
+
+/**
+ * Render weapon & evolution discovery codex (read-only view of save.codex).
+ */
+export function renderCodex(save, mountEl, data = null) {
+  if (!mountEl || !mountEl.ownerDocument) return;
+  ensureCodexStyle(mountEl.ownerDocument);
+  const weapons = Object.values(data?.weapons || {}).filter((w) => w && typeof w.id === 'string');
+  const rawEvos = data?.evolutions;
+  const evos = (Array.isArray(rawEvos) ? rawEvos : Object.values(rawEvos || {})).filter((e) => e && typeof e.id === 'string');
+  const unions = Array.isArray(data?.unions) ? data.unions.filter((u) => u && typeof u.id === 'string') : [];
+  if (!weapons.length && !evos.length && !unions.length) {
+    mountEl.innerHTML = '';
+    return;
+  }
+  const discW = new Set(Array.isArray(save?.codex?.weapons) ? save.codex.weapons : []);
+  const discE = new Set(Array.isArray(save?.codex?.evolutions) ? save.codex.evolutions : []);
+  const discU = new Set([...discE, ...(Array.isArray(save?.codex?.unions) ? save.codex.unions : [])]);
+  const passiveList = Array.isArray(data?.upgrades?.passives) ? data.upgrades.passives : [];
+  const passiveName = (id) => passiveList.find((p) => p?.id === id)?.name || id;
+  const wName = (id) => data?.weapons?.[id]?.name || unions.find((u) => u.id === id)?.name || id;
+
+  const foundCount =
+    weapons.filter((w) => discW.has(w.id)).length +
+    evos.filter((e) => discE.has(e.id)).length +
+    unions.filter((u) => discU.has(u.id)).length;
+  const totalCount = weapons.length + evos.length + unions.length;
+
+  const weaponCards = weapons
+    .map((w) => {
+      const found = discW.has(w.id);
+      if (!found) {
+        return '<div class="codex-card is-hidden"><strong>???</strong><span>در نبرد کشف کن</span></div>';
+      }
+      const desc = escapeHtml(w.summary || 'سلاح پهلوانی');
+      return `<div class="codex-card is-found"><strong>${escapeHtml(w.name || w.id)}</strong><span>${desc}</span></div>`;
+    })
+    .join('');
+
+  const evoCards = evos
+    .map((e) => {
+      const found = discE.has(e.id);
+      if (!found) {
+        return '<div class="codex-card is-evo is-hidden"><strong>???</strong><span>سطح ۵ یک سلاح + توانایی هم‌جفت</span></div>';
+      }
+      const pair = `${wName(e.weapon)} + ${passiveName(e.passive)}`;
+      return `<div class="codex-card is-evo is-found"><strong>${escapeHtml(e.name || e.id)}</strong><span>${escapeHtml(pair)}</span></div>`;
+    })
+    .join('');
+
+  const unionCards = unions
+    .map((u) => {
+      const found = discU.has(u.id);
+      if (!found) {
+        return '<div class="codex-card is-union is-hidden"><strong>???</strong><span>دو سلاح هم‌جفت در سطح ۵</span></div>';
+      }
+      const pair = Array.isArray(u.sources) ? u.sources.map(wName).join(' + ') : '';
+      return `<div class="codex-card is-union is-found"><strong>${escapeHtml(u.name || u.id)}</strong><span>${escapeHtml(pair)}</span></div>`;
+    })
+    .join('');
+
+  mountEl.innerHTML = `<details class="codex-details" open>
+    <summary class="codex-summary">${bookSvg(16)}<span>کتابچه‌ی سلاح‌ها و تکامل‌ها</span><span class="codex-count">کشف‌شده: ${fa(foundCount)} از ${fa(totalCount)}</span></summary>
+    <div class="codex-body">
+      ${weapons.length ? `<h4 class="codex-subhead">سلاح‌ها</h4><div class="codex-grid">${weaponCards}</div>` : ''}
+      ${evos.length ? `<h4 class="codex-subhead">تکامل‌های افسانه‌ای</h4><div class="codex-grid">${evoCards}</div>` : ''}
+      ${unions.length ? `<h4 class="codex-subhead">ترکیب‌های دو سلاحی (Union)</h4><div class="codex-grid">${unionCards}</div>` : ''}
+    </div>
+  </details>`;
 }
 
 export default renderRecords;

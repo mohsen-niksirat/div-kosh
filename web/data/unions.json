@@ -1,0 +1,47 @@
+[
+  {
+    "id": "tir_arash_kamangir",
+    "name": "تیر آرش کمانگیر",
+    "desc": "ترکیب کمان و نیزه: تیر افق‌شکاف زرین با نفوذ کامل و موج انفجار",
+    "sources": ["bow", "spear"],
+    "kind": "union-horizon-arrow",
+    "maxLevel": 5,
+    "cooldown": 1.15,
+    "damage": 145,
+    "range": 520,
+    "speed": 640,
+    "width": 16,
+    "shockRadius": 54
+  },
+  {
+    "id": "dezh_rooyin",
+    "name": "دژ رویین",
+    "desc": "ترکیب گرز و نیزه‌وسپر: موج ۳۶۰ درجه سهمگین و ۷۵٪ کاهش آسیب روبه‌رو",
+    "sources": ["mace", "lanceshield"],
+    "kind": "union-iron-citadel",
+    "maxLevel": 5,
+    "cooldown": 0.9,
+    "damage": 120,
+    "range": 128,
+    "knockback": 290,
+    "frontReduce": 0.75
+  },
+  {
+    "id": "angha_atashin",
+    "name": "عنقای آتشین",
+    "desc": "ترکیب سیمرغ و شعله‌ی سیاوش: پرندگان آتشین با رد گُدازه و موج ۳ ثانیه‌ای",
+    "sources": ["simorgh", "firebrand"],
+    "kind": "union-phoenix",
+    "maxLevel": 5,
+    "damage": 48,
+    "count": 2,
+    "radius": 88,
+    "spin": 3.4,
+    "poolDamage": 24,
+    "poolRadius": 40,
+    "poolLife": 2.6,
+    "pulseCooldown": 3.0,
+    "pulseRadius": 125,
+    "pulseDamage": 64
+  }
+]

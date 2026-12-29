@@ -98,6 +98,7 @@
         <section role="tabpanel" id="panel-meta" aria-labelledby="tab-meta" class="home-panel" hidden>
           <h2 class="section-title">ارتقای دائمی</h2>
           <div id="meta-list" class="meta-list"></div>
+          <div id="meta-refund-wrap" class="meta-refund-wrap"></div>
           <section id="shop-section" class="shop-section" aria-label="فروشگاه ستاره"></section>
         </section>
 
@@ -110,6 +111,7 @@
         <!-- TAB 4: RECORDS -->
         <section role="tabpanel" id="panel-records" aria-labelledby="tab-records" class="home-panel" hidden>
           <section id="records" class="records"></section>
+          <section id="codex" class="codex"></section>
         </section>
       </div>
     </section>
@@ -159,6 +161,20 @@
           <p id="levelup-queue" class="levelup-queue" role="status" aria-live="polite" hidden></p>
           <div id="levelup-choices" class="choices"></div>
           <button type="button" id="btn-reroll" class="btn small btn-reroll" hidden>تعویض انتخاب‌ها</button>
+        </div>
+      </div>
+      <div id="modal-chest" class="modal modal-chest" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden>
+        <div class="chest-card">
+          <div class="chest-head">
+            <span id="chest-icon" class="chest-icon" aria-hidden="true"></span>
+            <h2 id="chest-title">صندوقچه‌ی گنج</h2>
+          </div>
+          <p id="chest-coins" class="chest-coins"></p>
+          <div id="chest-items" class="chest-items"></div>
+          <div class="chest-actions">
+            <button type="button" id="btn-chest-skip" class="btn small secondary" hidden>رد سریع</button>
+            <button type="button" id="btn-chest-ok" class="btn primary big" disabled>برداشتن و ادامه</button>
+          </div>
         </div>
       </div>
       <div id="modal-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>

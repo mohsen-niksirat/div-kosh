@@ -1,8 +1,8 @@
 // UI: home screen, HUD, level-up modal, pause modal, result screen, meta upgrades.
 // Uses DOM for menus (text-heavy) and canvas only for the game.
 
-import { writeSave } from '../core/save.js';
-import { renderRecords } from './records.js';
+import { writeSave, computeMetaRefund, refundMetaUpgrades } from '../core/save.js';
+import { renderRecords, renderCodex } from './records.js';
 import { questKey, questState } from '../game/quests.js';
 import { renderQuests } from './quests.js';
 import { streakKey, streakClaimable, weeklyClaimable } from '../game/streak.js';
@@ -19,10 +19,23 @@ import {
   starSvg,
   crownSvg,
   warningSvg,
+  chestSvg,
+  refundSvg,
 } from './icons.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
-const WEAPON_NAMES = { mace: 'گرز', bow: 'کمان', dagger: 'خنجر', simorgh: 'سیمرغ', spear: 'نیزه', lanceshield: 'نیزه و سپر', firebrand: 'شعله‌ی سیاوش' };
+const WEAPON_NAMES = {
+  mace: 'گرز',
+  bow: 'کمان',
+  dagger: 'خنجر',
+  simorgh: 'سیمرغ',
+  spear: 'نیزه',
+  lanceshield: 'نیزه و سپر',
+  firebrand: 'شعله‌ی سیاوش',
+  tir_arash_kamangir: 'تیر آرش کمانگیر',
+  dezh_rooyin: 'دژ رویین',
+  angha_atashin: 'عنقای آتشین',
+};
 const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash'];
 const TAB_IDS = ['play', 'meta', 'quests', 'records'];
 const MAX_FURY_CHARGES = 3;
@@ -53,12 +66,19 @@ export function createUI({
     result: $('screen-result'),
   };
   let choiceResolve = null;
+  let chestResolve = null;
   let modalSession = 0;
+  let chestSession = 0;
   let lastMode = 'normal';
   let activeTab = 'play';
+  let refundConfirmOpen = false;
   let levelupKeyHandler = null;
   let levelupKeyupHandler = null;
   let levelupGraceTimer = null;
+  let chestKeyHandler = null;
+  let chestKeyupHandler = null;
+  let chestRevealTimer = null;
+  let chestGraceTimer = null;
   let pauseKeyHandler = null;
   let prevFocusBeforeModal = null;
   let swRegistered = false;
@@ -249,7 +269,12 @@ export function createUI({
   }
 
   function weaponName(id) {
-    return data.weapons?.[id]?.name || WEAPON_NAMES[id] || id;
+    return (
+      data.weapons?.[id]?.name ||
+      (Array.isArray(data.unions) ? data.unions.find((u) => u?.id === id)?.name : null) ||
+      WEAPON_NAMES[id] ||
+      id
+    );
   }
 
   function weaponMax(id) {
@@ -261,9 +286,19 @@ export function createUI({
     return Math.min(save.meta[u.id] || 0, u.maxLevel);
   }
 
+  function fmtDecimal(n) {
+    const rounded = Math.round(Number(n || 0) * 100) / 100;
+    return String(rounded).replace('.', '٫').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+  }
+
   /** "۵۰٪ جان" style description of the effect at a given level */
   function metaEffect(u, lv) {
     if (u.id === 'second_weapon') return lv > 0 ? 'سلاح دوم فعال است' : 'غیرفعال';
+    if (u.id === 'revival') return lv > 0 ? '۱ بازگشت با ۵۰٪ جان' : 'غیرفعال';
+    if (u.id === 'armor') return `کاهش ${fmt(lv * (u.value || 1))} آسیب`;
+    if (u.id === 'recovery') return `بازیابی ${fmtDecimal(lv * (u.value || 0.15))} جان/ثانیه`;
+    if (u.id === 'luck') return `${fmt(Math.round(u.value * lv * 100))}٪ بخت بیشتر`;
+    if (u.id === 'growth') return `${fmt(Math.round(u.value * lv * 100))}٪ تجربه‌ی بیشتر`;
     if (u.id.startsWith('unlock_')) return lv > 0 ? `${u.name} باز شد` : `${u.name} قفل است`;
     return `${fmt(Math.round(u.value * lv * 100))}٪ ${u.name}`;
   }
@@ -303,6 +338,7 @@ export function createUI({
   }
 
   function goHome() {
+    cancelChest();
     showPause(false);
     showBossWarning('', false);
     hideBossHud();
@@ -356,7 +392,7 @@ export function createUI({
     updateDailyNote();
     const list = $('meta-list');
     list.innerHTML = '';
-    for (const u of data.meta.upgrades) {
+    const appendMetaRow = (u) => {
       const lv = metaLevel(u);
       const maxed = lv >= u.maxLevel;
       const cost = Math.round(u.baseCost * Math.pow(u.costGrowth, lv));
@@ -381,14 +417,83 @@ export function createUI({
         if (maxed || save.coins < cost) return;
         save.coins -= cost;
         save.meta[u.id] = lv + 1;
+        refundConfirmOpen = false;
         writeSave(save);
         renderHome();
       };
       list.appendChild(row);
+    };
+    const allMeta = Array.isArray(data.meta?.upgrades) ? data.meta.upgrades : [];
+    const gameplayMeta = allMeta.filter((u) => !u.id.startsWith('unlock_'));
+    const unlockMeta = allMeta.filter((u) => u.id.startsWith('unlock_'));
+    for (const u of gameplayMeta) appendMetaRow(u);
+    if (unlockMeta.length) {
+      const sub = document.createElement('h3');
+      sub.className = 'meta-subhead';
+      sub.textContent = 'بازگشایی پهلوانان';
+      list.appendChild(sub);
+      for (const u of unlockMeta) appendMetaRow(u);
     }
+    const renderMetaRefund = () => {
+      const wrap = $('meta-refund-wrap');
+      if (!wrap) return;
+      const info = computeMetaRefund(save, data);
+      const refunded = Math.max(0, Math.floor(Number(info?.refunded) || 0));
+      if (refunded === 0) {
+        refundConfirmOpen = false;
+        wrap.innerHTML = `<button type="button" class="btn small meta-refund-btn" disabled>${refundSvg(15)}<span>بازپرداخت ارتقاها (۰ سکه)</span></button><span class="meta-refund-note">هنوز ارتقای قابل بازپرداختی خریداری نشده است.</span>`;
+        return;
+      }
+      if (!refundConfirmOpen) {
+        wrap.innerHTML = `<button type="button" id="btn-meta-refund" class="btn small meta-refund-btn" ${readOnly ? 'disabled' : ''}>${refundSvg(15)}<span>بازپرداخت ارتقاها (+${fmt(refunded)} سکه)</span></button>`;
+        const btn = $('btn-meta-refund');
+        if (btn && !readOnly) {
+          btn.onclick = () => {
+            refundConfirmOpen = true;
+            renderMetaRefund();
+            $('btn-meta-refund-no')?.focus?.();
+          };
+        }
+        return;
+      }
+      wrap.innerHTML = `<div class="meta-refund-confirm" role="group" aria-label="تأیید بازپرداخت">
+        <p class="meta-refund-confirm-text">قهرمانان بازشده حفظ می‌شوند. ${fmt(refunded)} سکه برگردد؟</p>
+        <div class="meta-refund-actions">
+          <button type="button" id="btn-meta-refund-yes" class="btn small primary">تأیید بازپرداخت</button>
+          <button type="button" id="btn-meta-refund-no" class="btn small">انصراف</button>
+        </div>
+      </div>`;
+      const yesBtn = $('btn-meta-refund-yes');
+      const noBtn = $('btn-meta-refund-no');
+      const closeConfirm = () => {
+        refundConfirmOpen = false;
+        renderMetaRefund();
+        $('btn-meta-refund')?.focus?.();
+      };
+      if (yesBtn) {
+        yesBtn.onclick = () => {
+          if (readOnly) return;
+          refundMetaUpgrades(save, data);
+          refundConfirmOpen = false;
+          writeSave(save);
+          renderHome();
+        };
+      }
+      if (noBtn) noBtn.onclick = closeConfirm;
+      const box = wrap.querySelector?.('.meta-refund-confirm');
+      box?.addEventListener?.('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault?.();
+          closeConfirm();
+        }
+      });
+    };
+    renderMetaRefund();
     // records section (personal bests + local history + optional online leaderboard)
     const records = $('records');
     if (records) renderRecords(save, records, data, { tgAvailable, onLoadLeaderboard });
+    const codexEl = $('codex');
+    if (codexEl) renderCodex(viewSave, codexEl, data);
     renderShop();
     // daily quests panel: persist claimed coins immediately to localStorage
     const questsEl = $('quests');
@@ -533,14 +638,20 @@ export function createUI({
     const btn = $('hud-fury');
     btn.title = isFirewalk ? 'گذر از آتش سیاوش' : isWhirl ? 'سپر گردان گردآفرید' : isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
     btn.setAttribute('aria-label', btn.title);
-    // weapon chips under the XP bar (rebuilt only when the set, level, or evolution changes)
+    // weapon chips under the XP bar (rebuilt only when the set, level, evolution, union, or limit-break changes)
     const box = $('hud-weapons');
     if (box) {
-      const key = h.weapons.map((w) => `${w.id}:${w.level}:${w.evolved ? 1 : 0}`).join('|');
+      const key = h.weapons
+        .map((w) => `${w.id}:${w.level}:${w.evolved ? 1 : 0}:${w.union ? 1 : 0}:${w.limitBreak || 0}`)
+        .join('|');
       if (box.dataset.key !== key) {
         box.dataset.key = key;
         box.innerHTML = h.weapons
-          .map((w) => `<span class="hud-weapon${w.evolved ? ' evolved' : ''}">${w.evolvedName || weaponName(w.id)} <b>سطح ${fmt(w.level)}</b></span>`)
+          .map((w) => {
+            const cls = w.union ? ' union' : w.evolved ? ' evolved' : '';
+            const lb = (w.limitBreak || 0) > 0 ? ` <bdi dir="ltr">+${fmt(w.limitBreak)}</bdi>` : '';
+            return `<span class="hud-weapon${cls}">${w.evolvedName || weaponName(w.id)} <b>سطح ${fmt(w.level)}${lb}</b></span>`;
+          })
           .join('');
       }
     }
@@ -700,10 +811,24 @@ export function createUI({
       currentChoices.forEach((c, i) => {
         const el = document.createElement('button');
         el.type = 'button';
+        const isUnion = c.type === 'union';
+        const isLb = c.type === 'limit-break';
         const isEvo = c.type === 'evolution';
-        el.className = isEvo ? 'choice evolution' : 'choice';
-        const kindLabel = isEvo ? 'تکامل افسانه‌ای' : c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی';
-        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${kindLabel}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
+        el.className = isUnion ? 'choice union' : isLb ? 'choice limit-break' : isEvo ? 'choice evolution' : 'choice';
+        const kindLabel = isUnion
+          ? 'ترکیب افسانه‌ای'
+          : isLb
+            ? 'فرّ بی‌پایان'
+            : isEvo
+              ? 'تکامل افسانه‌ای'
+              : c.type === 'new-weapon'
+                ? 'سلاح جدید'
+                : c.type === 'weapon'
+                  ? 'ارتقای سلاح'
+                  : 'توانایی';
+        const pairLabel = c.evoPair?.label || 'جفت تکامل';
+        const pairHtml = c.evoPair?.name ? `<span class="choice-evo-pair">${pairLabel}: ${c.evoPair.name}</span>` : '';
+        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${kindLabel}</span><strong>${c.name}</strong><span>${c.desc}</span>${pairHtml}`;
         let picked = false;
         let armed = false;
         let lastPointerUp = 0;
@@ -888,11 +1013,300 @@ export function createUI({
     }
   }
 
+  function clearChestTimers() {
+    if (chestRevealTimer !== null) {
+      clearTimeout(chestRevealTimer);
+      chestRevealTimer = null;
+    }
+    if (chestGraceTimer !== null) {
+      clearTimeout(chestGraceTimer);
+      chestGraceTimer = null;
+    }
+  }
+
+  function clearChestKeys() {
+    if (chestKeyHandler) {
+      window.removeEventListener?.('keydown', chestKeyHandler);
+      chestKeyHandler = null;
+    }
+    if (chestKeyupHandler) {
+      window.removeEventListener?.('keyup', chestKeyupHandler);
+      chestKeyupHandler = null;
+    }
+  }
+
+  function cancelChest() {
+    chestSession++;
+    clearChestTimers();
+    clearChestKeys();
+    const modal = $('modal-chest');
+    if (modal) {
+      modal.hidden = true;
+      modal.classList?.remove?.('active');
+    }
+    const skipBtn = $('btn-chest-skip');
+    if (skipBtn) {
+      skipBtn.hidden = true;
+      skipBtn.onclick = null;
+    }
+    const okBtn = $('btn-chest-ok');
+    if (okBtn) {
+      okBtn.disabled = true;
+      okBtn.onpointerdown = null;
+      okBtn.onpointerleave = null;
+      okBtn.onpointercancel = null;
+      okBtn.onpointerup = null;
+      okBtn.onclick = null;
+    }
+    const resolve = chestResolve;
+    chestResolve = null;
+    prevFocusBeforeModal?.focus?.();
+    prevFocusBeforeModal = null;
+    resolve?.();
+  }
+
+  function showChest(reward, opts = {}) {
+    if (chestResolve) cancelChest();
+    showPause(false);
+    const sid = ++chestSession;
+    prevFocusBeforeModal = document.activeElement || null;
+    const modal = $('modal-chest');
+    if (!modal) return Promise.resolve();
+    modal.hidden = false;
+    modal.classList?.add?.('active');
+
+    const iconEl = $('chest-icon');
+    if (iconEl) iconEl.innerHTML = chestSvg(24);
+    const titleEl = $('chest-title');
+    if (titleEl) titleEl.textContent = reward?.tierLabel || reward?.label || 'صندوقچه‌ی گنج';
+    const coins = Math.max(0, Math.floor(Number(reward?.coins) || 0));
+    const coinsEl = $('chest-coins');
+    if (coinsEl) {
+      coinsEl.hidden = coins <= 0;
+      coinsEl.innerHTML = coins > 0 ? `<bdi dir="ltr">+${fmt(coins)}</bdi> سکه` : '';
+    }
+
+    const items = Array.isArray(reward?.items) ? reward.items : [];
+    const itemsBox = $('chest-items');
+    if (itemsBox) itemsBox.innerHTML = '';
+    const skipBtn = $('btn-chest-skip');
+    const okBtn = $('btn-chest-ok');
+
+    const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
+    const reduced =
+      opts?.reducedMotion === true ||
+      !isBrowser ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 400 : 0);
+    const requirePointerDown = typeof opts?.requirePointerDown === 'boolean' ? opts.requirePointerDown : (isBrowser || graceMs > 0);
+
+    let revealed = 0;
+    let revealDone = false;
+    let graceOpenedAt = 0;
+    let armedOk = false;
+    let trustedKeyDismiss = false;
+    let lastOkPointerUp = 0;
+
+    const inGrace = () => !revealDone || (graceMs > 0 && Date.now() - graceOpenedAt < graceMs);
+
+    const kindLabelOf = (item) => {
+      if (item?.type === 'union') return 'ترکیب افسانه‌ای';
+      if (item?.type === 'limit-break') return 'فرّ بی‌پایان';
+      if (item?.type === 'evolution') return 'تکامل افسانه‌ای';
+      if (item?.type === 'new-weapon') return 'سلاح جدید';
+      if (item?.type === 'weapon') return 'ارتقای سلاح';
+      if (item?.type === 'coin') return 'سکه';
+      return 'توانایی';
+    };
+
+    const appendItem = (item) => {
+      if (!itemsBox) return;
+      const card = document.createElement('div');
+      const extra =
+        item?.type === 'union'
+          ? ' union'
+          : item?.type === 'limit-break'
+            ? ' limit-break'
+            : item?.type === 'evolution'
+              ? ' evolution'
+              : '';
+      card.className = `chest-item${extra}`;
+      const descHtml = item?.desc ? `<span class="chest-item-desc">${item.desc}</span>` : '';
+      card.innerHTML = `<span class="chest-item-kind">${kindLabelOf(item)}</span><strong>${item?.name || ''}</strong>${descHtml}`;
+      itemsBox.appendChild(card);
+    };
+
+    const enableOk = () => {
+      if (sid !== chestSession) return;
+      if (okBtn) {
+        okBtn.disabled = false;
+        okBtn.focus?.();
+      }
+    };
+
+    const finishReveal = () => {
+      if (sid !== chestSession || revealDone) return;
+      revealDone = true;
+      if (chestRevealTimer !== null) {
+        clearTimeout(chestRevealTimer);
+        chestRevealTimer = null;
+      }
+      if (skipBtn) skipBtn.hidden = true;
+      graceOpenedAt = Date.now();
+      trustedKeyDismiss = false;
+      if (graceMs > 0) {
+        if (okBtn) okBtn.disabled = true;
+        chestGraceTimer = setTimeout(() => {
+          chestGraceTimer = null;
+          enableOk();
+        }, graceMs);
+      } else {
+        enableOk();
+      }
+    };
+
+    const revealAllNow = () => {
+      while (revealed < items.length) {
+        appendItem(items[revealed++]);
+      }
+      finishReveal();
+    };
+
+    const scheduleNext = () => {
+      if (sid !== chestSession || revealDone) return;
+      if (revealed >= items.length) {
+        finishReveal();
+        return;
+      }
+      chestRevealTimer = setTimeout(() => {
+        chestRevealTimer = null;
+        if (sid !== chestSession || revealDone) return;
+        appendItem(items[revealed++]);
+        if (revealed >= items.length) finishReveal();
+        else scheduleNext();
+      }, 280);
+    };
+
+    return new Promise((resolve) => {
+      chestResolve = resolve;
+      const dismiss = () => {
+        if (sid !== chestSession || inGrace()) return;
+        cancelChest();
+      };
+
+      if (okBtn) {
+        okBtn.disabled = true;
+        okBtn.onpointerdown = (e) => {
+          if (sid !== chestSession || inGrace() || (e?.pointerType === 'mouse' && e.button !== 0)) {
+            armedOk = false;
+            return;
+          }
+          armedOk = true;
+        };
+        okBtn.onpointerleave = () => { armedOk = false; };
+        okBtn.onpointercancel = () => { armedOk = false; };
+        okBtn.onpointerup = (e) => {
+          if (inGrace() || (e?.pointerType === 'mouse' && e.button !== 0)) {
+            armedOk = false;
+            e?.preventDefault?.();
+            return;
+          }
+          if (requirePointerDown && !armedOk) {
+            e?.preventDefault?.();
+            return;
+          }
+          armedOk = false;
+          lastOkPointerUp = Date.now();
+          e?.preventDefault?.();
+          dismiss();
+        };
+        okBtn.onclick = (e) => {
+          if (inGrace()) {
+            e?.preventDefault?.();
+            return;
+          }
+          if (lastOkPointerUp && Date.now() - lastOkPointerUp < 450) return;
+          if (requirePointerDown && e?.isTrusted === true) {
+            if (e.detail === 0 && !trustedKeyDismiss) {
+              e?.preventDefault?.();
+              return;
+            }
+            if (e.detail > 0) {
+              e?.preventDefault?.();
+              return;
+            }
+          }
+          trustedKeyDismiss = false;
+          dismiss();
+        };
+      }
+
+      if (skipBtn) {
+        skipBtn.onclick = () => {
+          if (sid !== chestSession || revealDone) return;
+          revealAllNow();
+        };
+      }
+
+      if (reduced || items.length <= 1) {
+        if (skipBtn) skipBtn.hidden = true;
+        revealAllNow();
+      } else {
+        appendItem(items[revealed++]);
+        if (skipBtn) skipBtn.hidden = false;
+        scheduleNext();
+      }
+
+      const isMoveOrSpace = (e) => {
+        const code = e.code || '';
+        const key = e.key || '';
+        return (
+          code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' ||
+          code === 'Space' || key === ' ' ||
+          code.startsWith('Arrow') || key.startsWith('Arrow')
+        );
+      };
+      clearChestKeys();
+      chestKeyHandler = (e) => {
+        if (sid !== chestSession || modal.hidden) return;
+        if (e.key === 'Tab') {
+          trapFocus(e, modal);
+          return;
+        }
+        if (e.repeat) {
+          if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === 'Escape') e.preventDefault?.();
+          return;
+        }
+        if (!revealDone) {
+          if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === 'Escape') e.preventDefault?.();
+          return;
+        }
+        if (inGrace()) {
+          if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === 'Escape') e.preventDefault?.();
+          return;
+        }
+        if (e.key === 'Escape' || e.key === 'Enter' || e.code === 'Space' || e.key === ' ') {
+          e.preventDefault?.();
+          trustedKeyDismiss = true;
+          dismiss();
+          return;
+        }
+        if (isMoveOrSpace(e)) e.preventDefault?.();
+      };
+      chestKeyupHandler = (e) => {
+        if (sid !== chestSession || modal.hidden) return;
+        if ((e.code === 'Space' || e.key === ' ') && !trustedKeyDismiss) e.preventDefault?.();
+      };
+      window.addEventListener?.('keydown', chestKeyHandler);
+      window.addEventListener?.('keyup', chestKeyupHandler);
+    });
+  }
+
   function showPause(paused) {
     const el = $('modal-pause');
     if (!el) return;
     const isPaused = Boolean(paused);
-    if (isPaused && $('modal-levelup')?.classList?.contains('active')) return;
+    if (isPaused && ($('modal-levelup')?.classList?.contains('active') || $('modal-chest')?.classList?.contains('active'))) return;
     const wasOpen = !el.hidden;
     el.hidden = !isPaused;
     el.classList.toggle('hidden', !isPaused);
@@ -939,6 +1353,7 @@ export function createUI({
     // Display-only: all save mutations (coins, counters, history, quests, streak)
     // happen synchronously and atomically inside commitRunResult() before any timer.
     cancelChoose();
+    cancelChest();
     showPause(false);
     showBossWarning('', false);
     hideBossHud();
@@ -989,7 +1404,9 @@ export function createUI({
       box.innerHTML = list
         .map((w) => {
           const max = weaponMax(w.id);
-          return `<span class="res-weapon${w.level >= max ? ' maxed' : ''}${w.evolved ? ' evolved' : ''}">${w.evolvedName || weaponName(w.id)} <span>سطح</span> <b>${fmt(w.level)}</b></span>`;
+          const tierCls = w.union ? ' union' : w.evolved ? ' evolved' : '';
+          const lb = (w.limitBreak || 0) > 0 ? ` <bdi dir="ltr">+${fmt(w.limitBreak)}</bdi>` : '';
+          return `<span class="res-weapon${w.level >= max ? ' maxed' : ''}${tierCls}">${w.evolvedName || weaponName(w.id)} <span>سطح</span> <b>${fmt(w.level)}${lb}</b></span>`;
         })
         .join('');
     }
@@ -1131,5 +1548,5 @@ export function createUI({
     registerServiceWorker();
   }
 
-  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
+  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showChest, cancelChest, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
 }

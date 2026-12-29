@@ -43,6 +43,39 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
   const { idx, cfg } = waveFor(world.waves, world.time);
   world.waveIdx = idx;
 
+  // Miniboss chest carriers (never counted in bossKills / win check).
+  const mbTimes = Array.isArray(data?.chests?.minibossTimes) ? data.chests.minibossTimes : [];
+  if (mbTimes.length) {
+    world.minibossesSpawned ||= [];
+    const baseDef = data?.enemies?.div_heavy || data?.enemies?.div_light;
+    if (baseDef) {
+      for (let i = 0; i < mbTimes.length; i++) {
+        const at = Number(mbTimes[i]);
+        if (!Number.isFinite(at) || world.time < at || world.minibossesSpawned.includes(i)) continue;
+        world.minibossesSpawned.push(i);
+        const c = data.chests;
+        const mbHp = (Number(c.minibossHp) || 220) + i * (Number(c.minibossHpStep) || 140);
+        const mbDef = {
+          ...baseDef,
+          id: 'miniboss',
+          name: c.minibossName || 'پهلوان دیو',
+          hp: mbHp,
+          damage: Number(c.minibossDamage) || 18,
+          speed: Number(c.minibossSpeed) || 62,
+          radius: Number(c.minibossRadius) || 22,
+          score: Number(c.minibossScore) || 180,
+          xp: Number(c.minibossXp) || 12,
+          color: '#b45309',
+          stroke: '#f5c15d',
+          boss: false,
+          miniboss: true,
+        };
+        const spawned = spawnAtEdge(world, mbDef, rng, 460);
+        emit(world, 'minibossSpawn', { name: mbDef.name, x: spawned.x, y: spawned.y });
+      }
+    }
+  }
+
   // Bosses
   for (const b of world.waves.bosses) {
     if (!world.bossesSpawned.includes(b.boss) && world.time >= b.time) {

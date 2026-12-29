@@ -4,6 +4,7 @@ import { startLoop, createPointer, keyboard } from './core/engine.js';
 import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.js';
+import { rollChestReward, applyChestReward } from './game/chests.js';
 import { activateFury, activateCharge, activateShield, activateFirewalk } from './game/hero.js';
 import { createRenderer } from './render/canvas.js';
 import { createPostFX } from './render/postfx.js';
@@ -51,7 +52,9 @@ const INDEX = [
   'daily.json',
   'shop.json',
   'evolutions.json',
+  'unions.json',
   'drops.json',
+  'chests.json',
   'heroes/gordafarid.json',
   'heroes/siavash.json',
   'weapons/firebrand.json',
@@ -88,7 +91,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'drops') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -169,6 +172,7 @@ async function main(data) {
       if (!run.ended) run.abandoned = true;
       run.paused = false;
       run.levelingUp = false;
+      run.chestOpen = false;
       run.pauseAfterLevelUp = false;
       run.loop?.stop?.();
       run.loop = null;
@@ -176,6 +180,7 @@ async function main(data) {
     pointer.reset?.();
     keys.clear();
     ui.cancelChoose?.();
+    ui.cancelChest?.();
     ui.showPause?.(false);
     ui.showBossWarning?.('', false);
     if (hidePostfx && postfxCanvas) postfxCanvas.hidden = true;
@@ -207,7 +212,7 @@ async function main(data) {
       run.paused = false;
       run.pauseAfterLevelUp = false;
       ui.showPause?.(false);
-      if (run.loop && !run.levelingUp && !run.ended && !run.abandoned && run.world && !run.world.over) {
+      if (run.loop && !run.levelingUp && !run.chestOpen && !run.ended && !run.abandoned && run.world && !run.world.over) {
         sfx.setPaused?.(false);
         run.loop.resume();
       }
@@ -220,13 +225,15 @@ async function main(data) {
       !run.world ||
       run.world.over ||
       run.levelingUp ||
+      run.chestOpen ||
       !run.loop ||
       nav.current() !== 'game'
     ) {
       return;
     }
     const modal = document.getElementById('modal-levelup');
-    if (modal?.classList.contains('active')) return;
+    const chestModal = document.getElementById('modal-chest');
+    if (modal?.classList.contains('active') || (chestModal && !chestModal.hidden)) return;
     run.paused = typeof force === 'boolean' ? force : !run.paused;
     if (run.paused) {
       run.loop.pause();
@@ -325,7 +332,8 @@ async function main(data) {
     if (e.code === 'KeyP' || e.code === 'Escape') {
       const run = activeRun;
       const modal = document.getElementById('modal-levelup');
-      if (modal?.classList.contains('active') || run?.levelingUp) return;
+      const chestModal = document.getElementById('modal-chest');
+      if (modal?.classList.contains('active') || (chestModal && !chestModal.hidden) || run?.levelingUp || run?.chestOpen) return;
       if (!run || run.abandoned || run.ended || !run.world || run.world.over || nav.current() !== 'game') return;
       e.preventDefault();
       togglePause();
@@ -460,37 +468,64 @@ async function main(data) {
         if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) return;
         stepWorld(run.world, dt, data, input());
         updateCamera(camera, run.world.hero, dt, { maxSpeed: run.world.hero.speed });
-        if (run.world.pendingLevelUps > 0 && !run.world.over) {
-          run.levelingUp = true;
+        if (
+          !run.levelingUp &&
+          !run.chestOpen &&
+          (run.world.pendingLevelUps > 0 || run.world.pendingChests > 0) &&
+          !run.world.over
+        ) {
+          run.levelingUp = run.world.pendingLevelUps > 0;
+          run.chestOpen = !run.levelingUp && run.world.pendingChests > 0;
           pointer.reset?.();
           keys.clear();
           run.loop?.pause?.();
           sfx.setPaused?.(true);
-          if (audioOn) sfx.levelup();
           (async () => {
             try {
-              while (activeRun === run && !run.abandoned && !run.ended && run.world && run.world.pendingLevelUps > 0 && !run.world.over) {
-                const currentChoices = rollChoices(run.world, data);
-                const choice = await ui.choose(currentChoices, {
-                  rerolls: run.world.rerolls,
-                  queued: Math.max(0, run.world.pendingLevelUps - 1),
-                  onReroll: (shown) => {
-                    if (activeRun !== run || run.abandoned || run.ended) return null;
-                    const next = rerollChoices(run.world, data, shown);
-                    if (!next) return null;
-                    save.rerolls = run.world.rerolls;
-                    writeSave(save);
-                    return { choices: next, rerolls: run.world.rerolls };
-                  },
-                });
-                if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
-                if (!choice) break;
-                applyChoice(run.world, choice, data);
+              while (
+                activeRun === run &&
+                !run.abandoned &&
+                !run.ended &&
+                run.world &&
+                !run.world.over &&
+                (run.world.pendingLevelUps > 0 || run.world.pendingChests > 0)
+              ) {
+                if (run.world.pendingLevelUps > 0) {
+                  run.levelingUp = true;
+                  run.chestOpen = false;
+                  if (audioOn) sfx.levelup();
+                  const currentChoices = rollChoices(run.world, data);
+                  const choice = await ui.choose(currentChoices, {
+                    rerolls: run.world.rerolls,
+                    queued: Math.max(0, run.world.pendingLevelUps - 1),
+                    onReroll: (shown) => {
+                      if (activeRun !== run || run.abandoned || run.ended) return null;
+                      const next = rerollChoices(run.world, data, shown);
+                      if (!next) return null;
+                      save.rerolls = run.world.rerolls;
+                      writeSave(save);
+                      return { choices: next, rerolls: run.world.rerolls };
+                    },
+                  });
+                  if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
+                  if (!choice) break;
+                  applyChoice(run.world, choice, data);
+                } else if (run.world.pendingChests > 0) {
+                  run.levelingUp = false;
+                  run.chestOpen = true;
+                  const metaEntry = run.world.pendingChestQueue?.[0] || {};
+                  const reward = rollChestReward(run.world, data, { minCount: metaEntry.minCount || 0 });
+                  if (audioOn) sfx.chestOpen?.(reward.count);
+                  await ui.showChest?.(reward, { reducedMotion: Boolean(motionMq?.matches) });
+                  if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
+                  applyChestReward(run.world, reward, data);
+                }
               }
             } finally {
               pointer.reset?.();
               keys.clear();
               run.levelingUp = false;
+              run.chestOpen = false;
               if (activeRun === run && !run.abandoned && !run.ended && run.world && !run.world.over) {
                 if (run.pauseAfterLevelUp || run.paused) {
                   run.pauseAfterLevelUp = false;
@@ -542,6 +577,11 @@ async function main(data) {
             if (audioOn) sfx.boss();
           } else if (ev.type === 'bossKill') {
             shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 1.4);
+          } else if (ev.type === 'minibossSpawn') {
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.75);
+          } else if (ev.type === 'revive') {
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 1.25);
+            if (audioOn) sfx.revive?.();
           } else if (ev.type === 'finisher') {
             if (ev.boss || ev.heavy) shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, ev.boss ? 1.35 : 0.45);
             if (audioOn) sfx.finisher?.(Boolean(ev.boss));
@@ -563,6 +603,7 @@ async function main(data) {
             else if (ev.type === 'magnet') sfx.magnet?.();
             else if (ev.type === 'heal') sfx.heal?.();
             else if (ev.type === 'purge') sfx.purge?.();
+            else if (ev.type === 'chest') sfx.pickup();
             else if (ev.type === 'gold') sfx.pickup();
             else if (ev.type === 'pickup') sfx.pickup();
           }
@@ -597,6 +638,7 @@ async function main(data) {
     run.loop?.stop?.();
     run.loop = null;
     ui.cancelChoose?.();
+    ui.cancelChest?.();
     ui.showBossWarning?.('', false);
     sfx.setInGame?.(false);
     sfx.setPaused?.(false);

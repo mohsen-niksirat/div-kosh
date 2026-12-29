@@ -22,6 +22,39 @@ function sanitizeMeta(raw) {
   return out;
 }
 
+const CODEX_LIMIT = 100;
+
+function cleanIdList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim();
+    if (!id || FORBIDDEN_META_KEYS.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= CODEX_LIMIT) break;
+  }
+  return out;
+}
+
+function cleanCodex(raw, history) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return {
+      weapons: cleanIdList(raw.weapons),
+      evolutions: cleanIdList(raw.evolutions),
+    };
+  }
+  const derived = [];
+  for (const run of Array.isArray(history) ? history : []) {
+    for (const w of Array.isArray(run?.weapons) ? run.weapons : []) {
+      if (w && typeof w.id === 'string') derived.push(w.id);
+    }
+  }
+  return { weapons: cleanIdList(derived), evolutions: [] };
+}
+
 export const KEY = 'divkosh.save.v2';
 export const LEGACY_KEY = 'divkosh.save.v1';
 export const SCHEMA_VERSION = 2;
@@ -45,6 +78,7 @@ const DEFAULT_SAVE = {
   personalBests: { score: 0, kills: 0, time: 0, won: false },
   // daily streak + weekly reward (core/time.js + game/streak.js); claims pay into `coins`
   streak: null, // filled with defaultStreak() below: a fresh object per save
+  codex: { weapons: [], evolutions: [] },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -129,6 +163,7 @@ export function migrateSave(parsed) {
     personalBests: cleanBests(src.personalBests, src),
     // lossless: a stored streak keeps its values (and any extra keys), old saves get defaults
     streak: cleanStreak(src.streak),
+    codex: cleanCodex(src.codex, cleanHistory(src.history)),
   };
   // keep legacy aggregate fields and personalBests consistent
   out.bestScore = out.personalBests.score;
@@ -157,6 +192,57 @@ export function recordRun(save, run) {
   save.bestScore = Math.max(Math.floor(num0(save.bestScore)), pb.score);
   save.bestTime = Math.max(num0(save.bestTime), pb.time);
   save.history = cleanHistory([...(save.history || []), entry]);
+  return save;
+}
+
+/** Pure: calculate refundable coins for non-unlock gameplay meta upgrades. */
+export function computeMetaRefund(save, data) {
+  const upgrades = Array.isArray(data?.meta?.upgrades) ? data.meta.upgrades : [];
+  const meta = save?.meta && typeof save.meta === 'object' ? save.meta : {};
+  let refunded = 0;
+  const items = [];
+  for (const u of upgrades) {
+    if (!u || typeof u.id !== 'string' || u.id.startsWith('unlock_')) continue;
+    const rawLv = Number(meta[u.id]) || 0;
+    const lv = Math.max(0, Math.min(Math.floor(rawLv), Math.floor(Number(u.maxLevel) || 0)));
+    if (lv <= 0) continue;
+    let sum = 0;
+    for (let k = 0; k < lv; k++) {
+      sum += Math.round((Number(u.baseCost) || 0) * Math.pow(Number(u.costGrowth) || 1, k));
+    }
+    refunded += sum;
+    items.push(u.id);
+  }
+  return { refunded, items };
+}
+
+/** Reset gameplay meta upgrades to 0 and refund exact coins; preserves unlock_*, goldenHands, rerolls. */
+export function refundMetaUpgrades(save, data) {
+  if (!save || typeof save !== 'object') return { refunded: 0, items: [] };
+  const res = computeMetaRefund(save, data);
+  if (res.refunded > 0) {
+    save.coins = Math.max(0, Math.floor(Number(save.coins) || 0)) + res.refunded;
+    if (save.meta && typeof save.meta === 'object') {
+      for (const id of res.items) delete save.meta[id];
+    }
+  }
+  return res;
+}
+
+/** Record discovered weapons and evolved ids from a finished world into save.codex. */
+export function recordCodex(save, world) {
+  if (!save || typeof save !== 'object' || !world?.hero) return save;
+  const cur = cleanCodex(save.codex, save.history);
+  const wSet = new Set(cur.weapons);
+  const eSet = new Set(cur.evolutions);
+  for (const w of Array.isArray(world.hero.weapons) ? world.hero.weapons : []) {
+    if (w && typeof w.id === 'string' && !FORBIDDEN_META_KEYS.has(w.id)) wSet.add(w.id);
+    if (w && typeof w.evolvedId === 'string' && !FORBIDDEN_META_KEYS.has(w.evolvedId)) eSet.add(w.evolvedId);
+  }
+  save.codex = {
+    weapons: [...wSet].slice(0, CODEX_LIMIT),
+    evolutions: [...eSet].slice(0, CODEX_LIMIT),
+  };
   return save;
 }
 
@@ -204,6 +290,10 @@ export function loadSave() {
     if (typeof a.sound !== 'boolean') merged.sound = b.sound;
     if (typeof a.postfx !== 'boolean') merged.postfx = typeof b.postfx === 'boolean' ? b.postfx : true;
     merged.history = cleanHistory([...a.history, ...b.history]);
+    merged.codex = {
+      weapons: cleanIdList([...(a.codex?.weapons || []), ...(b.codex?.weapons || [])]),
+      evolutions: cleanIdList([...(a.codex?.evolutions || []), ...(b.codex?.evolutions || [])]),
+    };
     const pbA = a.personalBests;
     const pbB = b.personalBests;
     merged.personalBests = {

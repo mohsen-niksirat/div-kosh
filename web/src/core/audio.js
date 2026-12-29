@@ -409,4 +409,21 @@ export const sfx = {
     tone(vary(587.33, 0.06), 0.34, { type: 'sine', gain: 0.04, delay: 0.05 });
     noiseBurst(0.18, { gain: 0.032, filterType: 'bandpass', freq: vary(900, 0.12), q: 1.5 });
   },
+  chestOpen(count = 1) {
+    if (!canPlay()) return;
+    // Warm rising santur/dhol chime scaled gently for 1 / 3 / 5 item chests.
+    const tier = count >= 5 ? 5 : count >= 3 ? 3 : 1;
+    const notes = tier === 5 ? [440, 554.37, 659.25, 880, 1108.73] : tier === 3 ? [440, 554.37, 659.25] : [440, 659.25];
+    tone(110, 0.18, { type: 'sine', gain: 0.06, slide: -45 });
+    notes.forEach((freq, idx) => {
+      tone(freq, 0.26, { type: 'triangle', gain: 0.045, delay: idx * 0.08 });
+    });
+  },
+  revive() {
+    if (!canPlay()) return;
+    tone(220, 0.45, { type: 'triangle', gain: 0.06, slide: 110 });
+    tone(329.63, 0.5, { type: 'triangle', gain: 0.055, delay: 0.07 });
+    tone(440, 0.62, { type: 'sine', gain: 0.06, delay: 0.14 });
+    tone(659.25, 0.65, { type: 'sine', gain: 0.045, delay: 0.2 });
+  },
 };

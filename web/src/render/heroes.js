@@ -3,6 +3,7 @@
 // head-gear, weapon and silhouette. Rendering only; reads world state.
 
 import { SKELETON, walkCycle, attackPose, lungePose, guardPose, limb, jointDot, blob } from './rig.js';
+import { heroVisualTier } from '../game/world.js';
 
 const TAU = Math.PI * 2;
 const UP = -Math.PI / 2;
@@ -45,8 +46,9 @@ function attacking(world) {
 }
 
 /** Draw a weapon at (x,y) with absolute angle a. */
-function drawWeapon(ctx, kind, x, y, a, look) {
-  if (kind === 'mace') {
+function drawWeapon(ctx, kind, x, y, a, look, tier = 1) {
+  const rim = tier >= 2 ? '#f5c15d' : INK;
+  if (kind === 'mace' || kind === 'dezh_rooyin') {
     // handle
     limb(ctx, x, y, a, 12, 2.5, '#5b3a1e', INK, 1);
     const hx = x + Math.cos(a) * 12;
@@ -62,13 +64,13 @@ function drawWeapon(ctx, kind, x, y, a, look) {
       ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
     }
     ctx.closePath();
-    ctx.fillStyle = look.metal;
+    ctx.fillStyle = tier >= 3 ? '#ffd460' : look.metal;
     ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = tier >= 2 ? 1.6 : 1.5;
     ctx.stroke();
     ctx.restore();
-  } else if (kind === 'spear' || kind === 'lanceshield') {
+  } else if (kind === 'spear' || kind === 'lanceshield' || kind === 'tir_arash_kamangir') {
     // long shaft + leaf-shaped head
     limb(ctx, x, y, a, 22, 2.2, '#8b5a2b', INK, 1);
     const hx = x + Math.cos(a) * 26;
@@ -81,13 +83,13 @@ function drawWeapon(ctx, kind, x, y, a, look) {
     ctx.lineTo(-3, 3);
     ctx.lineTo(-3, -3);
     ctx.closePath();
-    ctx.fillStyle = look.metal;
+    ctx.fillStyle = tier >= 3 ? '#ffd460' : look.metal;
     ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = tier >= 2 ? 1.4 : 1.2;
     ctx.stroke();
     ctx.restore();
-  } else if (kind === 'firebrand') {
+  } else if (kind === 'firebrand' || kind === 'angha_atashin') {
     // Sacred torch shaft + blazing saffron-gold and vermilion flame crown
     limb(ctx, x, y, a, 14, 2.3, '#5b3a1e', INK, 1);
     const fx = x + Math.cos(a) * 16;
@@ -115,9 +117,25 @@ function drawWeapon(ctx, kind, x, y, a, look) {
   }
 }
 
-function drawHead(ctx, j, kind, look, t) {
+function drawHead(ctx, j, kind, look, t, tier = 1) {
   const hx = j.head.x;
   const hy = j.head.y;
+  // Tier 3 animated golden Shahnameh Farr arch halo behind head
+  if (tier >= 3) {
+    const pulse = 0.72 + 0.22 * Math.sin(t * 4);
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = '#f5c15d';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(hx, hy - 1, 7.6, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+    ctx.fillStyle = '#fff4d6';
+    ctx.beginPath();
+    ctx.arc(hx, hy - 8.6, 1.1, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
   // head
   blob(ctx, hx, hy, 4.2, 4.6, look.skin, INK, 1.5);
   // hair / helmet
@@ -169,13 +187,22 @@ function drawHead(ctx, j, kind, look, t) {
     blob(ctx, hx, hy - 2.8, 4.3, 2.4, look.hair, INK, 1.2);
     limb(ctx, hx - 3.5, hy, -UP + 0.3, 9, 2.4, look.hair, INK, 1);
   }
+  // Tier 2+ subtle gold tazhib trim band on headgear
+  if (tier >= 2) {
+    ctx.strokeStyle = '#f5c15d';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(hx - 4, hy - 1.7);
+    ctx.lineTo(hx + 4, hy - 1.7);
+    ctx.stroke();
+  }
   // eye
   ctx.fillStyle = INK;
   ctx.fillRect(hx + 1.6, hy - 0.6, 1.2, 1.2);
 }
 
-/** Shared body draw; `kind` picks the silhouette details. */
-function drawBody(ctx, world, h, kind, look) {
+/** Shared body draw; `kind` picks the silhouette details, `tier` picks visual evolution 1..3. */
+function drawBody(ctx, world, h, kind, look, tier = 1) {
   const t = world.time;
   const speed = h.vel || 0;
   const moving = speed > 4;
@@ -232,6 +259,44 @@ function drawBody(ctx, world, h, kind, look) {
   const hipY = 0;
 
   // --- back leg / back arm (darker) ---
+  // Tier 3 compact secondary weapon silhouette on back when >=2 weapons carried.
+  if (tier >= 3 && Array.isArray(h.weapons) && h.weapons.length >= 2) {
+    ctx.save();
+    ctx.translate(j.chest.x - 1.5, j.chest.y + 3);
+    ctx.rotate(-0.85);
+    ctx.strokeStyle = '#8b5a2b';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.lineTo(0, -10);
+    ctx.stroke();
+    ctx.fillStyle = '#f5c15d';
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(2.4, -8.5);
+    ctx.lineTo(-2.4, -8.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  // Tier 3 longer 2-segment swaying royal sash / cape behind torso.
+  if (tier >= 3) {
+    const sway = Math.sin(t * 5) * 1.8;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(j.chest.x - 2, j.chest.y + 1);
+    ctx.lineTo(j.chest.x - 7.5 + sway * 0.5, j.chest.y + 6);
+    ctx.lineTo(j.chest.x - 9.5 + sway, j.chest.y + 12.5);
+    ctx.lineTo(j.chest.x - 3.5 + sway * 0.6, j.chest.y + 11.5);
+    ctx.lineTo(j.chest.x - 1.5, j.chest.y + 6.5);
+    ctx.closePath();
+    ctx.fillStyle = look.cape || look.sash || look.cloth2;
+    ctx.fill();
+    ctx.strokeStyle = '#f5c15d';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+    ctx.restore();
+  }
   limb(ctx, j.kneeL.x, j.kneeL.y, j.kneeL.a, j.kneeL.len, 3.2, look.cloth2, INK, 1.5);
   limb(ctx, j.footL.x, j.footL.y, j.footL.a, j.footL.len, 2.8, '#4b2e14', INK, 1.5);
   limb(ctx, j.shoulderL.x, j.shoulderL.y, j.shoulderL.a, j.shoulderL.len + j.elbowL.len, 3, look.cloth2, INK, 1.5);
@@ -288,18 +353,32 @@ function drawBody(ctx, world, h, kind, look) {
     ctx.restore();
   }
 
+  // Tier 2+ gold tazhib belt trim across waist
+  if (tier >= 2) {
+    ctx.save();
+    ctx.translate(cx, cy + 3.2);
+    ctx.rotate(j.chest.a - UP);
+    ctx.strokeStyle = '#f5c15d';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-4.8, 0);
+    ctx.lineTo(4.8, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // --- front leg ---
   limb(ctx, j.kneeR.x, j.kneeR.y, j.kneeR.a, j.kneeR.len, 3.4, look.cloth, INK, 1.5);
   limb(ctx, j.footR.x, j.footR.y, j.footR.a, j.footR.len, 3, '#5a3a1c', INK, 1.5);
 
   // --- head ---
-  drawHead(ctx, j, kind, look, t);
+  drawHead(ctx, j, kind, look, t, tier);
 
   // --- front arm + weapon ---
   const hand = j.handR;
   limb(ctx, j.shoulderR.x, j.shoulderR.y, j.shoulderR.a, j.shoulderR.len + j.elbowR.len, 3.2, look.skin, INK, 1.5);
   const wpn = (h.weapons || [])[0]?.id || 'mace';
-  drawWeapon(ctx, wpn, hand.x, hand.y, j.shoulderR.a - 0.55, look);
+  drawWeapon(ctx, wpn, hand.x, hand.y, j.shoulderR.a - 0.55, look, tier);
   jointDot(ctx, hand.x, hand.y, 1.6, look.skin, INK, 1);
 
   // --- shield (Gordafarid) ---
@@ -340,7 +419,7 @@ export function drawHeroSprite(ctx, world) {
   // squash & stretch: tiny bob while moving
   const bob = h.vel > 4 ? Math.abs(Math.sin(world.time * 12)) * -1.2 : 0;
   ctx.translate(0, 1.5 + bob); // body spans y -13..+7 -> centred on the hit circle
-  drawBody(ctx, world, h, kind, look);
+  drawBody(ctx, world, h, kind, look, heroVisualTier(world));
   ctx.restore();
 }
 

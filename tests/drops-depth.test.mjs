@@ -223,9 +223,9 @@ await test('main.js clears pointer/keys around ui.choose and passes queued count
   const src = readFileSync(new URL('../web/src/main.js', import.meta.url), 'utf8');
   assert.ok(src.includes("'drops.json'"), 'main.js loads drops.json');
   assert.ok(src.includes('queued: Math.max(0, run.world.pendingLevelUps - 1)'), 'main.js passes queued count');
-  const lvlIdx = src.indexOf('if (run.world.pendingLevelUps > 0 && !run.world.over)');
+  const lvlIdx = src.indexOf('run.world.pendingLevelUps > 0 || run.world.pendingChests > 0');
   const slice = src.slice(lvlIdx, lvlIdx + 400);
-  assert.ok(slice.includes('pointer.reset?.()') && slice.includes('keys.clear()'), 'clears pointer and keys when level-up opens');
+  assert.ok(lvlIdx > 0 && slice.includes('pointer.reset?.()') && slice.includes('keys.clear()'), 'clears pointer and keys when level-up/chest modal opens');
 });
 
 console.log(`\n${passed} drops-depth checks passed, ${failures.length} failed`);
