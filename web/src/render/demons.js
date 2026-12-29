@@ -17,12 +17,17 @@ const LOOKS = {
   div_stalker: { shade: '#6d28d9', horn: '#4c1d95', eye: '#f0abfc' },
   div_sepid: { shade: '#9ca3af', horn: '#6b7280', eye: '#ef4444', cape: '#7f1d1d' },
   akvan: { shade: '#374151', horn: '#fbbf24', eye: '#fbbf24' },
+  div_forest: { shade: '#14532d', horn: '#78350f', eye: '#a3e635', leaf: '#22c55e' },
+  spider_black: { shade: '#111827', horn: '#030712', eye: '#ef4444', fang: '#a7f3d0' },
+  kolah_khod: { shade: '#065f46', horn: '#e5a43a', eye: '#fde047', helm: '#64748b' },
+  arzhang_div: { shade: '#042f2e', horn: '#f59e0b', eye: '#34d399', mane: '#134e4a' },
 };
 
 // A hit paints the whole demon crisp warm-white with a gold rim and dark eyes.
 const FLASHED = {
   body: '#fffdf7', ink: '#fde68a', shade: '#fef3c7', horn: '#ffffff', eye: '#1c1002',
   bow: '#ffffff', belly: '#fffdf7', spark: '#fef08a', plate: '#ffffff', cape: '#fef3c7',
+  leaf: '#fef3c7', fang: '#ffffff', helm: '#ffffff', mane: '#fef3c7',
 };
 
 const DRAW = {
@@ -34,6 +39,10 @@ const DRAW = {
   div_stalker: drawStalker,
   div_sepid: drawSepid,
   akvan: drawAkvan,
+  div_forest: drawForest,
+  spider_black: drawSpider,
+  kolah_khod: drawKolahKhod,
+  arzhang_div: drawArzhang,
 };
 
 // fill / stroke (body colour and outline) are optional; they default to the def.
@@ -318,4 +327,138 @@ function drawAkvan(ctx, e, time, r, p, f, lw) {
   const hx = r * 0.15, hy = -r * 0.82, h = r * 0.3;
   head(ctx, hx, hy, h, p, lw, { horns: 1 });
   eyes(ctx, hx, hy + h * 0.45, h * 0.24, h * 0.11, p.eye, false); // lower eye pair
+}
+
+// دیو جنگل: mossy bark-bodied brute with branch antlers and leafy shoulders.
+function drawForest(ctx, e, time, r, p, f, lw) {
+  legs(ctx, r, f, r * 0.34, p.horn, 0.38, r * 0.96);
+  limb(ctx, -r * 0.65, -r * 0.3, -r * 1.05, r * 0.35 + f.step * r * 0.1, r * 0.28, p.horn);
+  limb(ctx, r * 0.65, -r * 0.3, r * 1.05, r * 0.35 - f.step * r * 0.1, r * 0.28, p.horn);
+  body(ctx, 0, -r * 0.08, r * 0.82, r * 0.72, p, lw);
+  // Mossy leaf canopy shoulders
+  ctx.fillStyle = p.leaf;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw * 0.8;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * r * 0.56, -r * 0.45, r * 0.32, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+  }
+  const hx = r * 0.15;
+  const hy = -r * 0.82;
+  const h = r * 0.36;
+  head(ctx, hx, hy, h, p, lw, { horns: 0 });
+  // Branch antlers
+  for (const s of [-1, 1]) {
+    limb(ctx, hx + s * h * 0.45, hy - h * 0.7, hx + s * h * 1.1, hy - h * 1.75, Math.max(2, r * 0.12), p.horn);
+    limb(ctx, hx + s * h * 0.8, hy - h * 1.2, hx + s * h * 1.35, hy - h * 1.35, Math.max(1.5, r * 0.08), p.leaf);
+  }
+}
+
+// عنکبوت سیاه: 8 jointed legs, bulbous abdomen, crimson eyes, pale web fangs.
+function drawSpider(ctx, e, time, r, p, f, lw) {
+  const wiggle = f.step * r * 0.16;
+  for (let i = 0; i < 4; i++) {
+    const oy = -r * 0.3 + i * r * 0.25;
+    const alt = i % 2 === 0 ? wiggle : -wiggle;
+    for (const s of [-1, 1]) {
+      const mx = s * r * (0.95 + (i === 1 || i === 2 ? 0.22 : 0.05));
+      const my = oy - r * 0.32 + alt * 0.5;
+      const fx = s * r * (1.28 + (i === 1 || i === 2 ? 0.15 : 0));
+      const fy = oy + r * 0.45 + alt;
+      limb(ctx, s * r * 0.3, oy, mx, my, Math.max(1.8, r * 0.16), p.shade);
+      limb(ctx, mx, my, fx, fy, Math.max(1.6, r * 0.14), p.ink);
+    }
+  }
+  body(ctx, -r * 0.25, r * 0.12, r * 0.68, r * 0.58, p, lw);
+  body(ctx, r * 0.35, -r * 0.08, r * 0.42, r * 0.38, p, lw);
+  eyes(ctx, r * 0.46, -r * 0.14, r * 0.18, r * 0.1, p.eye, true);
+  // Web fangs
+  ctx.fillStyle = p.fang;
+  ctx.beginPath();
+  ctx.moveTo(r * 0.66, r * 0.12);
+  ctx.lineTo(r * 0.92, r * 0.24);
+  ctx.lineTo(r * 0.72, r * 0.3);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// کلاه‌خود دیو: armored Mazandaran boss with domed steel Persian helmet.
+function drawKolahKhod(ctx, e, time, r, p, f, lw) {
+  if (e.charge?.state === 'windup') ctx.scale(1.08, 0.9);
+  legs(ctx, r, f, r * 0.34, p.shade, 0.34, r);
+  limb(ctx, -r * 0.58, -r * 0.5, -r * 1.05, r * 0.25 + f.step * r * 0.1, r * 0.28, p.shade);
+  limb(ctx, r * 0.58, -r * 0.5, r * 1.05, r * 0.25 - f.step * r * 0.1, r * 0.28, p.shade);
+  body(ctx, 0, -r * 0.1, r * 0.72, r * 0.78, p, lw);
+  // Gold breast trim
+  ctx.strokeStyle = p.horn;
+  ctx.lineWidth = Math.max(2, r * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.42, -r * 0.15);
+  ctx.lineTo(r * 0.42, -r * 0.15);
+  ctx.stroke();
+  const hx = r * 0.1;
+  const hy = -r * 0.86;
+  const h = r * 0.38;
+  body(ctx, hx, hy, h, h * 0.88, p, lw);
+  // Domed steel kolah khod helmet with spike
+  ctx.fillStyle = p.helm;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.arc(hx, hy - h * 0.15, h * 1.06, Math.PI, 0, false);
+  ctx.lineTo(hx + h * 1.06, hy + h * 0.08);
+  ctx.lineTo(hx - h * 1.06, hy + h * 0.08);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  limb(ctx, hx, hy - h * 1.2, hx, hy - h * 1.75, Math.max(2, r * 0.1), p.horn);
+  eyes(ctx, hx, hy + h * 0.12, h * 0.38, h * 0.14, p.eye, true);
+}
+
+// ارژنگ دیو: towering emerald-obsidian forest lord with shockwave windup ring.
+function drawArzhang(ctx, e, time, r, p, f, lw) {
+  const s = e.shockwave;
+  const wind = s?.state === 'windup';
+  if (wind) {
+    const windup = Number(s.windup) > 0 ? Number(s.windup) : 1;
+    const timer = Number.isFinite(s.timer) ? s.timer : 0;
+    const radius = Number.isFinite(s.radius) ? s.radius : r + 120;
+    const k = Math.max(0, Math.min(1, 1 - timer / windup));
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.35 + 0.55 * k;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + (radius - r) * k, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+  const fy = wind ? -r * 0.92 : r * 0.35;
+  legs(ctx, r, f, r * 0.36, p.shade, 0.42, r * 0.96);
+  limb(ctx, -r * 0.78, -r * 0.45, -r * 1.18, fy, r * 0.34, p.shade);
+  limb(ctx, r * 0.78, -r * 0.45, r * 1.18, fy, r * 0.34, p.shade);
+  // Jagged emerald mane behind shoulders
+  ctx.fillStyle = p.mane;
+  ctx.strokeStyle = p.ink;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.95, -r * 0.55);
+  ctx.lineTo(-r * 0.55, -r * 1.12);
+  ctx.lineTo(0, -r * 0.92);
+  ctx.lineTo(r * 0.55, -r * 1.15);
+  ctx.lineTo(r * 0.95, -r * 0.55);
+  ctx.lineTo(r * 0.7, r * 0.2);
+  ctx.lineTo(-r * 0.7, r * 0.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  body(ctx, 0, -r * 0.08, r * 0.82, r * 0.76, p, lw);
+  const hx = r * 0.14;
+  const hy = -r * 0.86;
+  const h = r * 0.33;
+  head(ctx, hx, hy, h, p, lw, { horns: 1.15 });
+  eyes(ctx, hx, hy + h * 0.44, h * 0.26, h * 0.11, p.eye, false);
 }

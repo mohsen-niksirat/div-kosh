@@ -1,0 +1,23 @@
+{
+  "id": "arzhang_div",
+  "name": "ارژنگ دیو",
+  "boss": true,
+  "hp": 3400,
+  "speed": 56,
+  "damage": 26,
+  "radius": 42,
+  "color": "#115e59",
+  "xp": 140,
+  "score": 1300,
+  "summon": {
+    "enemy": "div_forest",
+    "cooldown": 14,
+    "count": 3
+  },
+  "shockwave": {
+    "windup": 1.3,
+    "radius": 165,
+    "damage": 26,
+    "cooldown": 7.5
+  }
+}

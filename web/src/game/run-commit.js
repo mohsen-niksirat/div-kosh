@@ -6,6 +6,7 @@ import { writeSave, recordRun, makeRun, recordCodex } from '../core/save.js';
 import { dailyScore } from './daily.js';
 import { applyRun as applyQuestRun, questKey } from './quests.js';
 import { applyRunToStreak, streakKey } from './streak.js';
+import { evaluateAchievements } from './achievements.js';
 
 export function createRunContext({ id, mode = 'normal', dailyCfg = null, world = null } = {}) {
   return {
@@ -74,6 +75,7 @@ export function commitRunResult(
   );
   applyRunToStreak(save, streakDay);
   recordCodex(save, w);
+  evaluateAchievements(save, w, data);
   write(save);
 
   run.coinsEarned = coinsEarned;
@@ -113,7 +115,7 @@ export function canShowRunResult(run, lastEndedRunId) {
   return Boolean(run && !run.abandoned && run.ended && !run.resultShown && lastEndedRunId === run.id);
 }
 
-const VALID_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash']);
+const VALID_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh']);
 const MAX_UINT32 = 0xffffffff;
 
 function fmtFa(n) {

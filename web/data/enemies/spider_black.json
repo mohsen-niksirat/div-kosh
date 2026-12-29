@@ -1,0 +1,20 @@
+{
+  "id": "spider_black",
+  "name": "عنکبوت سیاه",
+  "hp": 38,
+  "speed": 82,
+  "damage": 8,
+  "radius": 13,
+  "color": "#1f2937",
+  "xp": 3,
+  "score": 35,
+  "ranged": {
+    "keepDistance": 170,
+    "range": 290,
+    "cooldown": 2.3,
+    "arrowSpeed": 245,
+    "arrowDamage": 7,
+    "slowDuration": 2.0,
+    "slowMult": 0.6
+  }
+}

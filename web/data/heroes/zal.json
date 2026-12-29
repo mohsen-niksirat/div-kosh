@@ -1,0 +1,19 @@
+{
+  "id": "zal",
+  "name": "زال",
+  "title": "سپیدموی سیمرغ‌پرور",
+  "color": "#d6d3d1",
+  "maxHp": 140,
+  "speed": 128,
+  "radius": 14,
+  "startWeapon": "simorgh",
+  "special": {
+    "id": "simorgh_call",
+    "name": "ندای سیمرغ",
+    "charges": 3,
+    "cooldown": 10,
+    "healFraction": 0.25,
+    "damage": 34,
+    "radius": 190
+  }
+}

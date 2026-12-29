@@ -39,6 +39,16 @@ function cleanIdList(raw) {
   return out;
 }
 
+function sanitizeAchievements(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_META_KEYS.has(key)) continue;
+    if (raw[key] === true) out[key] = true;
+  }
+  return out;
+}
+
 function cleanCodex(raw, history) {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     return {
@@ -79,6 +89,7 @@ const DEFAULT_SAVE = {
   // daily streak + weekly reward (core/time.js + game/streak.js); claims pay into `coins`
   streak: null, // filled with defaultStreak() below: a fresh object per save
   codex: { weapons: [], evolutions: [] },
+  achievements: {},
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -164,6 +175,7 @@ export function migrateSave(parsed) {
     // lossless: a stored streak keeps its values (and any extra keys), old saves get defaults
     streak: cleanStreak(src.streak),
     codex: cleanCodex(src.codex, cleanHistory(src.history)),
+    achievements: sanitizeAchievements(src.achievements),
   };
   // keep legacy aggregate fields and personalBests consistent
   out.bestScore = out.personalBests.score;
@@ -294,6 +306,7 @@ export function loadSave() {
       weapons: cleanIdList([...(a.codex?.weapons || []), ...(b.codex?.weapons || [])]),
       evolutions: cleanIdList([...(a.codex?.evolutions || []), ...(b.codex?.evolutions || [])]),
     };
+    merged.achievements = { ...b.achievements, ...a.achievements };
     const pbA = a.personalBests;
     const pbB = b.personalBests;
     merged.personalBests = {

@@ -1,0 +1,18 @@
+{
+  "id": "kolah_khod",
+  "name": "کلاه‌خود دیو",
+  "boss": true,
+  "hp": 1850,
+  "speed": 60,
+  "damage": 22,
+  "radius": 34,
+  "color": "#2ea06b",
+  "xp": 75,
+  "score": 650,
+  "charge": {
+    "windup": 1.15,
+    "speed": 430,
+    "duration": 0.55,
+    "cooldown": 4.8
+  }
+}

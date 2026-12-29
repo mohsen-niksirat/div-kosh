@@ -5,7 +5,8 @@ import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.js';
 import { rollChestReward, applyChestReward } from './game/chests.js';
-import { activateFury, activateCharge, activateShield, activateFirewalk } from './game/hero.js';
+import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner } from './game/hero.js';
+import { isHeroUnlocked as checkHeroUnlocked, isStageUnlocked as checkStageUnlocked } from './game/achievements.js';
 import { createRenderer } from './render/canvas.js';
 import { createPostFX } from './render/postfx.js';
 import { createCamera, updateCamera } from './render/camera.js';
@@ -57,16 +58,31 @@ const INDEX = [
   'chests.json',
   'heroes/gordafarid.json',
   'heroes/siavash.json',
+  'heroes/zal.json',
+  'heroes/arash.json',
+  'heroes/kaveh.json',
   'weapons/firebrand.json',
+  'weapons/kamand.json',
+  'weapons/kaveh_axe.json',
+  'weapons/wind_whip.json',
+  'enemies/div_forest.json',
+  'enemies/spider_black.json',
+  'bosses/kolah_khod.json',
+  'bosses/arzhang_div.json',
+  'stages/damavand.json',
+  'stages/mazandaran.json',
+  'achievements.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
+const STAGE_KEY = 'divkosh.stageId';
+const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh'];
 
 /** Selected hero id from localStorage ('divkosh.heroId'); defaults to rostam. */
 function loadHeroId() {
   try {
     const id = localStorage.getItem(HERO_KEY);
-    return id === 'siavash' || id === 'gordafarid' || id === 'sohrab' || id === 'rostam' ? id : 'rostam';
+    return HERO_ORDER.includes(id) ? id : 'rostam';
   } catch {
     return 'rostam';
   }
@@ -80,10 +96,25 @@ function saveHeroId(id) {
   }
 }
 
-const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash'];
+function loadStageId() {
+  try {
+    const id = localStorage.getItem(STAGE_KEY);
+    return id === 'mazandaran' ? 'mazandaran' : 'damavand';
+  } catch {
+    return 'damavand';
+  }
+}
+
+function saveStageId(id) {
+  try {
+    localStorage.setItem(STAGE_KEY, id);
+  } catch {
+    /* storage unavailable: selection lasts for this session only */
+  }
+}
 
 async function loadData() {
-  const data = { heroes: {}, weapons: {}, enemies: {}, bosses: {} };
+  const data = { heroes: {}, weapons: {}, enemies: {}, bosses: {}, stages: {} };
   const loadedHeroes = {};
   await Promise.all(
     INDEX.map(async (p) => {
@@ -91,12 +122,12 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
   );
-  // Keep hero picker strictly ordered: Rostam, Sohrab, Gordafarid.
+  // Keep hero picker strictly ordered.
   for (const id of HERO_ORDER) if (loadedHeroes[id]) data.heroes[id] = loadedHeroes[id];
   for (const [id, def] of Object.entries(loadedHeroes)) if (!data.heroes[id]) data.heroes[id] = def;
   return data;
@@ -254,9 +285,12 @@ async function main(data) {
   sfx.setInGame?.(false);
   sfx.setPaused?.(false);
   let heroId = loadHeroId();
+  let stageId = loadStageId();
+  const isUnlocked = (id) => checkHeroUnlocked(save, id, data);
+  const isStageOpen = (id) => checkStageUnlocked(save, id, data);
+  if (!isUnlocked(heroId)) heroId = 'rostam';
+  if (!isStageOpen(stageId)) stageId = 'damavand';
   const heroDef = () => data.heroes[heroId] || data.heroes.rostam;
-  const isUnlocked = (id) =>
-    id === 'rostam' || !!save.meta[`unlock_${id}`];
 
   // Screen routing that also honours the phone/browser Back button.
   const nav = createNav({
@@ -274,6 +308,14 @@ async function main(data) {
     data,
     getHeroId: () => heroId,
     isHeroUnlocked: isUnlocked,
+    getStageId: () => stageId,
+    isStageUnlocked: isStageOpen,
+    onSelectStage: (id) => {
+      if (!isStageOpen(id)) return;
+      stageId = id;
+      saveStageId(id);
+      ui.renderHome();
+    },
     onSelectHero: (id) => {
       if (!isUnlocked(id)) return;
       pendingChallenge = { mode: null, seed: null, hero: null };
@@ -423,15 +465,21 @@ async function main(data) {
             rerolls: save.rerolls,
             secondWeapon: Boolean(save.meta.second_weapon),
           };
+    const selectedStage =
+      runMode === 'daily'
+        ? data.stages?.damavand || null
+        : data.stages?.[stageId] || data.stages?.damavand || null;
+    const runWaves = selectedStage && Array.isArray(selectedStage.minutes) ? selectedStage : data.waves;
     const w = createWorld({
       hero,
-      waves: data.waves,
+      waves: runWaves,
       upgrades: data.upgrades,
       meta: runOpts.meta,
       weapons: data.weapons,
       goldenHands: runOpts.goldenHands,
       rerolls: runOpts.rerolls,
       seed: runSeed,
+      stage: selectedStage,
     });
     const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
     run.seed = runSeed;
@@ -588,10 +636,13 @@ async function main(data) {
           } else if (ev.type === 'evolution') {
             shockAtWorld(run.world.hero.x, run.world.hero.y, 1.15);
             if (audioOn) sfx.evolution?.();
-          } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk') {
+          } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk' || ev.type === 'simorghCall' || ev.type === 'borderArrow' || ev.type === 'kavehBanner') {
             run.world.hitstop = Math.max(run.world.hitstop || 0, 0.035);
             shockAtWorld(run.world.hero.x, run.world.hero.y, 1.0);
-            if (audioOn) sfx.fury();
+            if (audioOn) {
+              if (ev.type === 'simorghCall') sfx.heal?.();
+              else sfx.fury();
+            }
           } else if (audioOn) {
             if (ev.type === 'hurt') sfx.hit();
             else if (ev.type === 'kill') sfx.kill?.();
@@ -704,13 +755,19 @@ async function main(data) {
     activateSpecial: () => {
       if (!canActivateSpecial(activeRun)) return false;
       const w = activeRun.world;
-      return w.hero.firewalk
-        ? activateFirewalk(w)
-        : w.hero.whirl
-          ? activateShield(w)
-          : w.hero.charge
-            ? activateCharge(w)
-            : activateFury(w);
+      return w.hero.kavehBanner
+        ? activateKavehBanner(w)
+        : w.hero.borderArrow
+          ? activateBorderArrow(w)
+          : w.hero.simorghCall
+            ? activateSimorghCall(w, data)
+            : w.hero.firewalk
+              ? activateFirewalk(w)
+              : w.hero.whirl
+                ? activateShield(w)
+                : w.hero.charge
+                  ? activateCharge(w)
+                  : activateFury(w);
     },
   };
 }

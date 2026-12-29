@@ -1,0 +1,11 @@
+{
+  "id": "div_forest",
+  "name": "دیو جنگل",
+  "hp": 115,
+  "speed": 46,
+  "damage": 13,
+  "radius": 19,
+  "color": "#15803d",
+  "xp": 5,
+  "score": 55
+}

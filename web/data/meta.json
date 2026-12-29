@@ -13,6 +13,9 @@
     { "id": "recovery", "name": "مرهم سیمرغ", "desc": "بازیابی ۰٫۱۵ جان در ثانیه", "maxLevel": 5, "value": 0.15, "baseCost": 60, "costGrowth": 1.7 },
     { "id": "luck", "name": "بخت فرّخ", "desc": "۱۰٪ شانس بیشتر برای افتادنی نادر و صندوقچه‌های ۳/۵ آیتمه", "maxLevel": 5, "value": 0.1, "baseCost": 70, "costGrowth": 1.7 },
     { "id": "growth", "name": "فراگیری", "desc": "۳٪ تجربه‌ی بیشتر از هر گوهر", "maxLevel": 5, "value": 0.03, "baseCost": 60, "costGrowth": 1.65 },
-    { "id": "revival", "name": "رستاخیز", "desc": "یک بازگشت در هر دست با ۵۰٪ جان و موج عقب‌زنی", "maxLevel": 1, "value": 1, "baseCost": 500, "costGrowth": 1 }
+    { "id": "revival", "name": "رستاخیز", "desc": "یک بازگشت در هر دست با ۵۰٪ جان و موج عقب‌زنی", "maxLevel": 1, "value": 1, "baseCost": 500, "costGrowth": 1 },
+    { "id": "unlock_zal", "name": "زال", "desc": "قهرمان پنجم: سپیدموی سیمرغ‌پرور با ندای سیمرغ", "maxLevel": 1, "value": 1, "baseCost": 1100, "costGrowth": 1 },
+    { "id": "unlock_arash", "name": "آرش", "desc": "قهرمان ششم: کمانگیر مرز ایران با تیر مرزگشا", "maxLevel": 1, "value": 1, "baseCost": 1200, "costGrowth": 1 },
+    { "id": "unlock_kaveh", "name": "کاوه", "desc": "قهرمان هفتم: آهنگر درفش‌دار با تبر سپرشکن و درفش کاویانی", "maxLevel": 1, "value": 1, "baseCost": 1300, "costGrowth": 1 }
   ]
 }

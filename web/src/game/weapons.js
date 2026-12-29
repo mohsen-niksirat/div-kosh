@@ -26,6 +26,9 @@ const FIRE = {
   'spear-thrust': fireSpearThrust,
   'lance-shield': fireSpearThrust,
   'fire-ring': fireRing,
+  'lasso-arc': fireLassoArc,
+  'axe-lob': fireAxeLob,
+  'whip-lash': fireWhipLash,
   'union-horizon-arrow': fireHorizonArrow,
   'union-iron-citadel': fireIronCitadel,
 };
@@ -430,6 +433,145 @@ function fireIronCitadel(world, w, def, s, data) {
     const reach = range + e.r;
     if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
       damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 1.6 });
+    }
+  }
+  return true;
+}
+
+function fireLassoArc(world, w, def, s, data) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const range = s.range * (evo?.rangeMult || 1) * (lb.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const pull = (s.pull || 28) * (evo?.knockbackMult || 1);
+  const stunDur = (s.stun || 0.45) * (evo ? 1.25 : 1);
+  const target = nearestEnemy(world, h.x, h.y, range + 40);
+  if (!target) return false;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  (world.swings ||= []).push({
+    x: h.x,
+    y: h.y,
+    base,
+    arc: s.arc || 0.95,
+    range,
+    t: 0,
+    dur: 0.22,
+    kind: 'lasso',
+    color: gold ? '#f5c15d' : '#d6b47c',
+    evolved: gold,
+  });
+  addCameraKick(world, Math.cos(base), Math.sin(base), 2.5);
+  emit(world, 'whiz', { x: h.x, y: h.y, kind: 'lasso' });
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const ex = e.x - h.x;
+    const ey = e.y - h.y;
+    const d = Math.hypot(ex, ey);
+    if (d > range + e.r) continue;
+    const a = Math.atan2(ey, ex);
+    const diff = Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI);
+    if (diff <= (s.arc || 0.95) / 2) {
+      const pullStep = e.boss ? pull * 0.15 : Math.min(pull, Math.max(0, d - h.r - e.r - 6));
+      if (d > 1 && pullStep > 0) {
+        e.x -= (ex / d) * pullStep;
+        e.y -= (ey / d) * pullStep;
+      }
+      e.stun = Math.max(e.stun || 0, stunDur);
+      damageEnemy(world, e, dmg, data, h.x, h.y, 0, { weight: 0.9 });
+    }
+  }
+  return true;
+}
+
+function fireAxeLob(world, w, def, s, data) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const range = s.range * (evo?.rangeMult || 1) * (lb.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const kb = (s.knockback || 150) * (evo?.knockbackMult || 1);
+  const target = nearestEnemy(world, h.x, h.y, range + 40);
+  if (!target) return false;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  const dx = Math.cos(base);
+  const dy = Math.sin(base);
+  (world.swings ||= []).push({
+    x: h.x,
+    y: h.y,
+    base,
+    arc: s.arc || 1.75,
+    range,
+    t: 0,
+    dur: 0.2,
+    kind: 'axe',
+    color: gold ? '#f5c15d' : '#f97316',
+    evolved: gold,
+  });
+  addMuzzleFlash(world, { x: h.x + dx * (h.r + 18), y: h.y + dy * (h.r + 18), angle: base, size: gold ? 26 : 20, color: gold ? '#f5c15d' : '#fb923c', dur: 0.1, kind: 'burst' });
+  addDecal(world, { kind: 'crater', x: h.x + dx * Math.min(range * 0.65, 54), y: h.y + dy * Math.min(range * 0.65, 54), r: gold ? 21 : 17, rot: base, color: 'rgba(15,10,20,0.46)', alpha: 0.34 });
+  applyHeroRecoil(world, base, 2.6);
+  addCameraKick(world, dx, dy, gold ? 6.0 : 4.8);
+  world.shake = Math.max(world.shake || 0, gold ? 0.18 : 0.12);
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const ex = e.x - h.x;
+    const ey = e.y - h.y;
+    const d = Math.hypot(ex, ey);
+    if (d > range + e.r) continue;
+    const a = Math.atan2(ey, ex);
+    const diff = Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI);
+    if (diff <= (s.arc || 1.75) / 2) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 1.5, ignoreFrontal: Boolean(def.ignoreFrontal) });
+    }
+  }
+  return true;
+}
+
+function fireWhipLash(world, w, def, s, data) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const range = s.range * (evo?.rangeMult || 1) * (lb.rangeMult || 1);
+  const halfW = ((s.width || 22) * (evo?.rangeMult ? 1.15 : 1)) * 0.5;
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const kb = 70 * (evo?.knockbackMult || 1);
+  const bothSides = Boolean(s.bothSides || evo?.bothSides);
+  const target = nearestEnemy(world, h.x, h.y, range + 40);
+  if (!target) return false;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  const dirs = bothSides ? [base, base + Math.PI] : [base];
+  for (const ang of dirs) {
+    (world.swings ||= []).push({
+      x: h.x,
+      y: h.y,
+      base: ang,
+      arc: 0.25,
+      range,
+      width: halfW * 2,
+      t: 0,
+      dur: 0.16,
+      kind: 'whip',
+      color: gold ? '#f5c15d' : '#7dd3fc',
+      evolved: gold,
+    });
+  }
+  emit(world, 'whiz', { x: h.x, y: h.y, kind: 'whip' });
+  const fx = Math.cos(base);
+  const fy = Math.sin(base);
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const ex = e.x - h.x;
+    const ey = e.y - h.y;
+    const along = ex * fx + ey * fy;
+    const perp = Math.abs(-ex * fy + ey * fx);
+    const inFront = along >= -e.r && along <= range + e.r;
+    const inBack = bothSides && along <= e.r && along >= -(range + e.r);
+    if ((inFront || inBack) && perp <= halfW + e.r) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 0.9 });
     }
   }
   return true;

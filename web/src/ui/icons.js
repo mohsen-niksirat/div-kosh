@@ -74,3 +74,13 @@ export function bookSvg(size = 16) {
 export function refundSvg(size = 15) {
   return `<svg class="ico ico-refund" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M3.2 7.2A4.8 4.8 0 118 12.8a4.7 4.7 0 01-3.5-1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M2.2 4.6l.9 2.8 2.8-.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.4" fill="#f5c15d"/></svg>`;
 }
+
+/** Persian cypress (sarv) emblem for the Mazandaran forest stage. */
+export function treeSvg(size = 16) {
+  return `<svg class="ico ico-tree" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M8 1.4c1.3 1.8 3.2 4.2 3.2 7.4 0 2-1.4 3.4-3.2 3.4S4.8 10.8 4.8 8.8c0-3.2 1.9-5.6 3.2-7.4z" fill="#2ea06b" stroke="#f5c15d" stroke-width="0.85" stroke-linejoin="round"/><path d="M8 4v10.2" stroke="#1a1103" stroke-width="1.15" stroke-linecap="round"/><path d="M6.4 14.2h3.2" stroke="#9f6712" stroke-width="1.3" stroke-linecap="round"/></svg>`;
+}
+
+/** Chalice trophy emblem for achievements. */
+export function trophySvg(size = 16) {
+  return `<svg class="ico ico-trophy" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M4.2 2.2h7.6v4.1c0 2.2-1.6 3.9-3.8 3.9S4.2 8.5 4.2 6.3z" fill="#f5c15d" stroke="#7d4f0a" stroke-width="0.95" stroke-linejoin="round"/><path d="M4.2 3.4H2.6c0 2 .6 3.1 1.8 3.3M11.8 3.4h1.6c0 2-.6 3.1-1.8 3.3" fill="none" stroke="#e5a43a" stroke-width="1.1" stroke-linecap="round"/><path d="M8 10.2v2.4M5.4 13.6h5.2" stroke="#e5a43a" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+}

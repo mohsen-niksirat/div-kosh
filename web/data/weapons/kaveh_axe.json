@@ -1,0 +1,16 @@
+{
+  "id": "kaveh_axe",
+  "name": "تبر کاوه",
+  "summary": "ضربه‌ی سنگین سپرشکن از روبه‌رو",
+  "kind": "axe-lob",
+  "maxLevel": 5,
+  "cooldown": 0.8,
+  "ignoreFrontal": true,
+  "levels": [
+    { "damage": 34, "range": 92, "arc": 1.9, "knockback": 185 },
+    { "damage": 46, "range": 102, "arc": 2.05, "knockback": 210 },
+    { "damage": 60, "range": 112, "arc": 2.2, "knockback": 235 },
+    { "damage": 76, "range": 124, "arc": 2.35, "knockback": 265 },
+    { "damage": 96, "range": 136, "arc": 2.55, "knockback": 300 }
+  ]
+}

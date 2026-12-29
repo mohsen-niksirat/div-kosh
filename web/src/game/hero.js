@@ -44,7 +44,8 @@ export function moveHero(world, dt, data, input) {
 
   if (mx || my) {
     const fwMult = h.firewalk?.active ? h.firewalk.speedMult || 1 : 1;
-    const speed = h.speed * mods.speed * mag * fwMult;
+    const slowMult = h.slowTimer > 0 ? Math.max(0.25, Math.min(1, Number(h.slowMult) || 0.6)) : 1;
+    const speed = h.speed * mods.speed * mag * fwMult * slowMult;
     h.x += mx * speed * dt;
     h.y += my * speed * dt;
     h.moveX = mx;
@@ -108,6 +109,36 @@ export function moveHero(world, dt, data, input) {
     if (fw.timer <= 0) fw.active = false;
   }
   if (h.firewalk && !h.firewalk.active && h.firewalk.cooldown > 0) h.firewalk.cooldown -= dt;
+  // Phase D hero special cooldowns & Kaveh banner duration/pulse.
+  if (h.simorghCall && h.simorghCall.cooldown > 0) h.simorghCall.cooldown = Math.max(0, h.simorghCall.cooldown - dt);
+  if (h.borderArrow && h.borderArrow.cooldown > 0) h.borderArrow.cooldown = Math.max(0, h.borderArrow.cooldown - dt);
+  if (h.kavehBanner) {
+    const b = h.kavehBanner;
+    if (b.active) {
+      b.timer -= dt;
+      b.pulseTimer = (b.pulseTimer || 0) - dt;
+      if (b.pulseTimer <= 0) {
+        b.pulseTimer = 0.6;
+        const r = Number(b.radius) || 145;
+        const pd = Number(b.pulseDamage) || 18;
+        world.particles.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.3, t: 0, color: '#f5c15d', r: r * 0.45, ring: true });
+        for (const e of world.enemies) {
+          if (e.dead) continue;
+          const reach = r + e.r;
+          if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 <= reach * reach) {
+            damageEnemy(world, e, pd, data, b.x, b.y, 45, { weight: 0.7 });
+          }
+        }
+      }
+      if (b.timer <= 0) b.active = false;
+    } else if (b.cooldown > 0) {
+      b.cooldown = Math.max(0, b.cooldown - dt);
+    }
+  }
+  if (h.slowTimer > 0) {
+    h.slowTimer = Math.max(0, h.slowTimer - dt);
+    if (h.slowTimer <= 0) h.slowMult = 1;
+  }
   // Passive recovery regen (merham-e simorgh meta upgrade).
   if (mods.recovery > 0 && h.hp > 0 && h.hp < h.maxHp) {
     h.hp = Math.min(h.maxHp, h.hp + mods.recovery * dt);
@@ -193,6 +224,100 @@ export function activateFirewalk(world) {
   addFirePool(world, h.x, h.y, fw.poolRadius, fw.dmg, fw.poolLife, false);
   burst(world, h.x, h.y, '#f97316', 18, 210);
   emit(world, 'firewalk');
+  return true;
+}
+
+/** Zal's special «ندای سیمرغ»: feather shockwave that damages foes and heals hero. */
+export function activateSimorghCall(world, data) {
+  const h = world.hero;
+  const sc = h.simorghCall;
+  if (!sc || sc.charges <= 0 || sc.cooldown > 0 || world.over) return false;
+  sc.charges--;
+  sc.cooldown = sc.cooldownMax;
+  const heal = Math.round(h.maxHp * (Number(sc.healFraction) || 0.25));
+  h.hp = Math.min(h.maxHp, h.hp + heal);
+  const rad = Number(sc.radius) || 190;
+  const dmg = Number(sc.damage) || 34;
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const reach = rad + e.r;
+    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, 130, { weight: 1.0 });
+    }
+  }
+  world.shake = Math.max(world.shake || 0, 0.24);
+  world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.34, t: 0, color: '#e5e7eb', r: rad * 0.45, ring: true });
+  world.floaters.push({ x: h.x, y: h.y - h.r - 8, text: `+${heal} جان`, t: 0, color: '#4ade80' });
+  burst(world, h.x, h.y, '#e2e8f0', 18, 220);
+  emit(world, 'simorghCall');
+  return true;
+}
+
+/** Arash's special «تیر مرزگشا»: blazing arena-crossing horizon arrow. */
+export function activateBorderArrow(world) {
+  const h = world.hero;
+  const ba = h.borderArrow;
+  if (!ba || ba.charges <= 0 || ba.cooldown > 0 || world.over) return false;
+  ba.charges--;
+  ba.cooldown = ba.cooldownMax;
+  let dx = h.moveX;
+  let dy = h.moveY;
+  const target = nearestEnemy(world, h.x, h.y, (Number(ba.range) || 620) + 120);
+  if (target) {
+    const d = Math.hypot(target.x - h.x, target.y - h.y) || 1;
+    dx = (target.x - h.x) / d;
+    dy = (target.y - h.y) / d;
+  } else if (!dx && !dy) {
+    dx = 1;
+    dy = 0;
+  }
+  const len = Math.hypot(dx, dy) || 1;
+  const ang = Math.atan2(dy / len, dx / len);
+  const speed = 700;
+  const range = Number(ba.range) || 620;
+  world.bullets.push({
+    x: h.x + Math.cos(ang) * 12,
+    y: h.y + Math.sin(ang) * 12,
+    vx: Math.cos(ang) * speed,
+    vy: Math.sin(ang) * speed,
+    r: (Number(ba.width) || 20) * 0.5,
+    dmg: Number(ba.damage) || 150,
+    kb: 190,
+    weight: 1.5,
+    life: range / speed,
+    pierce: 99,
+    hostile: false,
+    color: '#38bdf8',
+    shape: 'horizon-arrow',
+    len: 54,
+    shockRadius: 48,
+    angle: ang,
+    trail: [],
+    evolved: true,
+    union: true,
+  });
+  world.shake = Math.max(world.shake || 0, 0.28);
+  burst(world, h.x, h.y, '#38bdf8', 14, 210);
+  emit(world, 'borderArrow');
+  return true;
+}
+
+/** Kaveh's special «درفش کاویانی»: plants an empowering banner with radial pulses. */
+export function activateKavehBanner(world) {
+  const h = world.hero;
+  const b = h.kavehBanner;
+  if (!b || b.active || b.charges <= 0 || b.cooldown > 0 || world.over) return false;
+  b.charges--;
+  b.cooldown = b.cooldownMax;
+  b.active = true;
+  b.timer = Number(b.duration) || 5.5;
+  b.pulseTimer = 0.6;
+  b.x = h.x;
+  b.y = h.y;
+  world.shake = Math.max(world.shake || 0, 0.25);
+  world.particles.push({ x: b.x, y: b.y, vx: 0, vy: 0, life: 0.36, t: 0, color: '#f5c15d', r: (Number(b.radius) || 145) * 0.4, ring: true });
+  burst(world, b.x, b.y, '#f5c15d', 18, 200);
+  emit(world, 'kavehBanner');
   return true;
 }
 

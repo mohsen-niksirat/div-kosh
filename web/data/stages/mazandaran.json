@@ -1,0 +1,29 @@
+{
+  "id": "mazandaran",
+  "name": "خوان ۲: جنگل مازندران",
+  "desc": "جنگل تاریک، دیو جنگل، عنکبوت سیاه و ارژنگ دیو",
+  "obstacleKind": "tree",
+  "unlockDesc": "دوام ۵ دقیقه در دژ سپید",
+  "palette": {
+    "tileA": "#111a14",
+    "tileB": "#142018",
+    "seam": "rgba(46,160,107,0.09)",
+    "rim": "#2ea06b",
+    "mist": "rgba(46,160,107,0.08)"
+  },
+  "duration": 600,
+  "bosses": [
+    { "time": 300, "boss": "kolah_khod" },
+    { "time": 600, "boss": "arzhang_div" }
+  ],
+  "minutes": [
+    { "t": 0, "spawnEvery": 1.15, "maxEnemies": 32, "mix": { "div_light": 3, "div_forest": 1 } },
+    { "t": 45, "spawnEvery": 0.9, "maxEnemies": 55, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 1 } },
+    { "t": 120, "spawnEvery": 0.78, "maxEnemies": 75, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 2, "div_bomber": 1 } },
+    { "t": 180, "spawnEvery": 0.7, "maxEnemies": 85, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 2, "div_heavy": 1, "div_archer": 1 } },
+    { "t": 240, "spawnEvery": 0.64, "maxEnemies": 90, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 1, "div_archer": 1, "div_bomber": 1 } },
+    { "t": 330, "spawnEvery": 0.6, "maxEnemies": 100, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 2, "div_archer": 1, "div_bomber": 1 } },
+    { "t": 420, "spawnEvery": 0.56, "maxEnemies": 100, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 2, "div_archer": 2, "div_bomber": 1 } },
+    { "t": 510, "spawnEvery": 0.53, "maxEnemies": 100, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 3, "div_heavy": 2, "div_archer": 2, "div_bomber": 2 } }
+  ]
+}

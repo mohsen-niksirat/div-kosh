@@ -23,6 +23,8 @@ function splatterColorFor(enemy) {
   if (!enemy) return 'rgba(110,24,34,0.46)';
   if (enemy.id === 'div_sepid') return 'rgba(130,115,180,0.44)';
   if (enemy.id === 'akvan') return 'rgba(92,70,28,0.5)';
+  if (enemy.id === 'div_forest' || enemy.id === 'kolah_khod' || enemy.id === 'arzhang_div') return 'rgba(21,94,58,0.46)';
+  if (enemy.id === 'spider_black') return 'rgba(30,41,59,0.5)';
   return 'rgba(112,24,36,0.44)';
 }
 
@@ -173,7 +175,7 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now() }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const startWeaponDef = weapons?.[hero.startWeapon] || null;
   const startFrontReduce = Number(startWeaponDef?.frontReduce) > 0 ? Number(startWeaponDef.frontReduce) : 0;
@@ -181,6 +183,8 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     time: 0,
     over: false,
     won: false,
+    stage: stage || null,
+    defeatedBosses: [],
     hero: {
       id: hero.id || 'rostam',
       x: 0,
@@ -251,8 +255,46 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
             dropTimer: 0,
           }
         : null,
+      simorghCall: hero.special.id === 'simorgh_call'
+        ? {
+            charges: hero.special.charges,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            healFraction: hero.special.healFraction,
+            damage: hero.special.damage,
+            radius: hero.special.radius,
+          }
+        : null,
+      borderArrow: hero.special.id === 'border_arrow'
+        ? {
+            charges: hero.special.charges,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            damage: hero.special.damage,
+            range: hero.special.range,
+            width: hero.special.width,
+          }
+        : null,
+      kavehBanner: hero.special.id === 'kaveh_banner'
+        ? {
+            charges: hero.special.charges,
+            active: false,
+            timer: 0,
+            duration: hero.special.duration,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            radius: hero.special.radius,
+            damageMult: hero.special.damageMult,
+            pulseDamage: hero.special.pulseDamage,
+            x: 0,
+            y: 0,
+            pulseTimer: 0,
+          }
+        : null,
       shieldFront: startFrontReduce,
       revivesLeft: Math.max(0, Math.floor(Number(meta?.revival) || 0)),
+      slowTimer: 0,
+      slowMult: 1,
       invuln: 0,
       hurt: 0,
     },
@@ -343,9 +385,14 @@ export function heroMods(world, data) {
     return def ? def.value * (m[id] || 0) : 0;
   };
   const passiveVal = (id, per) => (p[id] || 0) * per;
+  const b = world.hero.kavehBanner;
+  const bannerMult =
+    b?.active && Math.hypot(world.hero.x - b.x, world.hero.y - b.y) <= (Number(b.radius) || 0)
+      ? Number(b.damageMult) || 1
+      : 1;
   return {
     maxHp: 1 + metaVal('vitality') + passiveVal('max_hp', 0.15),
-    damage: (1 + metaVal('might') + passiveVal('damage', 0.1)) * furyMult,
+    damage: (1 + metaVal('might') + passiveVal('damage', 0.1)) * furyMult * bannerMult,
     speed: 1 + metaVal('swiftness') + passiveVal('speed', 0.08),
     magnet: 1 + metaVal('greed') + passiveVal('magnet', 0.2),
     cooldown: 1 - passiveVal('cooldown', 0.08),
@@ -534,7 +581,7 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
   if (!e || e.dead) return 0;
   let mult = 1;
   let blocked = false;
-  if (e.frontal && Number.isFinite(srcX) && Number.isFinite(srcY)) {
+  if (!opts?.ignoreFrontal && e.frontal && Number.isFinite(srcX) && Number.isFinite(srcY)) {
     const h = world.hero;
     const fd = Math.hypot(h.x - e.x, h.y - e.y) || 1;
     const dot = ((h.x - e.x) / fd) * (srcX - e.x) + ((h.y - e.y) / fd) * (srcY - e.y);
@@ -681,6 +728,8 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
   const isHeavy = e.def.xp >= 4;
   if (e.boss) {
     world.bossKills++;
+    const defeated = (world.defeatedBosses ||= []);
+    if (e.id && !defeated.includes(e.id)) defeated.push(e.id);
     world.shake = Math.max(world.shake, 0.72);
     addCameraKick(world, dx, dy, 12);
     world.hitstop = Math.max(world.hitstop || 0, 0.06);

@@ -86,6 +86,10 @@ export function updateBullets(world, dt, data) {
 
     if (b.hostile) {
       if (dist2(b.x, b.y, h.x, h.y) < (b.r + h.r) ** 2) {
+        if (Number(b.slowDuration) > 0) {
+          h.slowTimer = Math.max(h.slowTimer || 0, Number(b.slowDuration));
+          h.slowMult = Math.min(h.slowMult || 1, Number(b.slowMult) > 0 ? Number(b.slowMult) : 0.6);
+        }
         hurtHero(world, b.dmg, data, b.x - b.vx * dt, b.y - b.vy * dt, b.attackerName || null);
         b.life = 0;
       }

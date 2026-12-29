@@ -29,8 +29,8 @@ function roundRectPath(ctx, x, y, rw, rh, rr) {
   }
 }
 
-// Build an offscreen-cached Shahnameh stone arena tile (Damavand basalt & sandstone slabs).
-function buildStonePattern(mainCtx) {
+// Build an offscreen-cached Shahnameh arena tile per stage (Damavand basalt or Mazandaran moss).
+function buildStonePattern(mainCtx, stage = null) {
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
   if (typeof mainCtx.createPattern !== 'function') return null;
   try {
@@ -41,12 +41,19 @@ function buildStonePattern(mainCtx) {
     const tc = tile.getContext('2d');
     if (!tc) return null;
 
-    tc.fillStyle = '#15111a';
+    const isForest = stage?.id === 'mazandaran' || stage?.obstacleKind === 'tree';
+    const pal = stage?.palette || {};
+    const tileA = pal.tileA || '#16121c';
+    const tileB = pal.tileB || '#18141f';
+    const seam = pal.seam || 'rgba(229,180,112,0.065)';
+
+    tc.fillStyle = isForest ? '#0f1812' : '#15111a';
     tc.fillRect(0, 0, size, size);
 
-    // Alternating low-contrast basalt & weathered sandstone slabs.
     const slab = 60;
-    const tones = ['#16121c', '#18141f', '#15121b', '#1a1521'];
+    const tones = isForest
+      ? [tileA, tileB, '#101a13', '#152319']
+      : [tileA, tileB, '#15121b', '#1a1521'];
     for (let gy = 0; gy < 4; gy++) {
       for (let gx = 0; gx < 4; gx++) {
         const hash = (gx * 7 + gy * 13 + gx * gy * 3) & 3;
@@ -55,8 +62,7 @@ function buildStonePattern(mainCtx) {
       }
     }
 
-    // Subtle mortar seams (low warm ochre opacity so figure-ground stays razor sharp).
-    tc.strokeStyle = 'rgba(229,180,112,0.065)';
+    tc.strokeStyle = seam;
     tc.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       const p = i * slab + 0.5;
@@ -68,25 +74,49 @@ function buildStonePattern(mainCtx) {
       tc.stroke();
     }
 
-    // Muted Persian diamond inlays at major intersections.
-    tc.fillStyle = 'rgba(229,164,58,0.055)';
-    tc.strokeStyle = 'rgba(229,164,58,0.07)';
-    tc.lineWidth = 1;
-    for (let y = 0; y <= size; y += 120) {
-      for (let x = 0; x <= size; x += 120) {
+    if (isForest) {
+      // Subtle night fern fronds & tiny glowing mushroom ring accents
+      tc.fillStyle = 'rgba(46,160,107,0.12)';
+      for (let y = 30; y < size; y += 120) {
+        for (let x = 30; x < size; x += 120) {
+          tc.beginPath();
+          tc.ellipse(x, y, 10, 4, 0.5, 0, TAU);
+          tc.ellipse(x + 6, y - 4, 8, 3, -0.4, 0, TAU);
+          tc.fill();
+        }
+      }
+      tc.strokeStyle = 'rgba(52,211,153,0.09)';
+      tc.beginPath();
+      tc.arc(120, 120, 26, 0, TAU);
+      tc.stroke();
+      tc.fillStyle = 'rgba(167,243,208,0.16)';
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * TAU;
         tc.beginPath();
-        tc.moveTo(x, y - 9);
-        tc.lineTo(x + 9, y);
-        tc.lineTo(x, y + 9);
-        tc.lineTo(x - 9, y);
-        tc.closePath();
+        tc.arc(120 + Math.cos(a) * 26, 120 + Math.sin(a) * 26, 2, 0, TAU);
         tc.fill();
-        tc.stroke();
+      }
+    } else {
+      // Muted Persian diamond inlays at major intersections.
+      tc.fillStyle = 'rgba(229,164,58,0.055)';
+      tc.strokeStyle = 'rgba(229,164,58,0.07)';
+      tc.lineWidth = 1;
+      for (let y = 0; y <= size; y += 120) {
+        for (let x = 0; x <= size; x += 120) {
+          tc.beginPath();
+          tc.moveTo(x, y - 9);
+          tc.lineTo(x + 9, y);
+          tc.lineTo(x, y + 9);
+          tc.lineTo(x - 9, y);
+          tc.closePath();
+          tc.fill();
+          tc.stroke();
+        }
       }
     }
 
-    // Deterministic mineral grain speckles (zero per-frame noise cost).
-    let seed = 1337;
+    // Deterministic mineral / soil grain speckles (zero per-frame noise cost).
+    let seed = isForest ? 2719 : 1337;
     const nextRand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -95,7 +125,11 @@ function buildStonePattern(mainCtx) {
       const gx = nextRand() * size;
       const gy = nextRand() * size;
       const light = nextRand() > 0.45;
-      tc.fillStyle = light ? 'rgba(239,230,213,0.025)' : 'rgba(0,0,0,0.08)';
+      tc.fillStyle = light
+        ? isForest
+          ? 'rgba(134,239,172,0.035)'
+          : 'rgba(239,230,213,0.025)'
+        : 'rgba(0,0,0,0.08)';
       tc.fillRect(gx, gy, nextRand() > 0.7 ? 2 : 1, 1);
     }
 
@@ -137,7 +171,12 @@ export function createRenderer(canvas) {
   let h = 0;
   let dpr = 1;
 
-  const stonePattern = buildStonePattern(ctx);
+  const patternCache = new Map();
+  function getStagePattern(stage) {
+    const key = stage?.id || 'damavand';
+    if (!patternCache.has(key)) patternCache.set(key, buildStonePattern(ctx, stage));
+    return patternCache.get(key);
+  }
   const shadowSprite = buildShadowSprite();
 
   // Lightweight render-only interpolation state (never mutates simulation objects).
@@ -231,12 +270,13 @@ export function createRenderer(canvas) {
     ctx.scale(zoom, zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    // Shahnameh stone arena ground -> recessed battle decals -> fire pools -> recessed corpses -> arena rim
-    drawArenaGround(ctx, camera, w / zoom, h / zoom);
+    // Shahnameh stone/moss arena ground -> recessed battle decals -> fire pools -> Kaveh banner -> corpses -> arena rim
+    drawArenaGround(ctx, camera, w / zoom, h / zoom, world.stage);
     drawDecals(ctx, world.decals || []);
     drawFirePools(ctx, world.firePools || [], world.time);
+    drawKavehBanner(ctx, world.hero.kavehBanner, world.time);
     drawCorpses(ctx, world.corpses || []);
-    drawArenaEdge(ctx, world.time);
+    drawArenaEdge(ctx, world.time, world.stage);
 
     // Pre-spawn boss summoning telegraph (shamseh rune ring at saved spawn point)
     if (world.bossWarning) {
@@ -283,7 +323,8 @@ export function createRenderer(canvas) {
     for (let i = 0; i < drawables.length; i++) {
       const item = drawables[i];
       if (item.kind === 'pillar') {
-        drawPillar25D(ctx, item.p, item.i, world.time);
+        if (world.stage?.obstacleKind === 'tree') drawCypressTree25D(ctx, item.p, item.i, world.time);
+        else drawPillar25D(ctx, item.p, item.i, world.time);
       } else if (item.kind === 'enemy') {
         const e = item.e;
         drawShadow(item.pos.x, item.pos.y + e.r * 0.82, e.r * 1.15, e.r * 0.48, e.boss ? 0.88 : 0.68);
@@ -430,22 +471,24 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawArenaGround(ctx, camera, viewW, viewH) {
+  function drawArenaGround(ctx, camera, viewW, viewH, stage) {
     const x0 = camera.x - viewW / 2 - 60;
     const y0 = camera.y - viewH / 2 - 60;
     const gw = viewW + 120;
     const gh = viewH + 120;
+    const pat = getStagePattern(stage);
+    const isForest = stage?.id === 'mazandaran' || stage?.obstacleKind === 'tree';
 
-    if (stonePattern) {
-      ctx.fillStyle = stonePattern;
+    if (pat) {
+      ctx.fillStyle = pat;
       ctx.fillRect(x0, y0, gw, gh);
     } else {
-      ctx.fillStyle = '#16121c';
+      ctx.fillStyle = stage?.palette?.tileA || '#16121c';
       ctx.fillRect(x0, y0, gw, gh);
       const step = 60;
       const sx = Math.floor(x0 / step) * step;
       const sy = Math.floor(y0 / step) * step;
-      ctx.strokeStyle = 'rgba(229,180,112,0.06)';
+      ctx.strokeStyle = stage?.palette?.seam || 'rgba(229,180,112,0.06)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let x = sx; x <= x0 + gw; x += step) {
@@ -459,19 +502,21 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
 
-    // Subtle concentric sanctuary carpet/courtyard medallion at arena center (0,0)
-    ctx.strokeStyle = 'rgba(229,164,58,0.12)';
+    // Subtle concentric sanctuary carpet/clearing medallion at arena center (0,0)
+    ctx.strokeStyle = isForest ? 'rgba(46,160,107,0.16)' : 'rgba(229,164,58,0.12)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, 120, 0, TAU);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(229,164,58,0.07)';
+    ctx.strokeStyle = isForest ? 'rgba(46,160,107,0.09)' : 'rgba(229,164,58,0.07)';
     ctx.beginPath();
     ctx.arc(0, 0, 260, 0, TAU);
     ctx.stroke();
   }
 
-  function drawArenaEdge(ctx, time) {
+  function drawArenaEdge(ctx, time, stage) {
+    const rim = stage?.palette?.rim || '#e5a43a';
+    const isForest = stage?.id === 'mazandaran' || stage?.obstacleKind === 'tree';
     // Deep carved shadow rim outside playable courtyard
     ctx.strokeStyle = 'rgba(7,5,10,0.75)';
     ctx.lineWidth = 44;
@@ -479,20 +524,22 @@ export function createRenderer(canvas) {
     ctx.arc(0, 0, ARENA_R + 28, 0, TAU);
     ctx.stroke();
 
-    // Persepolis-style stone masonry rim blocks
-    ctx.strokeStyle = '#332939';
+    // Stone masonry or dark moss rim blocks
+    ctx.strokeStyle = isForest ? '#192b21' : '#332939';
     ctx.lineWidth = 18;
     ctx.beginPath();
     ctx.arc(0, 0, ARENA_R + 8, 0, TAU);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(229,164,58,0.34)';
+    ctx.strokeStyle = rim;
+    ctx.globalAlpha = 0.36;
     ctx.lineWidth = 3;
     ctx.setLineDash([18, 10]);
     ctx.beginPath();
     ctx.arc(0, 0, ARENA_R, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
 
     // 8 carved octagonal stone braziers along the perimeter
     for (let i = 0; i < BRAZIER_COUNT; i++) {
@@ -1078,6 +1125,96 @@ export function createRenderer(canvas) {
     drawBrazierEmbers(ctx, px, capY - 2, time, i + 10);
   }
 
+  function drawCypressTree25D(ctx, p, i, time) {
+    const px = p.x;
+    const py = p.y;
+    const sway = Math.sin(time * 1.4 + i * 1.7) * 2.2;
+    drawShadow(px + 10, py + 14, 28, 12, 0.8);
+    // Root mound
+    ctx.fillStyle = '#1b2b20';
+    ctx.strokeStyle = '#0d1812';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(px, py + 4, 18, 10, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    // Bark trunk
+    ctx.fillStyle = '#4a3220';
+    roundRectPath(ctx, px - 6, py - 14, 12, 20, 3);
+    ctx.fill();
+    ctx.stroke();
+    // 2.5D layered Persian cypress canopy
+    const tiers = [
+      { y: py - 18, rx: 22, ry: 18, col: '#14532d' },
+      { y: py - 34, rx: 16, ry: 16, col: '#166534' },
+      { y: py - 49, rx: 9, ry: 14, col: '#1f7a44' },
+    ];
+    for (let t = 0; t < tiers.length; t++) {
+      const tr = tiers[t];
+      ctx.fillStyle = tr.col;
+      ctx.strokeStyle = '#0c2417';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px + sway * (t + 1) * 0.4, tr.y - tr.ry);
+      ctx.quadraticCurveTo(px + tr.rx + sway * 0.3, tr.y + tr.ry * 0.2, px + tr.rx * 0.6, tr.y + tr.ry * 0.6);
+      ctx.lineTo(px - tr.rx * 0.6, tr.y + tr.ry * 0.6);
+      ctx.quadraticCurveTo(px - tr.rx + sway * 0.3, tr.y + tr.ry * 0.2, px + sway * (t + 1) * 0.4, tr.y - tr.ry);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Faint emerald firefly mote
+    const fy = py - 28 + Math.sin(time * 2.5 + i * 2) * 8;
+    const fx = px + Math.cos(time * 1.9 + i) * 16;
+    ctx.fillStyle = 'rgba(134,239,172,0.6)';
+    ctx.beginPath();
+    ctx.arc(fx, fy, 1.8, 0, TAU);
+    ctx.fill();
+  }
+
+  function drawKavehBanner(ctx, banner, time) {
+    if (!banner?.active) return;
+    const r = Number(banner.radius) || 145;
+    const pulse = 0.85 + 0.15 * Math.sin(time * 8);
+    ctx.save();
+    ctx.globalAlpha = 0.16 * pulse;
+    ctx.fillStyle = '#f5c15d';
+    ctx.beginPath();
+    ctx.arc(banner.x, banner.y, r, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = '#f5c15d';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(banner.x, banner.y, r, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    // Banner staff & crimson-gold flag
+    drawShadow(banner.x, banner.y + 4, 10, 4.5, 0.65);
+    ctx.strokeStyle = '#e5a43a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(banner.x, banner.y + 2);
+    ctx.lineTo(banner.x, banner.y - 34);
+    ctx.stroke();
+    const wave = Math.sin(time * 9) * 3;
+    ctx.fillStyle = '#dc2626';
+    ctx.strokeStyle = '#f5c15d';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(banner.x, banner.y - 33);
+    ctx.lineTo(banner.x + 20, banner.y - 29 + wave);
+    ctx.lineTo(banner.x + 15, banner.y - 21 + wave * 0.6);
+    ctx.lineTo(banner.x + 22, banner.y - 14 + wave);
+    ctx.lineTo(banner.x, banner.y - 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawBrazierLights(ctx, time) {
     if (typeof ctx.createRadialGradient !== 'function') return;
     ctx.save();
@@ -1158,15 +1295,44 @@ export function createRenderer(canvas) {
 
   function drawSlashRibbon(ctx, s) {
     const k = clamp01(s.t / (s.dur || 0.2));
+    if (s.kind === 'whip') {
+      const fx = Math.cos(s.base);
+      const fy = Math.sin(s.base);
+      const len = s.range * Math.min(1, 0.35 + k * 0.9);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = s.color || '#7dd3fc';
+      ctx.globalAlpha = (1 - k) * 0.85;
+      ctx.lineWidth = Math.max(3, (s.evolved ? 10 : 7) * (1 - k));
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.quadraticCurveTo(s.x + fx * len * 0.5 - fy * 10, s.y + fy * len * 0.5 + fx * 10, s.x + fx * len, s.y + fy * len);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const head = s.base - s.arc / 2 + s.arc * (0.25 + k * 0.55);
     const tail = head - s.arc * (0.85 - k * 0.35);
     ctx.save();
     ctx.lineCap = 'round';
+    if (s.kind === 'lasso') {
+      ctx.strokeStyle = s.evolved ? `rgba(245,193,93,${(1 - k) * 0.9})` : `rgba(214,180,124,${(1 - k) * 0.9})`;
+      ctx.lineWidth = (s.evolved ? 6 : 4.5) * (1 - k) + 1.5;
+      ctx.setLineDash([7, 4]);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.range * (0.45 + 0.55 * (1 - k)), tail, head);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
     // Outer warm ember / evolved saffron-gold halo
     ctx.strokeStyle = s.evolved
       ? `rgba(245,193,93,${(1 - k) * 0.72})`
-      : `rgba(229,164,58,${(1 - k) * 0.45})`;
-    ctx.lineWidth = (s.evolved ? 22 : 16) * (1 - k) + 3;
+      : s.kind === 'axe'
+        ? `rgba(249,115,22,${(1 - k) * 0.55})`
+        : `rgba(229,164,58,${(1 - k) * 0.45})`;
+    ctx.lineWidth = (s.evolved ? 22 : s.kind === 'axe' ? 20 : 16) * (1 - k) + 3;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.range, tail, head);
     ctx.stroke();
@@ -1361,6 +1527,16 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
 
+    // Slowed jade web ring when hit by spider_black web bolt
+    if (h.slowTimer > 0) {
+      ctx.strokeStyle = 'rgba(167,243,208,0.75)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r + 7, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.globalAlpha = blink ? 0.45 : 1;
     drawHeroSprite(ctx, world);
     ctx.restore();
@@ -1632,6 +1808,17 @@ export function createRenderer(canvas) {
         ctx.lineWidth = 1;
         ctx.stroke();
       }
+      ctx.restore();
+    } else if (b.shape === 'web') {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.fillStyle = '#a7f3d0';
+      ctx.strokeStyle = '#065f46';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r + 1, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     } else {
       ctx.beginPath();

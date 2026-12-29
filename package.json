@@ -5,7 +5,7 @@
   "type": "module",
   "description": "دیوکُش: نبرد رستم با دیوان شاهنامه (web arcade, Telegram Mini App later)",
   "scripts": {
-    "test": "node tests/run.mjs && node tests/hero.test.mjs && node tests/input.test.mjs && node tests/lifecycle.test.mjs && node tests/clarity.test.mjs && node tests/evolutions.test.mjs && node tests/siavash.test.mjs && node tests/drops-depth.test.mjs && node tests/daily.test.mjs && node tests/records.test.mjs && node tests/camera.test.mjs && node tests/picker.test.mjs && node tests/picker-e2e.test.mjs && node tests/weapons-range.test.mjs && node tests/quests.test.mjs && node tests/enemies.test.mjs && node tests/streak.test.mjs && node tests/rig.test.mjs && node tests/render.test.mjs && node --import ./tests/sdk-shim.mjs tests/backend.test.mjs && node tests/phase-b.test.mjs && node tests/phase-c.test.mjs",
+    "test": "node tests/run.mjs && node tests/hero.test.mjs && node tests/input.test.mjs && node tests/lifecycle.test.mjs && node tests/clarity.test.mjs && node tests/evolutions.test.mjs && node tests/siavash.test.mjs && node tests/drops-depth.test.mjs && node tests/daily.test.mjs && node tests/records.test.mjs && node tests/camera.test.mjs && node tests/picker.test.mjs && node tests/picker-e2e.test.mjs && node tests/weapons-range.test.mjs && node tests/quests.test.mjs && node tests/enemies.test.mjs && node tests/streak.test.mjs && node tests/rig.test.mjs && node tests/render.test.mjs && node --import ./tests/sdk-shim.mjs tests/backend.test.mjs && node tests/phase-b.test.mjs && node tests/phase-c.test.mjs && node tests/phase-d.test.mjs",
     "dev": "npx --yes serve web -l 5173",
     "sw:bump": "node scripts/sw-bump.mjs",
     "sw:check": "node scripts/sw-bump.mjs --check"

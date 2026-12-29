@@ -27,15 +27,32 @@ const LOOKS = {
     skin: '#f6d5b2', cloth: '#f5efe6', cloth2: '#c9bfb1', hair: '#1e1b22', metal: '#f5c15d',
     sash: '#f97316',
   },
+  zal: {
+    skin: '#f5d6ba', cloth: '#e7e5e4', cloth2: '#a8a29e', hair: '#f8fafc', metal: '#f5c15d',
+    sash: '#38bdf8',
+  },
+  arash: {
+    skin: '#f3c69f', cloth: '#0284c7', cloth2: '#0c4a6e', hair: '#1e293b', metal: '#e2e8f0',
+    cape: '#38bdf8',
+  },
+  kaveh: {
+    skin: '#eab689', cloth: '#b45309', cloth2: '#78350f', hair: '#292524', metal: '#d6d3d1',
+    apron: '#7c2d12', banner: '#dc2626',
+  },
 };
+
+const KNOWN_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh']);
 
 /** Which hero is playing: explicit id first, falling back to color only for legacy callers. */
 function heroKind(h) {
-  if (h.id === 'rostam' || h.id === 'sohrab' || h.id === 'gordafarid' || h.id === 'siavash') return h.id;
+  if (KNOWN_HEROES.has(h.id)) return h.id;
   const c = (h.color || '').toLowerCase();
   if (c === '#0ea5e9') return 'sohrab';
   if (c === '#ec4899') return 'gordafarid';
   if (c === '#f97316') return 'siavash';
+  if (c === '#d6d3d1') return 'zal';
+  if (c === '#38bdf8') return 'arash';
+  if (c === '#b45309') return 'kaveh';
   return 'rostam';
 }
 
@@ -114,6 +131,47 @@ function drawWeapon(ctx, kind, x, y, a, look, tier = 1) {
     ctx.arc(1.5, 0, 2.7, 0, TAU);
     ctx.fill();
     ctx.restore();
+  } else if (kind === 'kaveh_axe' || kind === 'derafsh_atashin') {
+    limb(ctx, x, y, a, 16, 2.4, '#5b3a1e', INK, 1);
+    const hx = x + Math.cos(a) * 14;
+    const hy = y + Math.sin(a) * 14;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(a);
+    ctx.fillStyle = tier >= 3 ? '#ffd460' : look.metal;
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -1);
+    ctx.quadraticCurveTo(6, -7, 2, -9.5);
+    ctx.lineTo(-4, -5);
+    ctx.lineTo(-3, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (kind === 'kamand' || kind === 'kamand_ezhdahaband') {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.strokeStyle = tier >= 3 ? '#ffd460' : '#d6b47c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(7, 0, 5.5, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  } else if (kind === 'wind_whip' || kind === 'tondbad_shomal') {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.strokeStyle = tier >= 3 ? '#f5c15d' : '#7dd3fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(7, -6, 14, 0);
+    ctx.quadraticCurveTo(18, 4, 21, -2);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -181,6 +239,48 @@ function drawHead(ctx, j, kind, look, t, tier = 1) {
     ctx.fillStyle = look.sash;
     ctx.beginPath();
     ctx.arc(hx, hy - 3.6, 1.15, 0, TAU);
+    ctx.fill();
+  } else if (kind === 'zal') {
+    // Silver hair, long white sage beard, and Simorgh golden feather crest
+    blob(ctx, hx, hy - 2.6, 4.3, 2.4, look.hair, INK, 1.2);
+    ctx.beginPath();
+    ctx.arc(hx + 1.4, hy + 2.8, 2.7, 0, Math.PI);
+    ctx.fillStyle = look.hair;
+    ctx.fill();
+    ctx.strokeStyle = look.metal;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(hx - 1.5, hy - 4.8);
+    ctx.quadraticCurveTo(hx + 1, hy - 9.5, hx + 4.2, hy - 7.8);
+    ctx.stroke();
+  } else if (kind === 'arash') {
+    // Dark swept hair + sky-blue archer headband & plume
+    blob(ctx, hx, hy - 2.6, 4.2, 2.3, look.hair, INK, 1.2);
+    ctx.strokeStyle = look.cape;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(hx - 4.1, hy - 1.4);
+    ctx.lineTo(hx + 4.1, hy - 1.4);
+    ctx.stroke();
+    ctx.fillStyle = '#f5c15d';
+    ctx.beginPath();
+    ctx.moveTo(hx - 2.8, hy - 2.2);
+    ctx.lineTo(hx - 6.8, hy - 5.2);
+    ctx.lineTo(hx - 4.5, hy - 1.6);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'kaveh') {
+    // Blacksmith crimson headband + thick beard
+    blob(ctx, hx, hy - 2.8, 4.4, 2.2, look.hair, INK, 1.2);
+    ctx.strokeStyle = look.banner;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(hx - 4.2, hy - 1.6);
+    ctx.lineTo(hx + 4.2, hy - 1.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(hx + 1.5, hy + 2.8, 2.8, 0, Math.PI);
+    ctx.fillStyle = look.hair;
     ctx.fill();
   } else {
     // long braid
@@ -352,6 +452,43 @@ function drawBody(ctx, world, h, kind, look, tier = 1) {
     ctx.stroke();
     ctx.restore();
   }
+  if (kind === 'kaveh') {
+    // Leather blacksmith apron over chest
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(j.chest.a - UP);
+    ctx.fillStyle = look.apron;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.0;
+    ctx.fillRect(-3.6, -2.5, 7.2, 8.2);
+    ctx.strokeRect(-3.6, -2.5, 7.2, 8.2);
+    ctx.restore();
+  }
+  if (kind === 'zal') {
+    // Sky-silver Simorgh sash
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(j.chest.a - UP);
+    ctx.strokeStyle = look.sash;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(-4, -3.2);
+    ctx.lineTo(4, 3.6);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (kind === 'arash') {
+    // Compact quiver silhouette behind shoulder
+    ctx.save();
+    ctx.translate(cx - 4.2, cy - 1);
+    ctx.rotate(-0.45);
+    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.0;
+    ctx.fillRect(-1.8, -5.5, 3.6, 9);
+    ctx.strokeRect(-1.8, -5.5, 3.6, 9);
+    ctx.restore();
+  }
 
   // Tier 2+ gold tazhib belt trim across waist
   if (tier >= 2) {
@@ -432,12 +569,20 @@ export function drawHeroPortrait(ctx, w, h, heroDef, time = 0) {
   const cy = h / 2;
   const rad = Math.min(w, h) * 0.46;
   const def = heroDef || {};
-  const id = def.id === 'sohrab' || def.id === 'gordafarid' || def.id === 'siavash' ? def.id : heroKind({ id: def.id, color: def.color });
+  const id = KNOWN_HEROES.has(def.id) ? def.id : heroKind({ id: def.id, color: def.color });
   const look = LOOKS[id] || LOOKS.rostam;
   const accent = def.color || look.cloth;
+  const defaultStart = {
+    sohrab: 'spear',
+    gordafarid: 'lanceshield',
+    siavash: 'firebrand',
+    zal: 'simorgh',
+    arash: 'bow',
+    kaveh: 'kaveh_axe',
+  }[id] || 'mace';
   const rawWeapons = Array.isArray(def.weapons) && def.weapons.length
     ? def.weapons.map((wp) => (typeof wp === 'string' ? { id: wp, level: 1 } : wp))
-    : [{ id: def.startWeapon || (id === 'sohrab' ? 'spear' : id === 'gordafarid' ? 'lanceshield' : id === 'siavash' ? 'firebrand' : 'mace'), level: 1 }];
+    : [{ id: def.startWeapon || defaultStart, level: 1 }];
 
   ctx.save();
   ctx.clearRect?.(0, 0, w, h);

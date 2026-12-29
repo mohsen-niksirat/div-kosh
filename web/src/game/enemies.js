@@ -84,8 +84,28 @@ function updateRanged(world, e, dt, d, nx, ny, data) {
     const rnd = world.rng || Math.random;
     const base = Math.atan2(ny, nx);
     const a = base + (rnd() - 0.5) * 0.09;
-    addMuzzleFlash(world, { x: e.x + Math.cos(base) * (e.r + 8), y: e.y + Math.sin(base) * (e.r + 8), angle: base, size: 10, color: '#86efac', dur: 0.07, kind: 'burst' });
-    world.bullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * r.arrowSpeed, vy: Math.sin(a) * r.arrowSpeed, r: 4, dmg: r.arrowDamage, hostile: true, life: 3, pierce: 1, color: e.def.color, angle: a, shape: 'arrow', trail: [], attackerName: e.def?.name || null });
+    addMuzzleFlash(world, { x: e.x + Math.cos(base) * (e.r + 8), y: e.y + Math.sin(base) * (e.r + 8), angle: base, size: 10, color: r.slowDuration > 0 ? '#a7f3d0' : '#86efac', dur: 0.07, kind: 'burst' });
+    const bullet = {
+      x: e.x,
+      y: e.y,
+      vx: Math.cos(a) * r.arrowSpeed,
+      vy: Math.sin(a) * r.arrowSpeed,
+      r: r.slowDuration > 0 ? 5 : 4,
+      dmg: r.arrowDamage,
+      hostile: true,
+      life: 3,
+      pierce: 1,
+      color: r.slowDuration > 0 ? '#a7f3d0' : e.def.color,
+      angle: a,
+      shape: r.slowDuration > 0 ? 'web' : 'arrow',
+      trail: [],
+      attackerName: e.def?.name || null,
+    };
+    if (Number(r.slowDuration) > 0) {
+      bullet.slowDuration = Number(r.slowDuration);
+      bullet.slowMult = Number(r.slowMult) > 0 ? Number(r.slowMult) : 0.6;
+    }
+    world.bullets.push(bullet);
   }
 }
 

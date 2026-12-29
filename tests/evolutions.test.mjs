@@ -12,7 +12,7 @@ import { sfx } from '../web/src/core/audio.js';
 import { createRenderer } from '../web/src/render/canvas.js';
 
 const j = (p) => JSON.parse(readFileSync(new URL('../web/data/' + p, import.meta.url), 'utf8'));
-const WEAPON_IDS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand'];
+const WEAPON_IDS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand', 'kamand', 'kaveh_axe', 'wind_whip'];
 const baseData = {
   heroes: {
     rostam: j('heroes/rostam.json'),

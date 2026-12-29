@@ -21,6 +21,8 @@ import {
   warningSvg,
   chestSvg,
   refundSvg,
+  treeSvg,
+  trophySvg,
 } from './icons.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
@@ -32,11 +34,18 @@ const WEAPON_NAMES = {
   spear: 'نیزه',
   lanceshield: 'نیزه و سپر',
   firebrand: 'شعله‌ی سیاوش',
+  kamand: 'کمند رستم',
+  kaveh_axe: 'تبر کاوه',
+  wind_whip: 'شلاق باد',
+  kamand_ezhdahaband: 'کمند اژدهابند',
+  derafsh_atashin: 'درفش آتشین',
+  tondbad_shomal: 'تندباد شمال',
   tir_arash_kamangir: 'تیر آرش کمانگیر',
   dezh_rooyin: 'دژ رویین',
   angha_atashin: 'عنقای آتشین',
 };
-const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash'];
+const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh'];
+const STAGE_ORDER = ['damavand', 'mazandaran'];
 const TAB_IDS = ['play', 'meta', 'quests', 'records'];
 const MAX_FURY_CHARGES = 3;
 
@@ -47,6 +56,9 @@ export function createUI({
   getHeroId = () => 'rostam',
   isHeroUnlocked = () => true,
   onSelectHero,
+  getStageId = () => 'damavand',
+  isStageUnlocked = () => true,
+  onSelectStage = () => {},
   onPlay,
   onSoundToggle,
   onPauseToggle,
@@ -389,6 +401,7 @@ export function createUI({
     if ($('best-time')) $('best-time').textContent = clock(save.bestTime);
     if ($('total-kills')) $('total-kills').textContent = fmt(save.totalKills);
     renderHeroPicker();
+    renderStagePicker();
     updateDailyNote();
     const list = $('meta-list');
     list.innerHTML = '';
@@ -520,8 +533,75 @@ export function createUI({
             },
       });
     }
+    renderAchievements(viewSave);
     updateQuestsBadge(viewSave);
     setTab(activeTab);
+  }
+
+  function orderedStages() {
+    const raw = data?.stages;
+    const list = (Array.isArray(raw) ? raw : Object.values(raw || {})).filter((s) => s && typeof s.id === 'string');
+    const rank = (id) => {
+      const idx = STAGE_ORDER.indexOf(id);
+      return idx >= 0 ? idx : STAGE_ORDER.length;
+    };
+    return list.sort((a, b) => rank(a.id) - rank(b.id));
+  }
+
+  function renderStagePicker() {
+    const box = $('stage-picker');
+    if (!box) return;
+    const list = orderedStages();
+    if (!list.length) {
+      box.innerHTML = '';
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const current = getStageId();
+    box.innerHTML = '';
+    for (const stage of list) {
+      const unlocked = isStageUnlocked(stage.id);
+      const selected = stage.id === current;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `stage-card${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}${stage.obstacleKind === 'tree' ? ' is-forest' : ''}`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+      if (!unlocked) btn.disabled = true;
+      const icon = stage.obstacleKind === 'tree' ? treeSvg(18) : starSvg(16);
+      const tail = !unlocked
+        ? `<span class="stage-lock">بازگشایی: ${stage.unlockDesc || 'در نبرد'}</span>`
+        : selected
+          ? '<span class="stage-selected-tag">انتخاب‌شده</span>'
+          : '';
+      btn.innerHTML = `<span class="stage-icon" aria-hidden="true">${icon}</span><span class="stage-info"><strong>${stage.name || stage.id}</strong><span>${stage.desc || ''}</span>${tail}</span>`;
+      if (unlocked) {
+        btn.onclick = () => {
+          if (!selected) onSelectStage?.(stage.id);
+        };
+      }
+      box.appendChild(btn);
+    }
+  }
+
+  function renderAchievements(src = save) {
+    const box = $('achievements');
+    if (!box) return;
+    const list = Array.isArray(data?.achievements) ? data.achievements.filter((a) => a && typeof a.id === 'string') : [];
+    if (!list.length) {
+      box.innerHTML = '';
+      return;
+    }
+    const unlockedMap = src?.achievements && typeof src.achievements === 'object' ? src.achievements : {};
+    const rows = list
+      .map((a) => {
+        const done = Boolean(unlockedMap[a.id]);
+        const badge = done ? '<span class="ach-badge is-done">بازشده</span>' : '<span class="ach-badge">قفل</span>';
+        return `<div class="ach-row${done ? ' is-done' : ''}"><span class="ach-icon" aria-hidden="true">${trophySvg(18)}</span><div class="ach-info"><strong>${a.title || a.name || a.id}</strong><span>${a.desc || ''}</span></div>${badge}</div>`;
+      })
+      .join('');
+    box.innerHTML = `<h2 class="section-title">دستاوردها</h2><div class="ach-list">${rows}</div>`;
   }
 
   function renderHeroPicker() {
@@ -578,23 +658,40 @@ export function createUI({
       }
       card.appendChild(selectBtn);
 
-      if (!unlocked && unlockDef) {
-        const cost = Math.round(unlockDef.baseCost * Math.pow(unlockDef.costGrowth, metaLevel(unlockDef)));
-        const affordable = save.coins >= cost;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn small hero-unlock';
-        btn.disabled = !affordable;
-        btn.innerHTML = `بازکردن با ${fmt(cost)} ${coinSvg()}`;
-        btn.setAttribute('aria-label', `بازکردن ${hero.name} با ${fmt(cost)} سکه`);
-        btn.onclick = () => {
-          if (save.coins < cost) return;
-          save.coins -= cost;
-          save.meta[unlockDef.id] = 1;
-          writeSave(save);
-          renderHome();
-        };
-        card.appendChild(btn);
+      if (!unlocked) {
+        const achHint = Array.isArray(data?.achievements) ? data.achievements.find((a) => a?.rewardHero === hero.id) : null;
+        if (unlockDef) {
+          const wrap = document.createElement('div');
+          wrap.className = 'hero-unlock-col';
+          const cost = Math.round(unlockDef.baseCost * Math.pow(unlockDef.costGrowth, metaLevel(unlockDef)));
+          const affordable = save.coins >= cost;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn small hero-unlock';
+          btn.disabled = !affordable;
+          btn.innerHTML = `بازکردن با ${fmt(cost)} ${coinSvg()}`;
+          btn.setAttribute('aria-label', `بازکردن ${hero.name} با ${fmt(cost)} سکه`);
+          btn.onclick = () => {
+            if (save.coins < cost) return;
+            save.coins -= cost;
+            save.meta[unlockDef.id] = 1;
+            writeSave(save);
+            renderHome();
+          };
+          wrap.appendChild(btn);
+          if (achHint?.desc) {
+            const hint = document.createElement('span');
+            hint.className = 'hero-ach-hint';
+            hint.textContent = `یا دستاورد: ${achHint.desc}`;
+            wrap.appendChild(hint);
+          }
+          card.appendChild(wrap);
+        } else if (achHint?.desc) {
+          const hint = document.createElement('span');
+          hint.className = 'hero-ach-hint';
+          hint.textContent = `دستاورد: ${achHint.desc}`;
+          card.appendChild(hint);
+        }
       } else if (selected) {
         const tag = document.createElement('span');
         tag.className = 'hero-selected-tag';
@@ -615,28 +712,68 @@ export function createUI({
     $('hud-xp').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     $('hud-level').textContent = fmt(h.level);
     const f = h.fury;
-    // special button adapts to Rostam (fury), Sohrab (charge), Gordafarid (whirl), and Siavash (firewalk)
+    // special button adapts to all 7 Shahnameh heroes
+    const isSimorgh = !!h.simorghCall;
+    const isBorder = !!h.borderArrow;
+    const isBanner = !!h.kavehBanner;
     const isCharge = !!h.charge;
     const isWhirl = !!h.whirl;
     const isFirewalk = !!h.firewalk;
-    const sp = isFirewalk ? h.firewalk : isWhirl ? h.whirl : isCharge ? h.charge : f;
-    const charges = sp.charges;
-    const active = sp.active;
-    const maxCharges = isFirewalk ? 3 : isWhirl ? 2 : isCharge ? 3 : MAX_FURY_CHARGES;
+    const sp = isSimorgh
+      ? h.simorghCall
+      : isBorder
+        ? h.borderArrow
+        : isBanner
+          ? h.kavehBanner
+          : isFirewalk
+            ? h.firewalk
+            : isWhirl
+              ? h.whirl
+              : isCharge
+                ? h.charge
+                : f;
+    const charges = sp?.charges ?? 0;
+    const active = Boolean(sp?.active);
+    const maxCharges = isSimorgh ? 3 : isBorder ? 3 : isBanner ? 2 : isFirewalk ? 3 : isWhirl ? 2 : isCharge ? 3 : MAX_FURY_CHARGES;
     const face = $('hud-fury-face');
     if (face) {
-      const iconKey = isFirewalk ? 'flame' : isWhirl ? 'shield' : isCharge ? 'horse' : active ? 'flame' : 'swords';
+      const iconKey = isSimorgh ? 'star' : isBorder ? 'arrow' : isBanner ? 'crown' : isFirewalk ? 'flame' : isWhirl ? 'shield' : isCharge ? 'horse' : active ? 'flame' : 'swords';
       if (face.dataset.iconKey !== iconKey) {
         face.dataset.iconKey = iconKey;
-        face.innerHTML = iconKey === 'shield' ? shieldSvg(28) : iconKey === 'horse' ? horseSvg(28) : iconKey === 'flame' ? flameSvg(28) : swordsSvg(28);
+        face.innerHTML =
+          iconKey === 'star'
+            ? starSvg(28)
+            : iconKey === 'arrow'
+              ? '<svg class="ico ico-arrow" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" focusable="false"><path d="M2 14L13 3M8.2 3H13v4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.2 9.4l2.4 2.4" stroke="#f5c15d" stroke-width="1.3" stroke-linecap="round"/></svg>'
+              : iconKey === 'crown'
+                ? crownSvg(28)
+                : iconKey === 'shield'
+                  ? shieldSvg(28)
+                  : iconKey === 'horse'
+                    ? horseSvg(28)
+                    : iconKey === 'flame'
+                      ? flameSvg(28)
+                      : swordsSvg(28);
       }
     }
     $('hud-fury').classList.toggle('active', active);
     $('hud-fury').classList.toggle('empty', charges <= 0 && !active);
-    $('hud-fury').classList.toggle('cooling', (isFirewalk || isCharge || isWhirl) && !active && sp.cooldown > 0);
+    $('hud-fury').classList.toggle('cooling', (isSimorgh || isBorder || isBanner || isFirewalk || isCharge || isWhirl) && !active && (sp?.cooldown || 0) > 0);
     $('hud-fury-count').textContent = '●'.repeat(Math.max(0, charges)) + '○'.repeat(Math.max(0, maxCharges - charges));
     const btn = $('hud-fury');
-    btn.title = isFirewalk ? 'گذر از آتش سیاوش' : isWhirl ? 'سپر گردان گردآفرید' : isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
+    btn.title = isSimorgh
+      ? 'ندای سیمرغ'
+      : isBorder
+        ? 'تیر مرزگشا'
+        : isBanner
+          ? 'درفش کاویانی'
+          : isFirewalk
+            ? 'گذر از آتش سیاوش'
+            : isWhirl
+              ? 'سپر گردان گردآفرید'
+              : isCharge
+                ? 'یال‌تازان سهراب'
+                : 'خشم رستم';
     btn.setAttribute('aria-label', btn.title);
     // weapon chips under the XP bar (rebuilt only when the set, level, evolution, union, or limit-break changes)
     const box = $('hud-weapons');

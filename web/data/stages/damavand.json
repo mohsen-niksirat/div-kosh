@@ -1,0 +1,13 @@
+{
+  "id": "damavand",
+  "name": "خوان ۱: دژ سپید",
+  "desc": "بازالت دماوند، دیو سپید و اکوان دیو",
+  "obstacleKind": "pillar",
+  "palette": {
+    "tileA": "#16121c",
+    "tileB": "#18141f",
+    "seam": "rgba(229,180,112,0.065)",
+    "rim": "#e5a43a",
+    "mist": null
+  }
+}

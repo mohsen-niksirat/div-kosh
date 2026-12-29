@@ -1,0 +1,19 @@
+{
+  "id": "arash",
+  "name": "آرش",
+  "title": "کمانگیر مرز ایران",
+  "color": "#38bdf8",
+  "maxHp": 115,
+  "speed": 142,
+  "radius": 13,
+  "startWeapon": "bow",
+  "special": {
+    "id": "border_arrow",
+    "name": "تیر مرزگشا",
+    "charges": 3,
+    "cooldown": 8,
+    "damage": 150,
+    "range": 620,
+    "width": 20
+  }
+}

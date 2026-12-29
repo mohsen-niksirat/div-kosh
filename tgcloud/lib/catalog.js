@@ -6,6 +6,9 @@ export const HERO_UNLOCK_COSTS = Object.freeze({
   sohrab: 400,
   gordafarid: 700,
   siavash: 1000,
+  zal: 1100,
+  arash: 1200,
+  kaveh: 1300,
 });
 
 export const DAILY_HEROES = Object.freeze(['rostam', 'sohrab', 'gordafarid', 'siavash']);
@@ -24,6 +27,9 @@ export const META_UPGRADES = Object.freeze([
   { id: 'luck', name: 'بخت فرّخ', maxLevel: 5, value: 0.1, baseCost: 70, costGrowth: 1.7 },
   { id: 'growth', name: 'فراگیری', maxLevel: 5, value: 0.03, baseCost: 60, costGrowth: 1.65 },
   { id: 'revival', name: 'رستاخیز', maxLevel: 1, value: 1, baseCost: 500, costGrowth: 1 },
+  { id: 'unlock_zal', name: 'زال', maxLevel: 1, value: 1, baseCost: 1100, costGrowth: 1 },
+  { id: 'unlock_arash', name: 'آرش', maxLevel: 1, value: 1, baseCost: 1200, costGrowth: 1 },
+  { id: 'unlock_kaveh', name: 'کاوه', maxLevel: 1, value: 1, baseCost: 1300, costGrowth: 1 },
 ]);
 
 export const META_BY_ID = Object.freeze(

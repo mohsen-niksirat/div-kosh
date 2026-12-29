@@ -1,0 +1,20 @@
+{
+  "id": "kaveh",
+  "name": "کاوه",
+  "title": "آهنگر درفش‌دار",
+  "color": "#b45309",
+  "maxHp": 200,
+  "speed": 126,
+  "radius": 15,
+  "startWeapon": "kaveh_axe",
+  "special": {
+    "id": "kaveh_banner",
+    "name": "درفش کاویانی",
+    "charges": 2,
+    "cooldown": 12,
+    "duration": 5.5,
+    "radius": 145,
+    "damageMult": 1.35,
+    "pulseDamage": 18
+  }
+}

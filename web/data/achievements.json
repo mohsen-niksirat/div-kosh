@@ -1,0 +1,32 @@
+[
+  {
+    "id": "stage_mazandaran",
+    "title": "راهی مازندران",
+    "desc": "دوام ۵ دقیقه در دژ سپید",
+    "rewardStage": "mazandaran"
+  },
+  {
+    "id": "defeat_sepid",
+    "title": "دیوکش دماوند",
+    "desc": "شکست دادن دیو سپید",
+    "rewardTitle": "نشان دژ سپید"
+  },
+  {
+    "id": "unlock_zal_ach",
+    "title": "پند سیمرغ",
+    "desc": "رسیدن به سطح ۱۰ در یک نبرد",
+    "rewardHero": "zal"
+  },
+  {
+    "id": "unlock_arash_ach",
+    "title": "کمانداران افق",
+    "desc": "کشف تکامل کمان آرش",
+    "rewardHero": "arash"
+  },
+  {
+    "id": "unlock_kaveh_ach",
+    "title": "فریاد آهنگر",
+    "desc": "شکست ۵۰۰ دیو در کل یا در یک نبرد",
+    "rewardHero": "kaveh"
+  }
+]

@@ -11,13 +11,13 @@
 import { readFileSync } from 'node:fs';
 import { createWorld, addWeapon } from '../web/src/game/world.js';
 import { stepWorld, rollChoices, applyChoice } from '../web/src/game/step.js';
-import { activateFury, activateCharge, activateShield, activateFirewalk } from '../web/src/game/hero.js';
+import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner } from '../web/src/game/hero.js';
 
 const root = new URL('../web/data/', import.meta.url);
 const j = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 
-const HEROES = ['rostam', 'sohrab', 'gordafarid', 'siavash'];
-const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand'];
+const HEROES = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh'];
+const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand', 'kamand', 'kaveh_axe', 'wind_whip'];
 const ENEMIES = ['div_light', 'div_heavy', 'div_archer', 'div_bomber', 'div_shield', 'div_stalker'];
 
 const heroId = process.argv[2];
@@ -43,6 +43,9 @@ const SPECIAL = {
   charge: activateCharge, // dashes in the current movement direction (set by moveHero)
   whirl: activateShield,
   firewalk: activateFirewalk,
+  simorgh_call: activateSimorghCall,
+  border_arrow: activateBorderArrow,
+  kaveh_banner: activateKavehBanner,
 };
 
 const hero = data.heroes[heroId];
@@ -96,7 +99,7 @@ function simulate(verbose) {
       const pick = c.find((x) => x.type === 'new-weapon') || c.find((x) => x.type === 'weapon') || c[0];
       applyChoice(world, pick, data);
     }
-    if (h.hp < h.maxHp * 0.35 && special && special(world)) specialUses++;
+    if (h.hp < h.maxHp * 0.35 && special && special(world, data)) specialUses++;
 
     if (verbose && i % (60 * 15) === 0) {
       console.log(`t=${world.time.toFixed(0).padStart(3)}s hp=${h.hp.toFixed(0).padStart(3)} en=${world.enemies.length} kills=${world.kills} lvl=${h.level} w=${h.weapons.map((w) => w.id + w.level).join(',')}`);

@@ -1,0 +1,15 @@
+{
+  "id": "wind_whip",
+  "name": "شلاق باد",
+  "summary": "ضربه‌ی افقی تند از جلو و پشت",
+  "kind": "whip-lash",
+  "maxLevel": 5,
+  "cooldown": 0.85,
+  "levels": [
+    { "damage": 20, "range": 108, "width": 22, "bothSides": false },
+    { "damage": 27, "range": 118, "width": 24, "bothSides": true },
+    { "damage": 35, "range": 128, "width": 26, "bothSides": true },
+    { "damage": 45, "range": 140, "width": 28, "bothSides": true },
+    { "damage": 58, "range": 152, "width": 32, "bothSides": true }
+  ]
+}
