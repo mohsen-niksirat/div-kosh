@@ -426,4 +426,10 @@ export const sfx = {
     tone(440, 0.62, { type: 'sine', gain: 0.06, delay: 0.14 });
     tone(659.25, 0.65, { type: 'sine', gain: 0.045, delay: 0.2 });
   },
+  daf() {
+    if (!canPlay()) return;
+    // Short synthesized frame-drum (daf) sting: low membrane thump + brief rim snap (<=0.35s).
+    tone(108, 0.3, { type: 'sine', gain: 0.065, slide: -50 });
+    noiseBurst(0.08, { gain: 0.032, filterType: 'bandpass', freq: 950, q: 2.0, delay: 0.005 });
+  },
 };

@@ -1,6 +1,6 @@
 // Offline-first Service Worker for div-kosh.
 // CACHE_NAME and ASSETS are deterministically stamped by `npm run sw:bump` (scripts/sw-bump.mjs).
-const CACHE_NAME = 'divkosh-5ce8f04ccb15';
+const CACHE_NAME = 'divkosh-55469a07e662';
 const ASSETS = [
   './',
   './data/achievements.json',
@@ -55,6 +55,7 @@ const ASSETS = [
   './data/stages/mazandaran.json',
   './data/unions.json',
   './data/upgrades.json',
+  './data/verses.json',
   './data/waves.json',
   './data/weapons/bow.json',
   './data/weapons/dagger.json',
@@ -73,6 +74,7 @@ const ASSETS = [
   './data/weapons/whirlpool.json',
   './data/weapons/wind_whip.json',
   './favicon.ico',
+  './fonts/gulzar-persian.woff2',
   './fonts/vazirmatn-var-arabic.woff2',
   './fonts/vazirmatn-var-latin-ext.woff2',
   './fonts/vazirmatn-var-latin.woff2',
@@ -115,6 +117,7 @@ const ASSETS = [
   './src/ui/records.js',
   './src/ui/streak.js',
   './src/ui/ui.js',
+  './src/ui/verse-card.js',
   './style.css',
 ];
 

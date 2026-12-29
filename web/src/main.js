@@ -15,6 +15,7 @@ import { drawHeroPortrait } from './render/heroes.js';
 import { createNav } from './core/nav.js';
 import { initTelegram } from './core/tg.js';
 import { createUI } from './ui/ui.js';
+import { selectRunVerses, selectBossVerse, showVerseCard, cancelVerseCard, showBossBanner, hideBossBanner } from './ui/verse-card.js';
 import { initAudio, sfx } from './core/audio.js';
 import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
 import {
@@ -100,6 +101,7 @@ const INDEX = [
   'bosses/zahhak.json',
   'achievements.json',
   'arcana.json',
+  'verses.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
@@ -151,7 +153,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana' || dir === 'verses') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -234,6 +236,7 @@ async function main(data) {
       run.levelingUp = false;
       run.chestOpen = false;
       run.arcanaOpen = false;
+      run.verseOpen = false;
       run.pauseAfterLevelUp = false;
       run.loop?.stop?.();
       run.loop = null;
@@ -243,6 +246,8 @@ async function main(data) {
     ui.cancelChoose?.();
     ui.cancelChest?.();
     ui.cancelArcana?.();
+    cancelVerseCard();
+    hideBossBanner();
     ui.showPause?.(false);
     ui.showBossWarning?.('', false);
     if (hidePostfx && postfxCanvas) postfxCanvas.hidden = true;
@@ -289,7 +294,7 @@ async function main(data) {
       run.levelingUp ||
       run.chestOpen ||
       run.arcanaOpen ||
-      !run.loop ||
+      (!run.loop && !run.verseOpen) ||
       nav.current() !== 'game'
     ) {
       return;
@@ -306,7 +311,7 @@ async function main(data) {
     }
     run.paused = typeof force === 'boolean' ? force : !run.paused;
     if (run.paused) {
-      run.loop.pause();
+      run.loop?.pause?.();
       pointer.reset?.();
       keys.clear();
       sfx.setPaused?.(true);
@@ -318,7 +323,7 @@ async function main(data) {
       run.pauseAfterLevelUp = false;
       ui.showPause?.(false);
       sfx.setPaused?.(false);
-      run.loop.resume();
+      run.loop?.resume?.();
     }
   }
 
@@ -572,7 +577,16 @@ async function main(data) {
     renderer.resize();
     syncPostfxSize();
     if (postfxCanvas) postfxCanvas.hidden = !postfx.active;
-    run.loop = startLoop({
+    // Render one clean static frame beneath any pre-run Shahnameh verse card.
+    renderer.draw(w, 1, camera, pointer);
+    ui.renderHud(w);
+
+    const startCombatLoop = () => {
+      if (activeRun !== run || run.abandoned || run.ended) return;
+      run.verseOpen = false;
+      pointer.reset?.();
+      keys.clear();
+      run.loop = startLoop({
       update(dt) {
         if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) return;
         stepWorld(run.world, dt, data, input());
@@ -700,6 +714,9 @@ async function main(data) {
         for (const ev of run.world.events) {
           if (ev.type === 'bossWarning') {
             ui.showBossWarning?.(ev.name, true);
+            const bossId = run.world.bossWarning?.id;
+            const bossVerse = selectBossVerse(bossId, data.verses, save.settings);
+            if (bossVerse) showBossBanner(bossVerse, { title: ev.name, durationMs: 2500 });
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'bossSpawn') {
             ui.showBossWarning?.('', false);
@@ -765,6 +782,42 @@ async function main(data) {
         ui.renderHud(run.world);
       },
     });
+    };
+
+    const verseQueue = selectRunVerses({
+      heroId: hero.id,
+      stageId: selectedStage?.id || '',
+      seenStages: save.seenStages,
+      settings: save.settings,
+      verses: data.verses,
+      heroName: hero.name,
+      stageName: selectedStage?.name || '',
+    });
+    if (verseQueue.length > 0) {
+      run.verseOpen = true;
+      (async () => {
+        try {
+          for (const card of verseQueue) {
+            if (activeRun !== run || run.abandoned || run.ended) return;
+            if (card.kind === 'stage' && Array.isArray(save.seenStages) && !save.seenStages.includes(card.id)) {
+              save.seenStages = [...save.seenStages, card.id];
+              writeSave(save);
+            }
+            await showVerseCard({
+              ...card,
+              onShow: () => {
+                if (audioOn) sfx.daf?.();
+              },
+            });
+          }
+        } catch {
+          /* verse cards must never block starting combat */
+        }
+        startCombatLoop();
+      })();
+    } else {
+      startCombatLoop();
+    }
   }
 
   function endRun(run) {
@@ -774,6 +827,8 @@ async function main(data) {
     ui.cancelChoose?.();
     ui.cancelChest?.();
     ui.cancelArcana?.();
+    cancelVerseCard();
+    hideBossBanner();
     ui.showBossWarning?.('', false);
     sfx.setInGame?.(false);
     sfx.setPaused?.(false);

@@ -8,6 +8,7 @@ import { renderQuests } from './quests.js';
 import { streakKey, streakClaimable, weeklyClaimable } from '../game/streak.js';
 import { renderStreak } from './streak.js';
 import { getDailyKey, getDailyConfig } from '../game/daily.js';
+import { selectEndingVerse, cancelVerseCard, hideBossBanner } from './verse-card.js';
 import {
   coinSvg,
   soundSvg,
@@ -386,6 +387,15 @@ export function createUI({
     btn.setAttribute('aria-label', save.sound ? 'قطع صدا' : 'روشن کردن صدا');
   }
 
+  function updateVerseCardsButton() {
+    const btn = $('btn-verse-cards');
+    if (!btn) return;
+    const on = save?.settings?.verseCards !== false;
+    btn.textContent = 'کارت شعر';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? 'خاموش کردن کارت شعر' : 'روشن کردن کارت شعر');
+  }
+
   function hideBossHud() {
     const bossHud = $('boss-hud');
     if (!bossHud) return;
@@ -402,8 +412,10 @@ export function createUI({
   function goHome() {
     cancelChest();
     cancelArcana();
+    cancelVerseCard();
     showPause(false);
     showBossWarning('', false);
+    hideBossBanner();
     hideBossHud();
     if (onHome) {
       onHome();
@@ -1845,12 +1857,24 @@ export function createUI({
     cancelArcana();
     showPause(false);
     showBossWarning('', false);
+    hideBossBanner();
     hideBossHud();
     nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;
     const attacker = opts.lastAttacker || world.lastAttacker || '';
     const titleText = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
     $('res-title').innerHTML = `${world.won ? crownSvg(26) : skullSvg(24)}<span>${titleText}</span>`;
+    const resVerse = $('res-verse');
+    if (resVerse) {
+      const couplet = opts.endingVerse || selectEndingVerse(world.won, data?.verses);
+      if (Array.isArray(couplet) && couplet.length === 2) {
+        resVerse.hidden = false;
+        resVerse.innerHTML = `<span>${couplet[0]}</span><span>${couplet[1]}</span>`;
+      } else {
+        resVerse.hidden = true;
+        resVerse.innerHTML = '';
+      }
+    }
     const subParts = [];
     if (isDaily && opts.daily.name) subParts.push(opts.daily.name);
     if (world.won) {
@@ -2020,6 +2044,16 @@ export function createUI({
         onSoundToggle?.(save.sound);
       };
       updateSoundButton();
+    }
+    const verseBtn = $('btn-verse-cards');
+    if (verseBtn) {
+      verseBtn.onclick = () => {
+        save.settings = save.settings && typeof save.settings === 'object' ? save.settings : { verseCards: true };
+        save.settings.verseCards = !(save.settings.verseCards !== false);
+        writeSave(save);
+        updateVerseCardsButton();
+      };
+      updateVerseCardsButton();
     }
     onTap($('hud-fury'), () => window.__game?.activateSpecial?.(), { cooldownMs: 250 });
     // Home tablist clicks + RTL keyboard navigation (ArrowLeft moves visually left = next tab)

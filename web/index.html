@@ -62,7 +62,10 @@
               <span>۲×</span>
             </span>
           </div>
-          <button type="button" id="btn-sound" class="btn small" aria-pressed="true">صدا</button>
+          <div class="topbar-actions">
+            <button type="button" id="btn-verse-cards" class="btn small" aria-pressed="true">کارت شعر</button>
+            <button type="button" id="btn-sound" class="btn small" aria-pressed="true">صدا</button>
+          </div>
         </div>
 
         <nav class="home-tabs" role="tablist" aria-label="بخش‌های خانه">
@@ -156,6 +159,7 @@
         </div>
         <div id="boss-warning" class="boss-warning hidden" role="status" aria-live="polite" hidden></div>
       </div>
+      <div id="boss-verse-banner" class="boss-verse-banner" role="status" aria-live="polite" hidden></div>
       <button type="button" id="hud-fury" class="fury" title="خشم رستم" aria-label="خشم رستم">
         <span id="hud-fury-face" class="fury-face" aria-hidden="true"><svg class="ico ico-flame" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" focusable="false"><path d="M8.6 1.5c.6 2.2-.8 3.6-1.4 4.8-.6-1.1-.9-1.7-1.1-2.6C4.2 5.4 3 7.6 3 9.7 3 12.6 5.2 14.8 8 14.8s5-2.2 5-5.1c0-3-2.1-5.8-4.4-8.2z" fill="currentColor"/><path d="M8.2 7.2c.2 1-.3 1.7-.7 2.3-.3-.5-.5-.9-.6-1.3-.9.9-1.4 2-1.4 3.1 0 1.3 1.1 2.4 2.5 2.4s2.5-1.1 2.5-2.4c0-1.6-1-3-2.3-4.1z" fill="#f5c15d"/></svg></span>
         <span id="hud-fury-count" aria-hidden="true">●●●</span>
@@ -193,6 +197,13 @@
           <div id="arcana-choices" class="choices"></div>
         </div>
       </div>
+      <div id="modal-verse" class="modal modal-verse" role="dialog" aria-modal="true" aria-labelledby="verse-title" hidden>
+        <div class="chest-card verse-card">
+          <h2 id="verse-title" class="verse-title"></h2>
+          <p id="verse-lines" class="verse-lines nastaliq"></p>
+          <p id="verse-intro" class="verse-intro"></p>
+        </div>
+      </div>
       <div id="modal-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
         <div class="pause-card">
           <h2 id="pause-title">توقف بازی</h2>
@@ -212,6 +223,7 @@
     <section id="screen-result" class="screen">
       <div class="home-col result-col">
         <h2 id="res-title">پایان نبرد</h2>
+        <p id="res-verse" class="res-verse nastaliq" hidden></p>
         <p id="res-sub"></p>
         <p id="res-hint" class="res-hint" hidden></p>
         <div id="res-best" class="new-best">رکورد جدید!</div>

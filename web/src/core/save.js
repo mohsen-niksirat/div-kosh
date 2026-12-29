@@ -24,6 +24,29 @@ function sanitizeMeta(raw) {
 }
 
 const CODEX_LIMIT = 100;
+const KNOWN_STAGES = new Set(['damavand', 'mazandaran', 'desert', 'glacier', 'damavand_peak']);
+
+function sanitizeSeenStages(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim();
+    if (!KNOWN_STAGES.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+function sanitizeSettings(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  return {
+    verseCards: typeof src.verseCards === 'boolean' ? src.verseCards : true,
+  };
+}
 
 function cleanIdList(raw) {
   if (!Array.isArray(raw)) return [];
@@ -105,6 +128,8 @@ const DEFAULT_SAVE = {
   achievements: {},
   relics: {},
   modifiers: emptyModifiers(),
+  seenStages: [],
+  settings: { verseCards: true },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -193,6 +218,8 @@ export function migrateSave(parsed) {
     achievements: sanitizeAchievements(src.achievements),
     relics: sanitizeRelics(src.relics),
     modifiers: normalizeModifiers(src.modifiers),
+    seenStages: sanitizeSeenStages(src.seenStages),
+    settings: sanitizeSettings(src.settings),
   };
   // keep legacy aggregate fields and personalBests consistent
   out.bestScore = out.personalBests.score;
@@ -330,6 +357,8 @@ export function loadSave() {
     }
     merged.relics = sanitizeRelics(relics);
     merged.modifiers = normalizeModifiers(current?.modifiers ?? legacy?.modifiers);
+    merged.seenStages = sanitizeSeenStages([...(a.seenStages || []), ...(b.seenStages || [])]);
+    merged.settings = sanitizeSettings(current?.settings ?? legacy?.settings);
     const pbA = a.personalBests;
     const pbB = b.personalBests;
     merged.personalBests = {

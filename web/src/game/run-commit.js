@@ -24,6 +24,7 @@ export function createRunContext({ id, mode = 'normal', dailyCfg = null, world =
     levelingUp: false,
     chestOpen: false,
     arcanaOpen: false,
+    verseOpen: false,
     pauseAfterLevelUp: false,
     coinsEarned: 0,
     score: 0,
@@ -106,7 +107,8 @@ export function canActivateSpecial(run) {
       !run.paused &&
       !run.levelingUp &&
       !run.chestOpen &&
-      !run.arcanaOpen
+      !run.arcanaOpen &&
+      !run.verseOpen
   );
 }
 
