@@ -877,7 +877,18 @@ button:disabled { cursor: not-allowed; }
 }
 .levelup-card h2 { font-size: 25px; color: var(--accent-2); }
 .levelup-card p { color: var(--muted); font-size: 13.5px; }
+.levelup-card .levelup-queue {
+  color: #ffe09a;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-gold);
+  background: rgba(229, 164, 58, 0.16);
+}
+.levelup-queue[hidden] { display: none; }
 .choices { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.choices.is-grace .choice { opacity: 0.88; }
 .choice {
   font: inherit;
   text-align: start;

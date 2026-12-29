@@ -57,6 +57,8 @@ export function createUI({
   let lastMode = 'normal';
   let activeTab = 'play';
   let levelupKeyHandler = null;
+  let levelupKeyupHandler = null;
+  let levelupGraceTimer = null;
   let pauseKeyHandler = null;
   let prevFocusBeforeModal = null;
   let swRegistered = false;
@@ -578,16 +580,38 @@ export function createUI({
     }
   }
 
+  function clearLevelupGrace() {
+    if (levelupGraceTimer !== null) {
+      clearTimeout(levelupGraceTimer);
+      levelupGraceTimer = null;
+    }
+  }
+
   function clearLevelupKeys() {
     if (levelupKeyHandler) {
       window.removeEventListener?.('keydown', levelupKeyHandler);
       levelupKeyHandler = null;
     }
+    if (levelupKeyupHandler) {
+      window.removeEventListener?.('keyup', levelupKeyupHandler);
+      levelupKeyupHandler = null;
+    }
+  }
+
+  function clearLevelupQueue() {
+    clearLevelupGrace();
+    const queueEl = $('levelup-queue');
+    if (queueEl) {
+      queueEl.hidden = true;
+      queueEl.textContent = '';
+    }
+    $('levelup-choices')?.classList?.remove?.('is-grace');
   }
 
   function cancelChoose() {
     modalSession++;
     clearLevelupKeys();
+    clearLevelupQueue();
     const modal = $('modal-levelup');
     modal?.classList?.remove('active');
     const rerollBtn = $('btn-reroll');
@@ -611,16 +635,51 @@ export function createUI({
     modal.classList.add('active');
     const box = $('levelup-choices');
     const rerollBtn = $('btn-reroll');
+    const queueEl = $('levelup-queue');
+    const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
+    const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 400 : 0);
+    const requirePointerDown = typeof opts?.requirePointerDown === 'boolean' ? opts.requirePointerDown : (isBrowser || graceMs > 0);
+    const queued = Math.max(0, Math.floor(Number(opts?.queued) || 0));
+    let openedAt = Date.now();
     let currentChoices = choices;
     let rerollsLeft = Math.max(0, Math.floor(Number(opts?.rerolls) || 0));
     const onReroll = typeof opts?.onReroll === 'function' ? opts.onReroll : null;
     let pickFns = [];
     let busyReroll = false;
+    let trustedKeyPick = false;
+
+    if (queueEl) {
+      if (queued > 0) {
+        queueEl.hidden = false;
+        queueEl.textContent = `${fmt(queued)} ارتقای دیگر در صف`;
+      } else {
+        queueEl.hidden = true;
+        queueEl.textContent = '';
+      }
+    }
+
+    const startGraceWindow = () => {
+      openedAt = Date.now();
+      trustedKeyPick = false;
+      clearLevelupGrace();
+      if (graceMs > 0) {
+        box?.classList?.add?.('is-grace');
+        levelupGraceTimer = setTimeout(() => {
+          levelupGraceTimer = null;
+          if (sid === modalSession) box?.classList?.remove?.('is-grace');
+        }, graceMs);
+      } else {
+        box?.classList?.remove?.('is-grace');
+      }
+    };
+
+    const inGrace = () => graceMs > 0 && Date.now() - openedAt < graceMs;
 
     const finishPick = (i) => {
       if (sid !== modalSession || !modal.classList.contains('active')) return;
       modalSession++;
       clearLevelupKeys();
+      clearLevelupQueue();
       modal.classList.remove('active');
       if (rerollBtn) {
         rerollBtn.hidden = true;
@@ -635,6 +694,7 @@ export function createUI({
     };
 
     const paintChoices = () => {
+      startGraceWindow();
       box.innerHTML = '';
       pickFns = [];
       currentChoices.forEach((c, i) => {
@@ -645,15 +705,67 @@ export function createUI({
         const kindLabel = isEvo ? 'تکامل افسانه‌ای' : c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی';
         el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${kindLabel}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
         let picked = false;
+        let armed = false;
+        let lastPointerUp = 0;
         const pick = (e) => {
-          if (picked || sid !== modalSession) return;
+          if (picked || sid !== modalSession || inGrace()) return;
           picked = true;
           e?.preventDefault?.();
           finishPick(i);
         };
         pickFns.push(pick);
-        el.addEventListener('pointerup', pick);
-        el.addEventListener('click', pick);
+        el.addEventListener('pointerdown', (e) => {
+          if (sid !== modalSession || inGrace()) {
+            armed = false;
+            return;
+          }
+          if (e?.pointerType === 'mouse' && e.button !== 0) {
+            armed = false;
+            return;
+          }
+          armed = true;
+        });
+        el.addEventListener('pointerleave', () => { armed = false; });
+        el.addEventListener('pointercancel', () => { armed = false; });
+        el.addEventListener('pointerup', (e) => {
+          if (inGrace()) {
+            armed = false;
+            e?.preventDefault?.();
+            return;
+          }
+          if (e?.pointerType === 'mouse' && e.button !== 0) {
+            armed = false;
+            return;
+          }
+          if (requirePointerDown && !armed) {
+            e?.preventDefault?.();
+            return;
+          }
+          armed = false;
+          lastPointerUp = Date.now();
+          pick(e);
+        });
+        el.addEventListener('click', (e) => {
+          if (inGrace()) {
+            e?.preventDefault?.();
+            return;
+          }
+          if (lastPointerUp && Date.now() - lastPointerUp < 450) return;
+          // Reject trusted pointer clicks that lacked a matching pointerdown, and
+          // trusted Enter/Space clicks synthesized from a key held when modal opened.
+          if (requirePointerDown && e?.isTrusted === true) {
+            if (e.detail === 0 && !trustedKeyPick) {
+              e?.preventDefault?.();
+              return;
+            }
+            if (e.detail > 0) {
+              e?.preventDefault?.();
+              return;
+            }
+          }
+          trustedKeyPick = false;
+          pick(e);
+        });
         box.appendChild(el);
       });
       box.children[0]?.focus?.();
@@ -672,7 +784,7 @@ export function createUI({
 
     if (rerollBtn) {
       rerollBtn.onclick = async () => {
-        if (sid !== modalSession || !onReroll || rerollsLeft <= 0 || busyReroll) return;
+        if (sid !== modalSession || !onReroll || rerollsLeft <= 0 || busyReroll || inGrace()) return;
         busyReroll = true;
         updateRerollBtn();
         try {
@@ -702,6 +814,15 @@ export function createUI({
     updateRerollBtn();
 
     clearLevelupKeys();
+    const isMoveOrSpace = (e) => {
+      const code = e.code || '';
+      const key = e.key || '';
+      return (
+        code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' ||
+        code === 'Space' || key === ' ' ||
+        code.startsWith('Arrow') || key.startsWith('Arrow')
+      );
+    };
     levelupKeyHandler = (e) => {
       if (sid !== modalSession || !modal.classList.contains('active')) return;
       if (e.key === 'Tab') {
@@ -714,13 +835,40 @@ export function createUI({
         box.children[0]?.focus?.();
         return;
       }
+      if (e.repeat) {
+        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3') {
+          e.preventDefault?.();
+        }
+        return;
+      }
+      if (inGrace()) {
+        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3') {
+          e.preventDefault?.();
+        }
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
+        trustedKeyPick = true;
+        return;
+      }
+      if (isMoveOrSpace(e)) {
+        e.preventDefault?.();
+        return;
+      }
       const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
       if (idx >= 0 && pickFns[idx]) {
         e.preventDefault?.();
         pickFns[idx](e);
       }
     };
+    levelupKeyupHandler = (e) => {
+      if (sid !== modalSession || !modal.classList.contains('active')) return;
+      if ((e.code === 'Space' || e.key === ' ') && !trustedKeyPick) {
+        e.preventDefault?.();
+      }
+    };
     window.addEventListener?.('keydown', levelupKeyHandler);
+    window.addEventListener?.('keyup', levelupKeyupHandler);
   }
 
   function choose(choices, opts = {}) {

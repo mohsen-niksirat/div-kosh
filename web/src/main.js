@@ -51,6 +51,7 @@ const INDEX = [
   'daily.json',
   'shop.json',
   'evolutions.json',
+  'drops.json',
   'heroes/gordafarid.json',
   'heroes/siavash.json',
   'weapons/firebrand.json',
@@ -87,7 +88,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'drops') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -461,6 +462,8 @@ async function main(data) {
         updateCamera(camera, run.world.hero, dt, { maxSpeed: run.world.hero.speed });
         if (run.world.pendingLevelUps > 0 && !run.world.over) {
           run.levelingUp = true;
+          pointer.reset?.();
+          keys.clear();
           run.loop?.pause?.();
           sfx.setPaused?.(true);
           if (audioOn) sfx.levelup();
@@ -470,6 +473,7 @@ async function main(data) {
                 const currentChoices = rollChoices(run.world, data);
                 const choice = await ui.choose(currentChoices, {
                   rerolls: run.world.rerolls,
+                  queued: Math.max(0, run.world.pendingLevelUps - 1),
                   onReroll: (shown) => {
                     if (activeRun !== run || run.abandoned || run.ended) return null;
                     const next = rerollChoices(run.world, data, shown);
@@ -484,6 +488,8 @@ async function main(data) {
                 applyChoice(run.world, choice, data);
               }
             } finally {
+              pointer.reset?.();
+              keys.clear();
               run.levelingUp = false;
               if (activeRun === run && !run.abandoned && !run.ended && run.world && !run.world.over) {
                 if (run.pauseAfterLevelUp || run.paused) {
@@ -554,6 +560,10 @@ async function main(data) {
             else if (ev.type === 'wallHit') sfx.wallHit?.();
             else if (ev.type === 'shieldHit') sfx.shieldHit?.();
             else if (ev.type === 'explode') sfx.explode();
+            else if (ev.type === 'magnet') sfx.magnet?.();
+            else if (ev.type === 'heal') sfx.heal?.();
+            else if (ev.type === 'purge') sfx.purge?.();
+            else if (ev.type === 'gold') sfx.pickup();
             else if (ev.type === 'pickup') sfx.pickup();
           }
           if (ev.type === 'death' || ev.type === 'victory') {

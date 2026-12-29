@@ -1,11 +1,12 @@
 // Offline-first Service Worker for div-kosh.
 // CACHE_NAME and ASSETS are deterministically stamped by `npm run sw:bump` (scripts/sw-bump.mjs).
-const CACHE_NAME = 'divkosh-ca52856ef778';
+const CACHE_NAME = 'divkosh-b4f1f7c93fa1';
 const ASSETS = [
   './',
   './data/bosses/akvan.json',
   './data/bosses/div_sepid.json',
   './data/daily.json',
+  './data/drops.json',
   './data/enemies/div_archer.json',
   './data/enemies/div_bomber.json',
   './data/enemies/div_heavy.json',

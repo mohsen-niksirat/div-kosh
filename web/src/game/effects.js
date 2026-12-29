@@ -7,6 +7,7 @@ import {
   damageEnemy,
   heroMods,
   emit,
+  triggerMagnet,
   ARENA_RADIUS,
   PILLARS,
   resolveWorldBounds,
@@ -114,21 +115,66 @@ export function updatePickups(world, dt, data) {
   const mods = heroMods(world, data);
   const magnetR = 70 * mods.magnet;
   for (const p of world.pickups) {
+    if (p.taken) continue;
     const dx = h.x - p.x;
     const dy = h.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
-    if (d < magnetR) {
+    if (p.vacuum) {
+      // Vampire-Survivors map-wide vacuum: accelerates cleanly and survives level-up pauses.
+      p.vacSpeed = Math.min(780, (Number(p.vacSpeed) || 220) + 520 * dt);
+      const step = Math.min(d, p.vacSpeed * dt);
+      p.x += (dx / d) * step;
+      p.y += (dy / d) * step;
+    } else if (d < magnetR) {
       const pull = 140 + 260 * (1 - d / magnetR);
       p.x += (dx / d) * pull * dt;
       p.y += (dy / d) * pull * dt;
     }
-    if (d < h.r + 6) {
+    const collectR = h.r + (p.kind === 'xp' || p.kind === 'coin' ? 6 : 12);
+    if (Math.hypot(h.x - p.x, h.y - p.y) < collectR) {
       p.taken = true;
-      if (p.kind === 'xp') gainXp(world, p.value, data);
-      else if (p.kind === 'coin') world.coins += p.value;
-      else if (p.kind === 'heal') h.hp = Math.min(h.maxHp, h.hp + p.value);
-      emit(world, 'pickup', { kind: p.kind });
-      world.floaters.push({ x: p.x, y: p.y, text: p.kind === 'xp' ? '' : p.kind === 'coin' ? `+${p.value} سکه` : `+${p.value} جان`, t: 0, color: p.kind === 'heal' ? '#4ade80' : '#fbbf24' });
+      if (p.kind === 'xp') {
+        gainXp(world, p.value, data);
+        emit(world, 'pickup', { kind: 'xp' });
+      } else if (p.kind === 'coin') {
+        world.coins += p.value;
+        emit(world, 'pickup', { kind: 'coin' });
+        world.floaters.push({ x: p.x, y: p.y, text: `+${p.value} سکه`, t: 0, color: '#fbbf24' });
+      } else if (p.kind === 'gold') {
+        const bonus = Number(p.value) || data?.drops?.gold?.coins || 30;
+        world.coins += bonus;
+        emit(world, 'gold', { amount: bonus });
+        world.floaters.push({ x: p.x, y: p.y - 6, text: `+${bonus} سکه`, t: 0, color: '#f5c15d' });
+      } else if (p.kind === 'heal') {
+        const val = Number(p.value) || data?.drops?.heal?.healFraction || 0.25;
+        const healAmt = val > 0 && val <= 1 ? Math.round(h.maxHp * val) : Math.round(val);
+        h.hp = Math.min(h.maxHp, h.hp + healAmt);
+        emit(world, 'heal', { amount: healAmt });
+        world.floaters.push({ x: p.x, y: p.y - 6, text: `+${healAmt} جان`, t: 0, color: '#4ade80' });
+      } else if (p.kind === 'magnet') {
+        triggerMagnet(world);
+        world.floaters.push({ x: p.x, y: p.y - 8, text: 'آهنربا!', t: 0, color: '#38bdf8' });
+      } else if (p.kind === 'purge') {
+        const sweepR = Number(data?.drops?.purge?.sweepRadius) || 280;
+        const dmg = Number(p.value) || Number(data?.drops?.purge?.damage) || 120;
+        const bossCap = Number(data?.drops?.purge?.bossCapDamage) || 24;
+        for (const e of world.enemies) {
+          if (e.dead) continue;
+          const ed = Math.hypot(e.x - h.x, e.y - h.y);
+          if (ed <= sweepR + e.r) {
+            if (e.boss) {
+              const chip = Math.min(bossCap, Math.round(e.maxHp * 0.05));
+              e.hp = Math.max(1, e.hp - chip);
+              e.flash = 0.08;
+            } else {
+              damageEnemy(world, e, dmg, data, h.x, h.y, 90, { weight: 1.0 });
+            }
+          }
+        }
+        world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.34, t: 0, color: '#f5c15d', r: 34, ring: true });
+        emit(world, 'purge', { r: sweepR });
+        world.floaters.push({ x: p.x, y: p.y - 8, text: 'تطهیر!', t: 0, color: '#f5c15d' });
+      }
     }
   }
   compactInPlace(world.pickups, (p) => !p.taken);

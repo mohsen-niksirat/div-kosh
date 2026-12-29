@@ -287,6 +287,8 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     spawnTimer: 0,
     waveIdx: 0,
     pendingLevelUps: 0,
+    killsSinceMagnet: 0,
+    dropCooldowns: {},
     stats: { damageDealt: 0, furyUsed: 0 },
     waves,
     upgrades,
@@ -381,7 +383,12 @@ export function nearestEnemy(world, x, y, maxDist = Infinity) {
 }
 
 export function addXpPickup(world, x, y, value) {
-  if (world.pickups.length >= MAX_PICKUPS) {
+  let xpCount = 0;
+  for (let i = 0; i < world.pickups.length; i++) {
+    const p = world.pickups[i];
+    if (p.kind === 'xp' && !p.taken) xpCount++;
+  }
+  if (xpCount >= MAX_PICKUPS) {
     let best = null;
     let bestD = Infinity;
     for (const p of world.pickups) {
@@ -403,6 +410,87 @@ export function addXpPickup(world, x, y, value) {
   const orb = { x, y, kind: 'xp', value, r: 5, t: 0 };
   world.pickups.push(orb);
   return orb;
+}
+
+/** Add a rare world drop (magnet, heal, gold, purge); never merged with XP caps. */
+export function addDropPickup(world, kind, x, y, value = 0, radius = 9) {
+  const drop = { x: Number(x) || 0, y: Number(y) || 0, kind, value, r: radius, t: 0 };
+  world.pickups.push(drop);
+  return drop;
+}
+
+/** Mark every living xp and coin orb across the entire map to vacuum into the hero. */
+export function triggerMagnet(world) {
+  let count = 0;
+  for (let i = 0; i < world.pickups.length; i++) {
+    const p = world.pickups[i];
+    if (!p.taken && (p.kind === 'xp' || p.kind === 'coin')) {
+      p.vacuum = true;
+      p.vacSpeed = Math.max(Number(p.vacSpeed) || 0, 220);
+      count++;
+    }
+  }
+  world.particles.push({
+    x: world.hero.x,
+    y: world.hero.y,
+    vx: 0,
+    vy: 0,
+    life: 0.34,
+    t: 0,
+    color: '#38bdf8',
+    r: 20,
+    ring: true,
+  });
+  emit(world, 'magnet', { count });
+  return count;
+}
+
+function maybeSpawnDrop(world, e, data) {
+  const cfg = data?.drops;
+  if (!cfg || typeof cfg !== 'object') return null;
+  const rnd = world.rng || Math.random;
+  const cds = (world.dropCooldowns ||= {});
+  const isHeavy = (e.def?.xp || 0) >= 4;
+  world.killsSinceMagnet = (world.killsSinceMagnet || 0) + 1;
+
+  if (e.boss) {
+    if (cfg.magnet?.bossGuarantee) {
+      world.killsSinceMagnet = 0;
+      cds.magnet = world.time;
+      addDropPickup(world, 'magnet', e.x + 22, e.y - 8, 0, cfg.magnet.radius || 10);
+    }
+    if (cfg.heal?.bossGuarantee) {
+      cds.heal = world.time;
+      addDropPickup(world, 'heal', e.x - 22, e.y - 8, cfg.heal.healFraction || 0.25, cfg.heal.radius || 9);
+    }
+    return 'boss';
+  }
+
+  const pity = Number(cfg.magnet?.killPity) || 0;
+  if (pity > 0 && world.killsSinceMagnet >= pity && world.time - (cds.magnet ?? -999) >= (cfg.magnet?.cooldown || 0)) {
+    world.killsSinceMagnet = 0;
+    cds.magnet = world.time;
+    return addDropPickup(world, 'magnet', e.x, e.y, 0, cfg.magnet?.radius || 10);
+  }
+
+  const rollOrder = [
+    ['purge', cfg.purge, cfg.purge?.damage || 120],
+    ['magnet', cfg.magnet, 0],
+    ['heal', cfg.heal, cfg.heal?.healFraction || 0.25],
+    ['gold', cfg.gold, cfg.gold?.coins || 30],
+  ];
+  for (const [kind, def, val] of rollOrder) {
+    if (!def) continue;
+    const cd = Number(def.cooldown) || 0;
+    if (world.time - (cds[kind] ?? -999) < cd) continue;
+    const chance = isHeavy ? Number(def.heavyChance) || 0 : Number(def.chance) || 0;
+    if (chance > 0 && rnd() < chance) {
+      cds[kind] = world.time;
+      if (kind === 'magnet') world.killsSinceMagnet = 0;
+      return addDropPickup(world, kind, e.x, e.y, val, def.radius || 9);
+    }
+  }
+  return null;
 }
 
 export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, opts = null) {
@@ -544,8 +632,9 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
     world.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + rnd() * 0.4, t: 0, color: e.def.color, r: 2 + rnd() * 3 });
   }
   world.floaters.push({ x: e.x, y: e.y - e.r, text: `+${e.def.score}`, t: 0, color: '#fbbf24' });
-  world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.6 : 0.3, t: 0, color: '#fde68a', r: e.r, ring: true });
+  world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.36 : 0.22, t: 0, color: '#fde68a', r: e.boss ? Math.min(26, e.r * 0.72) : Math.min(14, e.r * 0.8), ring: true });
   addXpPickup(world, e.x, e.y, e.def.xp);
+  maybeSpawnDrop(world, e, data);
 
   const isHeavy = e.def.xp >= 4;
   if (e.boss) {

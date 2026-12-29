@@ -392,4 +392,21 @@ export const sfx = {
     if (!allowThrottled('pickup', 0.08)) return;
     tone(vary(880, 0.08), 0.07, { type: 'sine', gain: 0.032, slide: 290 });
   },
+  magnet() {
+    if (!allowThrottled('magnet', 0.16)) return;
+    // Gentle rising turquoise shimmer chord for map-wide vacuum.
+    tone(vary(523.25, 0.05), 0.16, { type: 'sine', gain: 0.04, slide: 180 });
+    tone(vary(783.99, 0.05), 0.22, { type: 'triangle', gain: 0.035, delay: 0.06, slide: 220 });
+  },
+  heal() {
+    if (!allowThrottled('heal', 0.14)) return;
+    tone(vary(440, 0.05), 0.18, { type: 'triangle', gain: 0.04, delay: 0 });
+    tone(vary(659.25, 0.05), 0.22, { type: 'sine', gain: 0.045, delay: 0.08 });
+  },
+  purge() {
+    if (!allowThrottled('purge', 0.18)) return;
+    tone(vary(293.66, 0.06), 0.28, { type: 'triangle', gain: 0.05, slide: 120 });
+    tone(vary(587.33, 0.06), 0.34, { type: 'sine', gain: 0.04, delay: 0.05 });
+    noiseBurst(0.18, { gain: 0.032, filterType: 'bandpass', freq: vary(900, 0.12), q: 1.5 });
+  },
 };

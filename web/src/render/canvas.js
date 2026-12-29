@@ -231,37 +231,26 @@ export function createRenderer(canvas) {
     ctx.scale(zoom, zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    // Shahnameh stone arena ground -> persistent low-contrast battle decals -> flung corpses -> landmarks
+    // Shahnameh stone arena ground -> recessed battle decals -> fire pools -> recessed corpses -> arena rim
     drawArenaGround(ctx, camera, w / zoom, h / zoom);
     drawDecals(ctx, world.decals || []);
     drawFirePools(ctx, world.firePools || [], world.time);
     drawCorpses(ctx, world.corpses || []);
     drawArenaEdge(ctx, world.time);
-    drawInnerPillars(ctx, world.time);
 
     // Pre-spawn boss summoning telegraph (shamseh rune ring at saved spawn point)
     if (world.bossWarning) {
       drawBossSummonRing(ctx, world.bossWarning, world.time);
     }
 
-    // pickups with subtle contact shadows
-    for (const p of world.pickups) {
-      drawShadow(p.x, p.y + p.r * 0.8, p.r * 1.4, p.r * 0.65, 0.55);
-      ctx.fillStyle = p.kind === 'xp' ? '#4da6ba' : p.kind === 'coin' ? '#f5c15d' : '#2ea06b';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.beginPath();
-      ctx.arc(p.x - p.r * 0.25, p.y - p.r * 0.25, Math.max(1, p.r * 0.3), 0, TAU);
-      ctx.fill();
-    }
+    // Elevated floating pickups with floor shadow + crisp ink outlines
+    drawPickups(ctx, world.pickups || [], world.time);
 
     // soft footstep dust puffs
     for (const d of world.dust || []) {
       const k = 1 - d.t / d.life;
       if (k <= 0) continue;
-      ctx.globalAlpha = k * 0.45;
+      ctx.globalAlpha = k * 0.4;
       ctx.fillStyle = d.color || '#d6c19d';
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.r * (0.7 + (1 - k) * 0.8), 0, TAU);
@@ -277,47 +266,61 @@ export function createRenderer(canvas) {
       drawSlashRibbon(ctx, s);
     }
 
-    // enemies (with soft radial contact shadows + interpolated draw positions)
+    // 2.5D Y-sorted layer: extruded sandstone pillars + enemies + hero (with Simorgh birds)
+    const hPos = interpPos(world.hero, a);
+    const drawables = [];
+    for (let i = 0; i < PILLARS.length; i++) {
+      const p = PILLARS[i];
+      drawables.push({ sortY: p.y + p.r * 0.5, kind: 'pillar', p, i });
+    }
     for (const e of world.enemies) {
       const pos = interpPos(e, a);
-      drawShadow(pos.x, pos.y + e.r * 0.82, e.r * 1.15, e.r * 0.48, e.boss ? 0.9 : 0.7);
-      drawEnemy(ctx, e, pos, world.hero, world.time);
+      drawables.push({ sortY: pos.y + e.r * 0.5, kind: 'enemy', e, pos });
+    }
+    drawables.push({ sortY: hPos.y + world.hero.r * 0.5, kind: 'hero', pos: hPos });
+    drawables.sort((u, v) => u.sortY - v.sortY);
+
+    for (let i = 0; i < drawables.length; i++) {
+      const item = drawables[i];
+      if (item.kind === 'pillar') {
+        drawPillar25D(ctx, item.p, item.i, world.time);
+      } else if (item.kind === 'enemy') {
+        const e = item.e;
+        drawShadow(item.pos.x, item.pos.y + e.r * 0.82, e.r * 1.15, e.r * 0.48, e.boss ? 0.88 : 0.68);
+        drawEnemy(ctx, e, item.pos, world.hero, world.time);
+      } else {
+        // simorgh: orbiting bird (body + wing triangles)
+        for (const wp of world.hero.weapons) {
+          if (wp.angle === undefined || !wp.orbit) continue;
+          const s = wp.orbit;
+          for (let j = 0; j < s.count; j++) {
+            const ang = wp.angle + (j / s.count) * TAU;
+            const bx = hPos.x + Math.cos(ang) * s.radius;
+            const by = hPos.y + Math.sin(ang) * s.radius;
+            drawShadow(bx, by + 12, 10, 4.5, 0.35);
+            drawBird(ctx, bx, by, ang + Math.PI / 2, world.time, Boolean(s.evolved || wp.evolved));
+          }
+        }
+        drawHero(ctx, world, hPos);
+      }
     }
 
     // bullets
     for (const b of world.bullets) drawBullet(ctx, b);
 
-    const hPos = interpPos(world.hero, a);
-
-    // simorgh: orbiting bird (body + wing triangles)
-    for (const wp of world.hero.weapons) {
-      if (wp.angle === undefined || !wp.orbit) continue;
-      const s = wp.orbit;
-      for (let i = 0; i < s.count; i++) {
-        const ang = wp.angle + (i / s.count) * TAU;
-        const bx = hPos.x + Math.cos(ang) * s.radius;
-        const by = hPos.y + Math.sin(ang) * s.radius;
-        drawShadow(bx, by + 12, 10, 4.5, 0.35);
-        drawBird(ctx, bx, by, ang + Math.PI / 2, world.time, Boolean(s.evolved || wp.evolved));
-      }
-    }
-
-    // hero
-    drawHero(ctx, world, hPos);
-
     // Crisp weapon release / muzzle flashes
     drawMuzzleFlashes(ctx, world.muzzleFlashes || []);
 
-    // particles (directional spark streaks + dots + kill rings)
+    // particles (directional spark streaks + dots + softened subtle rings)
     for (const p of world.particles) {
       const k = 1 - p.t / p.life;
       if (k <= 0) continue;
       if (p.ring) {
-        ctx.globalAlpha = k * 0.75;
+        ctx.globalAlpha = k * 0.34;
         ctx.strokeStyle = p.color;
-        ctx.lineWidth = 2 + 3 * k;
+        ctx.lineWidth = Math.min(2.2, 0.8 + 1.4 * k);
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r + (1 - k) * 26, 0, TAU);
+        ctx.arc(p.x, p.y, p.r + (1 - k) * 12, 0, TAU);
         ctx.stroke();
         continue;
       }
@@ -401,18 +404,14 @@ export function createRenderer(canvas) {
       drawEdgeArrow(ctx, toScreenX(pos.x), toScreenY(pos.y), w, h, '#f5c15d', world.time);
     }
 
-    // hero hurt: subtle white flash + crimson vignette (screen-space)
-    const hurt = world.hero.hurt > 0 ? world.hero.hurt / 0.3 : 0;
-    if (hurt > 0) {
-      ctx.fillStyle = `rgba(255,245,230,${Math.min(0.28, hurt * 0.4)})`;
+    // hero hurt: gentle subtle crimson edge pulse only (zero blinding white washout)
+    const hurt = world.hero.hurt > 0 ? clamp01(world.hero.hurt / 0.3) : 0;
+    if (hurt > 0 && typeof ctx.createRadialGradient === 'function') {
+      const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.4, w / 2, h / 2, Math.max(w, h) * 0.72);
+      g.addColorStop(0, 'rgba(217,72,72,0)');
+      g.addColorStop(1, `rgba(217,72,72,${0.14 * hurt})`);
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      if (typeof ctx.createRadialGradient === 'function') {
-        const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.72);
-        g.addColorStop(0, 'rgba(217,72,72,0)');
-        g.addColorStop(1, `rgba(217,72,72,${0.5 * hurt})`);
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-      }
     }
 
     // thumbstick (screen-space): ring at the touch origin + knob under the finger
@@ -648,14 +647,15 @@ export function createRenderer(canvas) {
     for (let i = 0; i < decals.length; i++) {
       const d = decals[i];
       if (!d) continue;
-      const rawA = clamp01(d.alpha ?? 0.4);
+      const rawA = clamp01(d.alpha ?? 0.32);
       ctx.globalAlpha =
         d.kind === 'splatter' || d.kind === 'droplet'
-          ? Math.min(0.36, Math.max(0.22, rawA * 0.72))
-          : rawA;
+          ? Math.min(0.28, Math.max(0.16, rawA * 0.56))
+          : Math.min(0.32, rawA * 0.78);
       ctx.save();
       ctx.translate(d.x, d.y);
       ctx.rotate(d.rot || 0);
+      ctx.scale(0.85, 0.85);
       if (d.kind === 'splatter') {
         ctx.fillStyle = d.color || 'rgba(112,24,36,0.45)';
         drawPaintedSplatter(ctx, d);
@@ -743,26 +743,191 @@ export function createRenderer(canvas) {
     for (let i = 0; i < corpses.length; i++) {
       const c = corpses[i];
       const lifeRatio = c.t / (c.life || 2.6);
-      const alpha = lifeRatio > 0.65 ? Math.max(0, (1 - lifeRatio) / 0.35) * 0.72 : 0.72;
-      drawShadow(c.x, c.y + 4, c.r * 1.15, c.r * 0.45, alpha * 0.7);
+      // Recessed into the basalt floor so corpses never compete with pickups or live enemies.
+      const alpha = lifeRatio > 0.6 ? Math.max(0, (1 - lifeRatio) / 0.4) * 0.24 : 0.24;
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.rotate(c.rot || 0);
+      ctx.scale(0.85, 0.85);
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = c.color || '#7f1d1d';
-      ctx.strokeStyle = '#140f18';
-      ctx.lineWidth = 1.6;
+      ctx.fillStyle = c.splatColor || '#261e2b';
+      ctx.strokeStyle = 'rgba(13,11,16,0.45)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.ellipse(0, 0, c.r * 1.08, c.r * 0.56, 0, 0, TAU);
+      ctx.ellipse(0, 0, c.r * 1.02, c.r * 0.52, 0, 0, TAU);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = c.splatColor || 'rgba(112,24,36,0.5)';
-      ctx.beginPath();
-      ctx.arc(-c.r * 0.3, 0, c.r * 0.38, 0, TAU);
-      ctx.fill();
       ctx.restore();
     }
     ctx.globalAlpha = 1;
+  }
+
+  function drawPickups(ctx, pickups, time) {
+    if (!pickups.length) return;
+    const INK = '#0d0b10';
+    for (let i = 0; i < pickups.length; i++) {
+      const p = pickups[i];
+      if (!p || p.taken) continue;
+      const bob = Math.sin(time * 4.5 + (p.x || 0) * 0.1) * 3;
+      const fx = p.x;
+      const fy = p.y - 7 - bob;
+      const r = Math.max(4, Number(p.r) || 5);
+
+      // Floor oval shadow grounds the floating item cleanly above the basalt courtyard.
+      drawShadow(p.x, p.y + 4, r * 1.25, r * 0.55, 0.6);
+
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      if (p.kind === 'xp') {
+        if (p.vacuum) {
+          ctx.globalAlpha = 0.28;
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.7, 0, TAU);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        // Luminous turquoise diamond gem
+        ctx.fillStyle = p.vacuum ? '#7dd3fc' : '#38bdf8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.35);
+        ctx.lineTo(r * 0.95, 0);
+        ctx.lineTo(0, r * 1.35);
+        ctx.lineTo(-r * 0.95, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.9);
+        ctx.lineTo(r * 0.35, -r * 0.1);
+        ctx.lineTo(-r * 0.3, -r * 0.1);
+        ctx.closePath();
+        ctx.fill();
+      } else if (p.kind === 'coin') {
+        // Warm gold octagonal coin
+        ctx.fillStyle = '#f5c15d';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * TAU + Math.PI / 8;
+          const px = Math.cos(a) * r * 1.05;
+          const py = Math.sin(a) * r * 1.05;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff4d6';
+        ctx.beginPath();
+        ctx.arc(-r * 0.25, -r * 0.25, Math.max(1.2, r * 0.26), 0, TAU);
+        ctx.fill();
+      } else if (p.kind === 'heal') {
+        // Pulsing ruby-emerald pomegranate / heart (انار حیات)
+        const pulse = 1 + 0.08 * Math.sin(time * 6);
+        ctx.scale(pulse, pulse);
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 1, r * 0.95, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.35);
+        ctx.lineTo(r * 0.45, -r * 0.6);
+        ctx.lineTo(-r * 0.45, -r * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(-r * 0.3, -r * 0.15, Math.max(1.4, r * 0.24), 0, TAU);
+        ctx.fill();
+      } else if (p.kind === 'magnet') {
+        // Bold crimson-silver U-shaped magnet with soft beckoning halo
+        const pulse = 1 + 0.1 * Math.sin(time * 5.5);
+        ctx.globalAlpha = 0.26;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.45 * pulse, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = INK;
+        ctx.beginPath();
+        ctx.arc(0, 1, r * 0.72, 0, Math.PI, false);
+        ctx.stroke();
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, 1, r * 0.72, 0, Math.PI, false);
+        ctx.stroke();
+        // Silver magnet tips
+        ctx.fillStyle = '#e5e7eb';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-r * 0.92, -r * 0.62, r * 0.42, r * 0.72);
+        ctx.strokeRect(-r * 0.92, -r * 0.62, r * 0.42, r * 0.72);
+        ctx.fillRect(r * 0.5, -r * 0.62, r * 0.42, r * 0.72);
+        ctx.strokeRect(r * 0.5, -r * 0.62, r * 0.42, r * 0.72);
+      } else if (p.kind === 'gold') {
+        // Amber treasure pouch (کیسه‌ی زر)
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 2, r * 0.95, r * 0.85, 0, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f5c15d';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.55, -r * 0.55);
+        ctx.lineTo(r * 0.55, -r * 0.55);
+        ctx.lineTo(r * 0.3, -r * 1.15);
+        ctx.lineTo(-r * 0.3, -r * 1.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff4d6';
+        ctx.beginPath();
+        ctx.arc(-r * 0.25, 0, Math.max(1.3, r * 0.22), 0, TAU);
+        ctx.fill();
+      } else if (p.kind === 'purge') {
+        // Azure-gold sacred flame crystal (شعله‌ی تطهیر)
+        const pulse = 1 + 0.08 * Math.sin(time * 7);
+        ctx.scale(pulse, pulse);
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.35);
+        ctx.lineTo(r * 0.85, 0);
+        ctx.lineTo(0, r * 1.1);
+        ctx.lineTo(-r * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f5c15d';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.7);
+        ctx.lineTo(r * 0.42, 0.5);
+        ctx.lineTo(0, r * 0.55);
+        ctx.lineTo(-r * 0.42, 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function drawMuzzleFlashes(ctx, flashes) {
@@ -806,60 +971,79 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawInnerPillars(ctx, time) {
-    for (let i = 0; i < PILLARS.length; i++) {
-      const { x: px, y: py } = PILLARS[i];
-      const flicker = 0.86 + 0.14 * Math.sin(time * 8.5 + i * 2.2) * Math.cos(time * 12.1 + i);
+  function drawPillar25D(ctx, p, i, time) {
+    const px = p.x;
+    const py = p.y;
+    const wallH = 22;
+    const flicker = 0.86 + 0.14 * Math.sin(time * 8.5 + i * 2.2) * Math.cos(time * 12.1 + i);
 
-      drawShadow(px + 2, py + 12, 26, 12, 0.8);
+    // Directional cast ground shadow extending right-downward across basalt stones
+    drawShadow(px + 9, py + 14, 30, 13, 0.82);
 
-      // Stepped carved sandstone pedestal base
-      ctx.fillStyle = '#251e2c';
-      ctx.strokeStyle = 'rgba(229,164,58,0.45)';
-      ctx.lineWidth = 1.5;
-      roundRectPath(ctx, px - 18, py - 18, 36, 36, 6);
-      ctx.fill();
-      ctx.stroke();
+    // Stepped carved sandstone pedestal base (ground plane)
+    ctx.fillStyle = '#251e2c';
+    ctx.strokeStyle = 'rgba(229,164,58,0.45)';
+    ctx.lineWidth = 1.4;
+    roundRectPath(ctx, px - 20, py - 10, 40, 24, 5);
+    ctx.fill();
+    ctx.stroke();
 
-      // Inner octagonal carved pillar cap
-      ctx.fillStyle = '#33293a';
-      ctx.strokeStyle = '#e5a43a';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const ka = (k / 8) * TAU + Math.PI / 8;
-        const cx = px + Math.cos(ka) * 13;
-        const cy = py + Math.sin(ka) * 13;
-        if (k === 0) ctx.moveTo(cx, cy);
-        else ctx.lineTo(cx, cy);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+    // Extruded vertical front sandstone wall face (2.5D depth!)
+    ctx.fillStyle = '#2e2433';
+    ctx.strokeStyle = '#18121d';
+    ctx.lineWidth = 1.5;
+    roundRectPath(ctx, px - 16, py - wallH, 32, wallH + 6, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Carved vertical masonry groove lines on front face
+    ctx.strokeStyle = 'rgba(229,164,58,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px - 7, py - wallH + 3);
+    ctx.lineTo(px - 7, py + 3);
+    ctx.moveTo(px + 7, py - wallH + 3);
+    ctx.lineTo(px + 7, py + 3);
+    ctx.stroke();
 
-      // Corner fire bowl & live ember flame
-      ctx.fillStyle = '#120d14';
-      ctx.beginPath();
-      ctx.arc(px, py, 8.2, 0, TAU);
-      ctx.fill();
-
-      ctx.fillStyle = '#d94848';
-      ctx.beginPath();
-      ctx.arc(px, py, 6.2 * flicker, 0, TAU);
-      ctx.fill();
-
-      ctx.fillStyle = '#f5c15d';
-      ctx.beginPath();
-      ctx.arc(px, py - 1, 3.8 * flicker, 0, TAU);
-      ctx.fill();
-
-      ctx.fillStyle = '#fff4d6';
-      ctx.beginPath();
-      ctx.arc(px, py - 1.5, 1.8 * flicker, 0, TAU);
-      ctx.fill();
-
-      drawBrazierEmbers(ctx, px, py, time, i + 10);
+    // Beveled octagonal top cap elevated above base
+    const capY = py - wallH;
+    ctx.fillStyle = '#3c3044';
+    ctx.strokeStyle = '#e5a43a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const ka = (k / 8) * TAU + Math.PI / 8;
+      const cx = px + Math.cos(ka) * 15;
+      const cy = capY + Math.sin(ka) * 12;
+      if (k === 0) ctx.moveTo(cx, cy);
+      else ctx.lineTo(cx, cy);
     }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Elevated fire bowl & live ember flame
+    ctx.fillStyle = '#120d14';
+    ctx.beginPath();
+    ctx.ellipse(px, capY - 1, 9, 6.8, 0, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = '#d94848';
+    ctx.beginPath();
+    ctx.arc(px, capY - 2, 6.0 * flicker, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = '#f5c15d';
+    ctx.beginPath();
+    ctx.arc(px, capY - 3, 3.6 * flicker, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff4d6';
+    ctx.beginPath();
+    ctx.arc(px, capY - 3.5, 1.7 * flicker, 0, TAU);
+    ctx.fill();
+
+    drawBrazierEmbers(ctx, px, capY - 2, time, i + 10);
   }
 
   function drawBrazierLights(ctx, time) {
@@ -869,10 +1053,10 @@ export function createRenderer(canvas) {
     for (let i = 0; i < PILLARS.length; i++) {
       const { x: bx, y: by } = PILLARS[i];
       const pulse = 0.88 + 0.12 * Math.sin(time * 7.5 + i * 1.9);
-      const rad = 148 * pulse;
-      const g = ctx.createRadialGradient(bx, by, 4, bx, by, rad);
-      g.addColorStop(0, 'rgba(245,175,70,0.14)');
-      g.addColorStop(0.45, 'rgba(229,120,40,0.055)');
+      const rad = 132 * pulse;
+      const g = ctx.createRadialGradient(bx, by - 22, 4, bx, by - 22, rad);
+      g.addColorStop(0, 'rgba(245,175,70,0.09)');
+      g.addColorStop(0.45, 'rgba(229,120,40,0.035)');
       g.addColorStop(1, 'rgba(229,100,20,0)');
       ctx.fillStyle = g;
       ctx.beginPath();

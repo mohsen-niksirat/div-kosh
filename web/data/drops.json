@@ -1,0 +1,38 @@
+{
+  "magnet": {
+    "name": "آهنربا",
+    "chance": 0.008,
+    "heavyChance": 0.08,
+    "cooldown": 18,
+    "killPity": 140,
+    "bossGuarantee": true,
+    "radius": 10
+  },
+  "heal": {
+    "name": "انار حیات",
+    "chance": 0.015,
+    "heavyChance": 0.08,
+    "cooldown": 10,
+    "healFraction": 0.25,
+    "bossGuarantee": true,
+    "radius": 9
+  },
+  "gold": {
+    "name": "کیسه‌ی زر",
+    "chance": 0.012,
+    "heavyChance": 0.08,
+    "cooldown": 8,
+    "coins": 30,
+    "radius": 9
+  },
+  "purge": {
+    "name": "شعله‌ی تطهیر",
+    "chance": 0.004,
+    "heavyChance": 0.04,
+    "cooldown": 30,
+    "damage": 120,
+    "sweepRadius": 280,
+    "bossCapDamage": 24,
+    "radius": 10
+  }
+}
