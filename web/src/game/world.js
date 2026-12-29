@@ -1,6 +1,7 @@
 // World state + shared helpers. Pure logic, no DOM: testable in Node.
 
 import { TAU, makeRng } from '../core/engine.js';
+import { hasArcana, normalizeModifiers } from './arcana.js';
 
 export const ARENA_RADIUS = 720; // single source of truth for world boundary & renderer
 export const PILLAR_RADIUS = 22; // collision radius for the 4 diagonal sandstone pillars
@@ -175,7 +176,7 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const startWeaponDef = weapons?.[hero.startWeapon] || null;
   const startFrontReduce = Number(startWeaponDef?.frontReduce) > 0 ? Number(startWeaponDef.frontReduce) : 0;
@@ -185,6 +186,14 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     won: false,
     stage: stage || null,
     defeatedBosses: [],
+    arcanaEnabled: Boolean(arcanaEnabled),
+    arcana: [],
+    pendingArcana: 0,
+    arcanaMarks: {},
+    pandBonuses: { damage: 0, range: 0, cooldown: 0 },
+    endlessLoop: 0,
+    nextEndlessBossAt: 0,
+    modifiers: normalizeModifiers(modifiers),
     hero: {
       id: hero.id || 'rostam',
       x: 0,
@@ -295,6 +304,7 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
       revivesLeft: Math.max(0, Math.floor(Number(meta?.revival) || 0)),
       slowTimer: 0,
       slowMult: 1,
+      kinTimer: 0,
       invuln: 0,
       hurt: 0,
     },
@@ -390,16 +400,23 @@ export function heroMods(world, data) {
     b?.active && Math.hypot(world.hero.x - b.x, world.hero.y - b.y) <= (Number(b.radius) || 0)
       ? Number(b.damageMult) || 1
       : 1;
+  const mods = world.modifiers || { hyper: false, hurry: false, endless: false, curse: 0 };
+  const pand = world.pandBonuses || { damage: 0, range: 0, cooldown: 0 };
+  const baseSpeedMult = 1 + metaVal('swiftness') + passiveVal('speed', 0.08);
+  const peykBonus = hasArcana(world, 'peyk_arash') ? Math.max(0, baseSpeedMult - 1) * 0.8 : 0;
+  const kinMult = (world.hero.kinTimer || 0) > 0 ? 0.7 : 1;
   return {
     maxHp: 1 + metaVal('vitality') + passiveVal('max_hp', 0.15),
-    damage: (1 + metaVal('might') + passiveVal('damage', 0.1)) * furyMult * bannerMult,
-    speed: 1 + metaVal('swiftness') + passiveVal('speed', 0.08),
+    damage: (1 + metaVal('might') + passiveVal('damage', 0.1) + (pand.damage || 0)) * furyMult * bannerMult,
+    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1),
     magnet: 1 + metaVal('greed') + passiveVal('magnet', 0.2),
-    cooldown: 1 - passiveVal('cooldown', 0.08),
+    cooldown: Math.max(0.35, (1 - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult),
     armor: metaVal('armor'),
     recovery: metaVal('recovery'),
     luck: 1 + metaVal('luck'),
     growth: 1 + metaVal('growth'),
+    rangeMult: 1 + (pand.range || 0) + peykBonus,
+    projSpeedMult: (mods.hyper ? 1.25 : 1) * (1 + peykBonus),
   };
 }
 
@@ -410,19 +427,24 @@ export function spawnAtEdge(world, def, rng = world.rng || Math.random, radius =
 }
 
 export function spawnEnemy(world, def, x, y) {
+  const curse = Number(world.modifiers?.curse) || 0;
+  const loop = Number(world.endlessLoop) || 0;
+  const hpScale = (1 + 0.1 * curse) * (1 + 0.35 * loop);
+  const speedScale = (1 + 0.1 * curse) * (world.modifiers?.hyper ? 1.2 : 1) * (1 + 0.05 * loop);
   const e = {
     id: def.id,
     def,
     x,
     y,
     r: def.radius,
-    hp: def.hp,
-    maxHp: def.hp,
-    speed: def.speed,
+    hp: def.hp * hpScale,
+    maxHp: def.hp * hpScale,
+    speed: def.speed * speedScale,
     flash: 0,
     kbx: 0,
     kby: 0,
     stun: 0,
+    slowTimer: 0,
     boss: !!def.boss,
     miniboss: !!def.miniboss,
     ranged: def.ranged ? { ...def.ranged, timer: def.ranged.cooldown * 0.5 } : null,
@@ -503,10 +525,11 @@ export function addDropPickup(world, kind, x, y, value = 0, radius = 9) {
 
 /** Mark every living xp and coin orb across the entire map to vacuum into the hero. */
 export function triggerMagnet(world) {
+  const vacGold = hasArcana(world, 'ganj_afrasiab');
   let count = 0;
   for (let i = 0; i < world.pickups.length; i++) {
     const p = world.pickups[i];
-    if (!p.taken && (p.kind === 'xp' || p.kind === 'coin')) {
+    if (!p.taken && (p.kind === 'xp' || p.kind === 'coin' || (vacGold && p.kind === 'gold'))) {
       p.vacuum = true;
       p.vacSpeed = Math.max(Number(p.vacSpeed) || 0, 220);
       count++;
@@ -567,7 +590,8 @@ function maybeSpawnDrop(world, e, data) {
     const cd = Number(def.cooldown) || 0;
     if (world.time - (cds[kind] ?? -999) < cd) continue;
     const baseChance = isHeavy ? Number(def.heavyChance) || 0 : Number(def.chance) || 0;
-    const chance = Math.min(0.6, baseChance * luckMult);
+    const arcMult = kind === 'gold' && hasArcana(world, 'ganj_afrasiab') ? 2 : 1;
+    const chance = Math.min(0.6, baseChance * luckMult * arcMult);
     if (chance > 0 && rnd() < chance) {
       cds[kind] = world.time;
       if (kind === 'magnet') world.killsSinceMagnet = 0;
@@ -590,7 +614,12 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
       blocked = true;
     }
   }
-  const dmg = amount * mult * heroMods(world, data).damage;
+  const isCrit =
+    !opts?.skipCrit &&
+    hasArcana(world, 'mehr_div_sepid') &&
+    (world.rng || Math.random)() < 0.18;
+  const dmg = amount * mult * heroMods(world, data).damage * (isCrit ? 1.6 : 1);
+  if (isCrit) e.slowTimer = Math.max(e.slowTimer || 0, 1.5);
   e.hp -= dmg;
   e.flash = 0.085;
   world.stats.damageDealt += dmg;
@@ -657,7 +686,10 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
   world.kills++;
   world.score += e.def.score;
   const baseCoins = e.boss ? 25 : e.def.xp >= 4 ? 2 : 1;
-  const coins = world.goldenHands ? baseCoins * 2 : baseCoins;
+  const doubled = world.goldenHands ? baseCoins * 2 : baseCoins;
+  const hyperMult = world.modifiers?.hyper ? 1.5 : 1;
+  const curseMult = 1 + 0.12 * (Number(world.modifiers?.curse) || 0);
+  const coins = Math.round(doubled * hyperMult * curseMult);
   world.coins += coins;
 
   const hLen = Math.hypot(hitDx, hitDy) || 1;

@@ -1,6 +1,7 @@
 // Hero movement, fury (special) and damage intake.
 
 import { heroMods, emit, burst, nearestEnemy, damageEnemy, addFirePool } from './world.js';
+import { hasArcana } from './arcana.js';
 
 export function moveHero(world, dt, data, input) {
   const h = world.hero;
@@ -139,6 +140,7 @@ export function moveHero(world, dt, data, input) {
     h.slowTimer = Math.max(0, h.slowTimer - dt);
     if (h.slowTimer <= 0) h.slowMult = 1;
   }
+  if (h.kinTimer > 0) h.kinTimer = Math.max(0, h.kinTimer - dt);
   // Passive recovery regen (merham-e simorgh meta upgrade).
   if (mods.recovery > 0 && h.hp > 0 && h.hp < h.maxHp) {
     h.hp = Math.min(h.maxHp, h.hp + mods.recovery * dt);
@@ -345,6 +347,7 @@ export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   const armor = heroMods(world, data).armor || 0;
   if (armor > 0) dmg = Math.max(1, dmg - armor);
   h.hp -= dmg;
+  if (hasArcana(world, 'kin_iraj')) h.kinTimer = 4.0;
   h.invuln = 0.5;
   h.hurt = 0.3;
   world.shake = 0.35;

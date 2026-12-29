@@ -7,6 +7,7 @@ import { dailyScore } from './daily.js';
 import { applyRun as applyQuestRun, questKey } from './quests.js';
 import { applyRunToStreak, streakKey } from './streak.js';
 import { evaluateAchievements } from './achievements.js';
+import { emptyModifiers } from './arcana.js';
 
 export function createRunContext({ id, mode = 'normal', dailyCfg = null, world = null } = {}) {
   return {
@@ -22,6 +23,7 @@ export function createRunContext({ id, mode = 'normal', dailyCfg = null, world =
     paused: false,
     levelingUp: false,
     chestOpen: false,
+    arcanaOpen: false,
     pauseAfterLevelUp: false,
     coinsEarned: 0,
     score: 0,
@@ -93,7 +95,8 @@ export function canActivateSpecial(run) {
       !run.ended &&
       !run.paused &&
       !run.levelingUp &&
-      !run.chestOpen
+      !run.chestOpen &&
+      !run.arcanaOpen
   );
 }
 
@@ -124,7 +127,7 @@ function fmtFa(n) {
 
 /** Equal-conditions configuration for daily challenge runs. */
 export function buildDailyOptions() {
-  return { meta: {}, goldenHands: false, rerolls: 0, secondWeapon: false };
+  return { meta: {}, goldenHands: false, rerolls: 0, secondWeapon: false, modifiers: emptyModifiers(), arcanaEnabled: false };
 }
 
 /** Safely parse invite/challenge query params, rejecting invalid or hostile values. */
@@ -203,7 +206,7 @@ export function applyPauseOnHide(run) {
     return { action: 'none' };
   }
   run.paused = true;
-  if (run.levelingUp || run.chestOpen) {
+  if (run.levelingUp || run.chestOpen || run.arcanaOpen) {
     run.pauseAfterLevelUp = true;
     return { action: 'pause-after-levelup' };
   }

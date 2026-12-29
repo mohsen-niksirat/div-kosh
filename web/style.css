@@ -825,6 +825,96 @@ button:disabled { cursor: not-allowed; }
   background: rgba(46, 160, 107, 0.18);
 }
 
+/* ---------- modifiers strip (collapsed by default) ---------- */
+.mods-details {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.mods-summary {
+  min-height: 44px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  user-select: none;
+}
+.mods-summary::-webkit-details-marker { display: none; }
+.mods-summary::after { content: "▾"; color: var(--accent-2); font-size: 12px; }
+.mods-details[open] .mods-summary::after { content: "▴"; }
+.mods-summary.has-active { color: var(--accent-2); }
+.mods-summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.mods-body {
+  padding: 8px 10px 10px;
+  border-top: 1px solid rgba(49, 41, 61, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mod-toggle {
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(13, 11, 16, 0.55);
+  color: var(--text);
+  font: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: start;
+  cursor: pointer;
+}
+.mod-toggle[aria-checked="true"] {
+  border-color: var(--accent-2);
+  background: rgba(229, 164, 58, 0.14);
+}
+.mod-toggle-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mod-toggle-info strong { font-size: 13px; color: var(--text); }
+.mod-toggle-info span { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.mod-pill {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  white-space: nowrap;
+}
+.mod-toggle[aria-checked="true"] .mod-pill {
+  color: #1a1103;
+  border-color: #9f6712;
+  background: var(--accent-2);
+}
+.mod-curse-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(13, 11, 16, 0.55);
+  text-align: start;
+}
+.mod-stepper { display: inline-flex; align-items: center; gap: 6px; }
+.mod-step-btn { min-width: 44px; min-height: 44px; padding: 6px 10px; font-size: 16px; font-weight: 800; }
+.mod-curse-val { min-width: 22px; text-align: center; font-size: 15px; color: var(--accent-2); font-variant-numeric: tabular-nums; }
+.mod-note { font-size: 11.5px; color: var(--muted); text-align: center; padding-top: 2px; }
+
 /* ---------- daily challenge ---------- */
 .daily-btn {
   display: flex;
@@ -1059,6 +1149,8 @@ button:disabled { cursor: not-allowed; }
 .modal.active { display: flex; }
 .levelup-card {
   width: min(430px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
   border-radius: 16px;
   padding: 20px 16px 16px;
   display: flex;
@@ -1079,6 +1171,8 @@ button:disabled { cursor: not-allowed; }
 }
 .levelup-queue[hidden] { display: none; }
 .choices { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.choices.is-four { gap: 7px; }
+.choices.is-four .choice { padding: 9px 12px; min-height: 52px; gap: 2px; }
 .choices.is-grace .choice { opacity: 0.88; }
 .choice {
   font: inherit;
@@ -1098,6 +1192,7 @@ button:disabled { cursor: not-allowed; }
 }
 .choice:nth-child(2) { animation-delay: 0.05s; }
 .choice:nth-child(3) { animation-delay: 0.1s; }
+.choice:nth-child(4) { animation-delay: 0.15s; }
 @keyframes choiceEnter {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1161,6 +1256,52 @@ button:disabled { cursor: not-allowed; }
   border-color: var(--accent-2);
   background: linear-gradient(180deg, rgba(229, 164, 58, 0.18), rgba(34, 28, 41, 0.98));
 }
+.modal-arcana[hidden] { display: none; }
+.arcana-card { width: min(440px, 100%); }
+.arcana-sub { font-size: 13px; color: var(--muted); text-align: center; }
+.choice.arcana {
+  border-color: var(--lapis-2);
+  background: linear-gradient(135deg, rgba(42, 125, 145, 0.2), rgba(23, 19, 29, 0.96) 62%);
+}
+.choice.arcana .choice-kind { color: #9ce1f0; font-weight: 700; }
+.choice.arcana strong { color: #fff3d6; }
+.choice.arcana span:last-child { color: #d7e8ec; }
+.choice.arcana:hover,
+.choice.arcana:focus-visible {
+  border-color: var(--accent-2);
+  background: linear-gradient(135deg, rgba(42, 125, 145, 0.28), rgba(34, 28, 41, 0.98) 62%);
+}
+.pause-arcana {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--line-gold);
+  background: rgba(13, 11, 16, 0.55);
+  text-align: start;
+}
+.pause-arcana[hidden] { display: none; }
+.pause-arcana-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-2);
+}
+.pause-arcana-list { display: flex; flex-direction: column; gap: 5px; }
+.pause-arcana-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(77, 166, 186, 0.45);
+  background: rgba(42, 125, 145, 0.14);
+}
+.pause-arcana-chip strong { font-size: 12.5px; color: #fff3d6; }
+.pause-arcana-chip span { font-size: 11px; color: #d7e8ec; line-height: 1.35; }
 
 /* ---------- treasure chest modal (solid basalt scrim, zero extra blur) ---------- */
 .modal-chest[hidden] { display: none; }

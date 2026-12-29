@@ -90,9 +90,28 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
     }
   }
 
+  // Endless looping bosses every 300s after initial clear
+  if (
+    world.modifiers?.endless &&
+    (world.endlessLoop || 0) > 0 &&
+    world.nextEndlessBossAt > 0 &&
+    world.time >= world.nextEndlessBossAt
+  ) {
+    world.endlessLoop++;
+    world.nextEndlessBossAt = world.time + 300;
+    const pool = (world.waves.bosses || []).map((b) => b.boss).filter((id) => data.bosses?.[id]);
+    if (pool.length) {
+      const bossId = pool[(world.endlessLoop - 1) % pool.length];
+      spawnAtEdge(world, data.bosses[bossId], rng, 520);
+      emit(world, 'endlessWave', { loop: world.endlessLoop, boss: bossId });
+    }
+  }
+
   // Regular spawns (pause while the player is choosing an upgrade)
+  const curseScale = 1 + 0.1 * (Number(world.modifiers?.curse) || 0);
+  const maxEn = Math.ceil(cfg.maxEnemies * curseScale);
   world.spawnTimer -= dt;
-  if (world.spawnTimer <= 0 && world.enemies.length < cfg.maxEnemies) {
+  if (world.spawnTimer <= 0 && world.enemies.length < maxEn) {
     world.spawnTimer = cfg.spawnEvery;
     const id = pickWeighted(cfg.mix, rng);
     spawnAtEdge(world, dailySpawnHook(world, data.enemies[id]), rng);

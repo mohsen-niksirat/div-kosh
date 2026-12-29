@@ -7,6 +7,7 @@ import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
 import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, ARENA_RADIUS, resolveWorldBounds } from './world.js';
+import { ARCANA_TIMES, hasArcana } from './arcana.js';
 
 export { ARENA_RADIUS };
 
@@ -36,7 +37,19 @@ export function stepWorld(world, dt, data, input) {
     return;
   }
 
-  world.time += dt;
+  world.time += dt * (world.modifiers?.hurry ? 2 : 1);
+
+  // Arcana milestone triggers (0s, 240s, 480s) only when enabled for this run.
+  if (world.arcanaEnabled) {
+    world.arcanaMarks ||= {};
+    for (let i = 0; i < ARCANA_TIMES.length; i++) {
+      const at = ARCANA_TIMES[i];
+      if (world.time >= at && !world.arcanaMarks[at]) {
+        world.arcanaMarks[at] = true;
+        world.pendingArcana = (world.pendingArcana || 0) + 1;
+      }
+    }
+  }
 
   // Pre-spawn boss telegraph (1.5s countdown at the exact future spawn point).
   const up = upcomingBoss(world.waves, world.time, 1.5, data.bosses);
@@ -76,9 +89,17 @@ export function stepWorld(world, dt, data, input) {
 
   // End of run: survived the full duration and killed the final boss
   if (world.time >= world.waves.duration && world.bossKills >= world.waves.bosses.length) {
-    world.over = true;
-    world.won = true;
-    emit(world, 'victory');
+    if (world.modifiers?.endless) {
+      if ((world.endlessLoop || 0) === 0) {
+        world.endlessLoop = 1;
+        world.nextEndlessBossAt = world.time + 300;
+        emit(world, 'endlessWave', { loop: world.endlessLoop });
+      }
+    } else {
+      world.over = true;
+      world.won = true;
+      emit(world, 'victory');
+    }
   }
 }
 
@@ -285,6 +306,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     if (lv < p.maxLevel) pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1 });
   }
 
+  const targetCount = hasArcana(world, 'kherad_bozorgmehr') ? 4 : 3;
   const out = [];
   const copy = pool.slice();
   if (unionOffers.length) {
@@ -292,13 +314,13 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
   } else if (eligibleEvos.length) {
     out.push(eligibleEvos[0]);
   }
-  if (out.length < 3 && h.weapons.length < 3 && newWeapons.length) {
+  if (out.length < targetCount && h.weapons.length < 3 && newWeapons.length) {
     const pick = newWeapons[Math.floor(rng() * newWeapons.length)];
     out.push(pick);
     const idx = copy.indexOf(pick);
     if (idx >= 0) copy.splice(idx, 1);
   }
-  while (out.length < 3 && copy.length) {
+  while (out.length < targetCount && copy.length) {
     let total = 0;
     for (const c of copy) total += c.weight;
     let r = rng() * total;
@@ -314,7 +336,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
   }
 
   // Limit Break (فرّ بی‌پایان): fill open slots once hero holds maxed/union weapons.
-  if (out.length < 3) {
+  if (out.length < targetCount) {
     const lbCandidates = [];
     for (const w of h.weapons) {
       const def = weaponDefFor(data, w.id);
@@ -330,7 +352,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
       }
     }
     const usedIds = new Set(out.map((c) => c.id));
-    while (out.length < 3 && lbCandidates.length) {
+    while (out.length < targetCount && lbCandidates.length) {
       const idx = Math.floor(rng() * lbCandidates.length);
       const pick = lbCandidates.splice(idx, 1)[0];
       if (!usedIds.has(pick.id)) {

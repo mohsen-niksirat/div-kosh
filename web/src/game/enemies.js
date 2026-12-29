@@ -36,11 +36,17 @@ export function updateEnemies(world, dt, data) {
     const dy = h.y - e.y;
     const d = Math.hypot(dx, dy) || 1;
 
+    const baseSpeed = e.speed;
+    if (e.slowTimer > 0) {
+      e.slowTimer = Math.max(0, e.slowTimer - dt);
+      e.speed = baseSpeed * 0.5;
+    }
     if (e.charge) updateCharger(world, e, dt, d, dx / d, dy / d, data);
     else if (e.ranged) updateRanged(world, e, dt, d, dx / d, dy / d, data);
     else if (e.exploder) updateBomber(world, e, dt, d, dx / d, dy / d, data);
     else if (e.flank) updateFlanker(world, e, dt, d);
     else moveTowards(e, h.x, h.y, e.speed, dt);
+    e.speed = baseSpeed;
 
     // Keep every enemy outside the 4 sandstone pillars and inside the arena rim.
     resolveWorldBounds(e, e.r);

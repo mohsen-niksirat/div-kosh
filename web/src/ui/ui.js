@@ -23,6 +23,7 @@ import {
   refundSvg,
   treeSvg,
   trophySvg,
+  scrollSvg,
 } from './icons.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
@@ -59,6 +60,8 @@ export function createUI({
   getStageId = () => 'damavand',
   isStageUnlocked = () => true,
   onSelectStage = () => {},
+  getModifiers = null,
+  onChangeModifiers = null,
   onPlay,
   onSoundToggle,
   onPauseToggle,
@@ -79,8 +82,11 @@ export function createUI({
   };
   let choiceResolve = null;
   let chestResolve = null;
+  let arcanaResolve = null;
   let modalSession = 0;
   let chestSession = 0;
+  let arcanaSession = 0;
+  let activeArcana = [];
   let lastMode = 'normal';
   let activeTab = 'play';
   let refundConfirmOpen = false;
@@ -91,6 +97,9 @@ export function createUI({
   let chestKeyupHandler = null;
   let chestRevealTimer = null;
   let chestGraceTimer = null;
+  let arcanaKeyHandler = null;
+  let arcanaKeyupHandler = null;
+  let arcanaGraceTimer = null;
   let pauseKeyHandler = null;
   let prevFocusBeforeModal = null;
   let swRegistered = false;
@@ -351,6 +360,7 @@ export function createUI({
 
   function goHome() {
     cancelChest();
+    cancelArcana();
     showPause(false);
     showBossWarning('', false);
     hideBossHud();
@@ -402,6 +412,7 @@ export function createUI({
     if ($('total-kills')) $('total-kills').textContent = fmt(save.totalKills);
     renderHeroPicker();
     renderStagePicker();
+    renderModifiers();
     updateDailyNote();
     const list = $('meta-list');
     list.innerHTML = '';
@@ -602,6 +613,90 @@ export function createUI({
       })
       .join('');
     box.innerHTML = `<h2 class="section-title">دستاوردها</h2><div class="ach-list">${rows}</div>`;
+  }
+
+  function readModifiers() {
+    const raw = typeof getModifiers === 'function' ? getModifiers() : save?.modifiers;
+    return {
+      hyper: Boolean(raw?.hyper),
+      hurry: Boolean(raw?.hurry),
+      endless: Boolean(raw?.endless),
+      curse: Math.max(0, Math.min(5, Math.floor(Number(raw?.curse) || 0))),
+    };
+  }
+
+  function writeModifiers(next) {
+    const clean = {
+      hyper: Boolean(next?.hyper),
+      hurry: Boolean(next?.hurry),
+      endless: Boolean(next?.endless),
+      curse: Math.max(0, Math.min(5, Math.floor(Number(next?.curse) || 0))),
+    };
+    if (typeof onChangeModifiers === 'function') {
+      onChangeModifiers(clean);
+    } else if (save) {
+      save.modifiers = clean;
+      writeSave(save);
+    }
+    renderModifiers();
+  }
+
+  function renderModifiers() {
+    const summaryEl = $('mods-summary');
+    const bodyEl = $('mods-body');
+    if (!summaryEl && !bodyEl) return;
+    const m = readModifiers();
+    const activeCount = (m.hyper ? 1 : 0) + (m.hurry ? 1 : 0) + (m.endless ? 1 : 0) + (m.curse > 0 ? 1 : 0);
+    if (summaryEl) {
+      summaryEl.textContent = activeCount > 0 ? `تغییر‌دهنده‌های دست (${fmt(activeCount)} فعال)` : 'تغییر‌دهنده‌های دست (اختیاری)';
+      summaryEl.classList?.toggle?.('has-active', activeCount > 0);
+    }
+    if (!bodyEl) return;
+    const toggles = [
+      ['hyper', 'تندرو', 'سرعت ×۱٫۲۵ و ۵۰٪ سکه‌ی بیشتر'],
+      ['hurry', 'شتاب‌زده', 'دست ۵ دقیقه‌ای با سرعت ۲×'],
+      ['endless', 'بی‌پایان', 'ادامه پس از باس دقیقه‌ی ۱۰'],
+    ];
+    bodyEl.innerHTML = `${toggles
+      .map(
+        ([id, name, desc]) =>
+          `<button type="button" class="mod-toggle" role="switch" data-mod-toggle="${id}" aria-checked="${m[id] ? 'true' : 'false'}"><span class="mod-toggle-info"><strong>${name}</strong><span>${desc}</span></span><span class="mod-pill">${m[id] ? 'روشن' : 'خاموش'}</span></button>`
+      )
+      .join('')}
+      <div class="mod-curse-row">
+        <div class="mod-toggle-info">
+          <strong>نفرین اهریمنی</strong>
+          <span>+۱۰٪ سختی / +۱۲٪ امتیاز و سکه به ازای هر سطح</span>
+        </div>
+        <div class="mod-stepper" role="group" aria-label="سطح نفرین اهریمنی">
+          <button type="button" id="btn-curse-dec" class="btn small mod-step-btn" aria-label="کاهش نفرین" ${m.curse <= 0 ? 'disabled' : ''}>-</button>
+          <strong id="mods-curse-val" class="mod-curse-val">${fmt(m.curse)}</strong>
+          <button type="button" id="btn-curse-inc" class="btn small mod-step-btn" aria-label="افزایش نفرین" ${m.curse >= 5 ? 'disabled' : ''}>+</button>
+        </div>
+      </div>
+      <p class="mod-note">این تغییرات در چالش روزانه اعمال نمی‌شوند.</p>`;
+    bodyEl.querySelectorAll?.('[data-mod-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-mod-toggle');
+        if (!key) return;
+        const cur = readModifiers();
+        writeModifiers({ ...cur, [key]: !cur[key] });
+      });
+    });
+    const decBtn = $('btn-curse-dec');
+    if (decBtn) {
+      decBtn.onclick = () => {
+        const cur = readModifiers();
+        if (cur.curse > 0) writeModifiers({ ...cur, curse: cur.curse - 1 });
+      };
+    }
+    const incBtn = $('btn-curse-inc');
+    if (incBtn) {
+      incBtn.onclick = () => {
+        const cur = readModifiers();
+        if (cur.curse < 5) writeModifiers({ ...cur, curse: cur.curse + 1 });
+      };
+    }
   }
 
   function renderHeroPicker() {
@@ -943,6 +1038,13 @@ export function createUI({
 
     const paintChoices = () => {
       startGraceWindow();
+      const subEl = $('levelup-sub');
+      if (subEl) {
+        subEl.textContent = currentChoices.length >= 4
+          ? 'یکی را انتخاب کن (کلیدهای ۱ تا ۴)'
+          : 'یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)';
+      }
+      box.classList?.toggle?.('is-four', currentChoices.length >= 4);
       box.innerHTML = '';
       pickFns = [];
       currentChoices.forEach((c, i) => {
@@ -1098,13 +1200,13 @@ export function createUI({
         return;
       }
       if (e.repeat) {
-        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3') {
+        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
           e.preventDefault?.();
         }
         return;
       }
       if (inGrace()) {
-        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3') {
+        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
           e.preventDefault?.();
         }
         return;
@@ -1117,7 +1219,7 @@ export function createUI({
         e.preventDefault?.();
         return;
       }
-      const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
+      const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : e.key === '4' ? 3 : -1;
       if (idx >= 0 && pickFns[idx]) {
         e.preventDefault?.();
         pickFns[idx](e);
@@ -1439,11 +1541,238 @@ export function createUI({
     });
   }
 
-  function showPause(paused) {
+  function clearArcanaGrace() {
+    if (arcanaGraceTimer !== null) {
+      clearTimeout(arcanaGraceTimer);
+      arcanaGraceTimer = null;
+    }
+  }
+
+  function clearArcanaKeys() {
+    if (arcanaKeyHandler) {
+      window.removeEventListener?.('keydown', arcanaKeyHandler);
+      arcanaKeyHandler = null;
+    }
+    if (arcanaKeyupHandler) {
+      window.removeEventListener?.('keyup', arcanaKeyupHandler);
+      arcanaKeyupHandler = null;
+    }
+  }
+
+  function cancelArcana() {
+    arcanaSession++;
+    clearArcanaGrace();
+    clearArcanaKeys();
+    const modal = $('modal-arcana');
+    if (modal) {
+      modal.hidden = true;
+      modal.classList?.remove?.('active');
+    }
+    $('arcana-choices')?.classList?.remove?.('is-grace');
+    const resolve = arcanaResolve;
+    arcanaResolve = null;
+    prevFocusBeforeModal?.focus?.();
+    prevFocusBeforeModal = null;
+    resolve?.(null);
+  }
+
+  function chooseArcana(cards, opts = {}) {
+    if (arcanaResolve) cancelArcana();
+    showPause(false);
+    const list = Array.isArray(cards) ? cards : [];
+    const modal = $('modal-arcana');
+    const box = $('arcana-choices');
+    if (!modal || !box || !list.length) return Promise.resolve(null);
+
+    const sid = ++arcanaSession;
+    prevFocusBeforeModal = document.activeElement || null;
+    modal.hidden = false;
+    modal.classList?.add?.('active');
+    const iconEl = $('arcana-icon');
+    if (iconEl) iconEl.innerHTML = scrollSvg(20);
+
+    const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
+    const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 400 : 0);
+    const requirePointerDown = typeof opts?.requirePointerDown === 'boolean' ? opts.requirePointerDown : (isBrowser || graceMs > 0);
+    const openedAt = Date.now();
+    let trustedKeyPick = false;
+    const pickFns = [];
+
+    clearArcanaGrace();
+    if (graceMs > 0) {
+      box.classList?.add?.('is-grace');
+      arcanaGraceTimer = setTimeout(() => {
+        arcanaGraceTimer = null;
+        if (sid === arcanaSession) box.classList?.remove?.('is-grace');
+      }, graceMs);
+    } else {
+      box.classList?.remove?.('is-grace');
+    }
+
+    const inGrace = () => graceMs > 0 && Date.now() - openedAt < graceMs;
+
+    return new Promise((resolve) => {
+      arcanaResolve = resolve;
+      const finishPick = (i) => {
+        if (sid !== arcanaSession || modal.hidden) return;
+        const chosen = list[i] ?? null;
+        arcanaSession++;
+        clearArcanaGrace();
+        clearArcanaKeys();
+        modal.hidden = true;
+        modal.classList?.remove?.('active');
+        box.classList?.remove?.('is-grace');
+        const done = arcanaResolve;
+        arcanaResolve = null;
+        prevFocusBeforeModal?.focus?.();
+        prevFocusBeforeModal = null;
+        done?.(chosen);
+      };
+
+      box.innerHTML = '';
+      list.forEach((c, i) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'choice arcana';
+        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · برگ کهن</span><strong>${c.name || c.id}</strong><span>${c.desc || ''}</span>`;
+        let picked = false;
+        let armed = false;
+        let lastPointerUp = 0;
+        const pick = (e) => {
+          if (picked || sid !== arcanaSession || inGrace()) return;
+          picked = true;
+          e?.preventDefault?.();
+          finishPick(i);
+        };
+        pickFns.push(pick);
+        el.addEventListener('pointerdown', (e) => {
+          if (sid !== arcanaSession || inGrace() || (e?.pointerType === 'mouse' && e.button !== 0)) {
+            armed = false;
+            return;
+          }
+          armed = true;
+        });
+        el.addEventListener('pointerleave', () => { armed = false; });
+        el.addEventListener('pointercancel', () => { armed = false; });
+        el.addEventListener('pointerup', (e) => {
+          if (inGrace() || (e?.pointerType === 'mouse' && e.button !== 0)) {
+            armed = false;
+            e?.preventDefault?.();
+            return;
+          }
+          if (requirePointerDown && !armed) {
+            e?.preventDefault?.();
+            return;
+          }
+          armed = false;
+          lastPointerUp = Date.now();
+          pick(e);
+        });
+        el.addEventListener('click', (e) => {
+          if (inGrace()) {
+            e?.preventDefault?.();
+            return;
+          }
+          if (lastPointerUp && Date.now() - lastPointerUp < 450) return;
+          if (requirePointerDown && e?.isTrusted === true) {
+            if (e.detail === 0 && !trustedKeyPick) {
+              e?.preventDefault?.();
+              return;
+            }
+            if (e.detail > 0) {
+              e?.preventDefault?.();
+              return;
+            }
+          }
+          trustedKeyPick = false;
+          pick(e);
+        });
+        box.appendChild(el);
+      });
+      box.children[0]?.focus?.();
+
+      const isMoveOrSpace = (e) => {
+        const code = e.code || '';
+        const key = e.key || '';
+        return (
+          code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' ||
+          code === 'Space' || key === ' ' ||
+          code.startsWith('Arrow') || key.startsWith('Arrow')
+        );
+      };
+      clearArcanaKeys();
+      arcanaKeyHandler = (e) => {
+        if (sid !== arcanaSession || modal.hidden) return;
+        if (e.key === 'Tab') {
+          trapFocus(e, modal);
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault?.();
+          box.children[0]?.focus?.();
+          return;
+        }
+        if (e.repeat || inGrace()) {
+          if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3') {
+            e.preventDefault?.();
+          }
+          return;
+        }
+        if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
+          trustedKeyPick = true;
+          return;
+        }
+        if (isMoveOrSpace(e)) {
+          e.preventDefault?.();
+          return;
+        }
+        const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
+        if (idx >= 0 && pickFns[idx]) {
+          e.preventDefault?.();
+          pickFns[idx](e);
+        }
+      };
+      arcanaKeyupHandler = (e) => {
+        if (sid !== arcanaSession || modal.hidden) return;
+        if ((e.code === 'Space' || e.key === ' ') && !trustedKeyPick) e.preventDefault?.();
+      };
+      window.addEventListener?.('keydown', arcanaKeyHandler);
+      window.addEventListener?.('keyup', arcanaKeyupHandler);
+    });
+  }
+
+  function renderPauseArcana(list = activeArcana) {
+    const box = $('pause-arcana');
+    if (!box) return;
+    const items = Array.isArray(list) ? list.filter((a) => a && (a.name || a.id)) : [];
+    if (!items.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = `<div class="pause-arcana-title">${scrollSvg(14)}<span>متون شاهنامه فعال</span></div><div class="pause-arcana-list">${items
+      .map((a) => `<span class="pause-arcana-chip"><strong>${a.name || a.id}</strong>${a.desc ? `<span>${a.desc}</span>` : ''}</span>`)
+      .join('')}</div>`;
+  }
+
+  function setActiveArcana(list) {
+    activeArcana = Array.isArray(list) ? list : [];
+    renderPauseArcana(activeArcana);
+  }
+
+  function showPause(paused, arcanaList) {
+    if (Array.isArray(arcanaList)) activeArcana = arcanaList;
     const el = $('modal-pause');
     if (!el) return;
     const isPaused = Boolean(paused);
-    if (isPaused && ($('modal-levelup')?.classList?.contains('active') || $('modal-chest')?.classList?.contains('active'))) return;
+    if (
+      isPaused &&
+      ($('modal-levelup')?.classList?.contains('active') ||
+        $('modal-chest')?.classList?.contains('active') ||
+        $('modal-arcana')?.classList?.contains('active'))
+    ) return;
+    if (isPaused) renderPauseArcana(activeArcana);
     const wasOpen = !el.hidden;
     el.hidden = !isPaused;
     el.classList.toggle('hidden', !isPaused);
@@ -1491,6 +1820,7 @@ export function createUI({
     // happen synchronously and atomically inside commitRunResult() before any timer.
     cancelChoose();
     cancelChest();
+    cancelArcana();
     showPause(false);
     showBossWarning('', false);
     hideBossHud();
@@ -1685,5 +2015,5 @@ export function createUI({
     registerServiceWorker();
   }
 
-  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showChest, cancelChest, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
+  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showChest, cancelChest, chooseArcana, cancelArcana, setActiveArcana, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
 }

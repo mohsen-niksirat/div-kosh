@@ -7,6 +7,7 @@ import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.
 import { rollChestReward, applyChestReward } from './game/chests.js';
 import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner } from './game/hero.js';
 import { isHeroUnlocked as checkHeroUnlocked, isStageUnlocked as checkStageUnlocked } from './game/achievements.js';
+import { rollArcanaChoices, applyArcana, emptyModifiers, normalizeModifiers } from './game/arcana.js';
 import { createRenderer } from './render/canvas.js';
 import { createPostFX } from './render/postfx.js';
 import { createCamera, updateCamera } from './render/camera.js';
@@ -72,6 +73,7 @@ const INDEX = [
   'stages/damavand.json',
   'stages/mazandaran.json',
   'achievements.json',
+  'arcana.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
@@ -122,7 +124,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -204,6 +206,7 @@ async function main(data) {
       run.paused = false;
       run.levelingUp = false;
       run.chestOpen = false;
+      run.arcanaOpen = false;
       run.pauseAfterLevelUp = false;
       run.loop?.stop?.();
       run.loop = null;
@@ -212,6 +215,7 @@ async function main(data) {
     keys.clear();
     ui.cancelChoose?.();
     ui.cancelChest?.();
+    ui.cancelArcana?.();
     ui.showPause?.(false);
     ui.showBossWarning?.('', false);
     if (hidePostfx && postfxCanvas) postfxCanvas.hidden = true;
@@ -243,7 +247,7 @@ async function main(data) {
       run.paused = false;
       run.pauseAfterLevelUp = false;
       ui.showPause?.(false);
-      if (run.loop && !run.levelingUp && !run.chestOpen && !run.ended && !run.abandoned && run.world && !run.world.over) {
+      if (run.loop && !run.levelingUp && !run.chestOpen && !run.arcanaOpen && !run.ended && !run.abandoned && run.world && !run.world.over) {
         sfx.setPaused?.(false);
         run.loop.resume();
       }
@@ -257,6 +261,7 @@ async function main(data) {
       run.world.over ||
       run.levelingUp ||
       run.chestOpen ||
+      run.arcanaOpen ||
       !run.loop ||
       nav.current() !== 'game'
     ) {
@@ -264,14 +269,24 @@ async function main(data) {
     }
     const modal = document.getElementById('modal-levelup');
     const chestModal = document.getElementById('modal-chest');
-    if (modal?.classList.contains('active') || (chestModal && !chestModal.hidden)) return;
+    const arcanaModal = document.getElementById('modal-arcana');
+    if (
+      modal?.classList.contains('active') ||
+      (chestModal && !chestModal.hidden) ||
+      (arcanaModal && !arcanaModal.hidden)
+    ) {
+      return;
+    }
     run.paused = typeof force === 'boolean' ? force : !run.paused;
     if (run.paused) {
       run.loop.pause();
       pointer.reset?.();
       keys.clear();
       sfx.setPaused?.(true);
-      ui.showPause?.(true);
+      const activeArcana = (run.world.arcana || [])
+        .map((id) => data.arcana?.find((a) => a.id === id))
+        .filter(Boolean);
+      ui.showPause?.(true, activeArcana);
     } else {
       run.pauseAfterLevelUp = false;
       ui.showPause?.(false);
@@ -314,6 +329,12 @@ async function main(data) {
       if (!isStageOpen(id)) return;
       stageId = id;
       saveStageId(id);
+      ui.renderHome();
+    },
+    getModifiers: () => save.modifiers || emptyModifiers(),
+    onChangeModifiers: (next) => {
+      save.modifiers = normalizeModifiers(next);
+      writeSave(save);
       ui.renderHome();
     },
     onSelectHero: (id) => {
@@ -375,7 +396,17 @@ async function main(data) {
       const run = activeRun;
       const modal = document.getElementById('modal-levelup');
       const chestModal = document.getElementById('modal-chest');
-      if (modal?.classList.contains('active') || (chestModal && !chestModal.hidden) || run?.levelingUp || run?.chestOpen) return;
+      const arcanaModal = document.getElementById('modal-arcana');
+      if (
+        modal?.classList.contains('active') ||
+        (chestModal && !chestModal.hidden) ||
+        (arcanaModal && !arcanaModal.hidden) ||
+        run?.levelingUp ||
+        run?.chestOpen ||
+        run?.arcanaOpen
+      ) {
+        return;
+      }
       if (!run || run.abandoned || run.ended || !run.world || run.world.over || nav.current() !== 'game') return;
       e.preventDefault();
       togglePause();
@@ -480,6 +511,8 @@ async function main(data) {
       rerolls: runOpts.rerolls,
       seed: runSeed,
       stage: selectedStage,
+      arcanaEnabled: runMode !== 'daily',
+      modifiers: runMode === 'daily' ? emptyModifiers() : save.modifiers,
     });
     const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
     run.seed = runSeed;
@@ -519,11 +552,13 @@ async function main(data) {
         if (
           !run.levelingUp &&
           !run.chestOpen &&
-          (run.world.pendingLevelUps > 0 || run.world.pendingChests > 0) &&
+          !run.arcanaOpen &&
+          (run.world.pendingLevelUps > 0 || run.world.pendingChests > 0 || run.world.pendingArcana > 0) &&
           !run.world.over
         ) {
-          run.levelingUp = run.world.pendingLevelUps > 0;
-          run.chestOpen = !run.levelingUp && run.world.pendingChests > 0;
+          run.arcanaOpen = run.world.pendingArcana > 0;
+          run.levelingUp = !run.arcanaOpen && run.world.pendingLevelUps > 0;
+          run.chestOpen = !run.arcanaOpen && !run.levelingUp && run.world.pendingChests > 0;
           pointer.reset?.();
           keys.clear();
           run.loop?.pause?.();
@@ -536,9 +571,24 @@ async function main(data) {
                 !run.ended &&
                 run.world &&
                 !run.world.over &&
-                (run.world.pendingLevelUps > 0 || run.world.pendingChests > 0)
+                (run.world.pendingLevelUps > 0 || run.world.pendingChests > 0 || run.world.pendingArcana > 0)
               ) {
-                if (run.world.pendingLevelUps > 0) {
+                if (run.world.pendingArcana > 0) {
+                  run.arcanaOpen = true;
+                  run.levelingUp = false;
+                  run.chestOpen = false;
+                  const arcCards = rollArcanaChoices(run.world, data, 3);
+                  if (!arcCards.length || typeof ui.chooseArcana !== 'function') {
+                    run.world.pendingArcana = 0;
+                    continue;
+                  }
+                  if (audioOn) sfx.evolution?.();
+                  const picked = await ui.chooseArcana(arcCards);
+                  if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
+                  if (!picked) break;
+                  applyArcana(run.world, picked.id);
+                } else if (run.world.pendingLevelUps > 0) {
+                  run.arcanaOpen = false;
                   run.levelingUp = true;
                   run.chestOpen = false;
                   if (audioOn) sfx.levelup();
@@ -559,6 +609,7 @@ async function main(data) {
                   if (!choice) break;
                   applyChoice(run.world, choice, data);
                 } else if (run.world.pendingChests > 0) {
+                  run.arcanaOpen = false;
                   run.levelingUp = false;
                   run.chestOpen = true;
                   const metaEntry = run.world.pendingChestQueue?.[0] || {};
@@ -572,6 +623,7 @@ async function main(data) {
             } finally {
               pointer.reset?.();
               keys.clear();
+              run.arcanaOpen = false;
               run.levelingUp = false;
               run.chestOpen = false;
               if (activeRun === run && !run.abandoned && !run.ended && run.world && !run.world.over) {
@@ -580,7 +632,10 @@ async function main(data) {
                   run.paused = true;
                   run.loop?.pause?.();
                   sfx.setPaused?.(true);
-                  ui.showPause?.(true);
+                  const activeArcana = (run.world.arcana || [])
+                    .map((id) => data.arcana?.find((a) => a.id === id))
+                    .filter(Boolean);
+                  ui.showPause?.(true, activeArcana);
                 } else if (run.loop) {
                   sfx.setPaused?.(false);
                   run.loop.resume();
@@ -690,6 +745,7 @@ async function main(data) {
     run.loop = null;
     ui.cancelChoose?.();
     ui.cancelChest?.();
+    ui.cancelArcana?.();
     ui.showBossWarning?.('', false);
     sfx.setInGame?.(false);
     sfx.setPaused?.(false);

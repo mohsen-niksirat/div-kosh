@@ -1,0 +1,45 @@
+// Pure DOM-free Shahnameh Arcana (متون شاهنامه) and stage modifiers (Phase E).
+
+export const ARCANA_TIMES = Object.freeze([0, 240, 480]);
+
+export function emptyModifiers() {
+  return { hyper: false, hurry: false, endless: false, curse: 0 };
+}
+
+export function normalizeModifiers(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const rawCurse = Number(src.curse);
+  const curse = Number.isFinite(rawCurse) ? Math.max(0, Math.min(5, Math.floor(rawCurse))) : 0;
+  return {
+    hyper: src.hyper === true,
+    hurry: src.hurry === true,
+    endless: src.endless === true,
+    curse,
+  };
+}
+
+export function hasArcana(world, id) {
+  return Boolean(id && Array.isArray(world?.arcana) && world.arcana.includes(id));
+}
+
+export function rollArcanaChoices(world, data, count = 3) {
+  const all = Array.isArray(data?.arcana) ? data.arcana : [];
+  const owned = new Set(Array.isArray(world?.arcana) ? world.arcana : []);
+  const pool = all.filter((c) => c && typeof c.id === 'string' && !owned.has(c.id));
+  const rnd = world?.rng || Math.random;
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, Math.max(0, count));
+}
+
+export function applyArcana(world, id) {
+  if (!world || typeof id !== 'string' || !id) return false;
+  const list = (world.arcana ||= []);
+  if (list.includes(id)) return false;
+  list.push(id);
+  if ((world.pendingArcana || 0) > 0) world.pendingArcana--;
+  (world.events ||= []).push({ type: 'arcana', id });
+  return true;
+}

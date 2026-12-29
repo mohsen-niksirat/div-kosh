@@ -5,6 +5,7 @@
 // under 'divkosh.save.v1' is migrated losslessly on load.
 
 import { defaultStreak, cleanStreak, liveCurrent, dayKeyFromDate } from './time.js';
+import { emptyModifiers, normalizeModifiers } from '../game/arcana.js';
 
 const FORBIDDEN_META_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -90,6 +91,7 @@ const DEFAULT_SAVE = {
   streak: null, // filled with defaultStreak() below: a fresh object per save
   codex: { weapons: [], evolutions: [] },
   achievements: {},
+  modifiers: emptyModifiers(),
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -176,6 +178,7 @@ export function migrateSave(parsed) {
     streak: cleanStreak(src.streak),
     codex: cleanCodex(src.codex, cleanHistory(src.history)),
     achievements: sanitizeAchievements(src.achievements),
+    modifiers: normalizeModifiers(src.modifiers),
   };
   // keep legacy aggregate fields and personalBests consistent
   out.bestScore = out.personalBests.score;
@@ -307,6 +310,7 @@ export function loadSave() {
       evolutions: cleanIdList([...(a.codex?.evolutions || []), ...(b.codex?.evolutions || [])]),
     };
     merged.achievements = { ...b.achievements, ...a.achievements };
+    merged.modifiers = normalizeModifiers(current?.modifiers ?? legacy?.modifiers);
     const pbA = a.personalBests;
     const pbB = b.personalBests;
     merged.personalBests = {

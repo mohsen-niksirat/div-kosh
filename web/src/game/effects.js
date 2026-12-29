@@ -16,6 +16,7 @@ import {
   addDebris,
 } from './world.js';
 import { hurtHero } from './hero.js';
+import { hasArcana } from './arcana.js';
 
 const BULLET_BOUND = ARENA_RADIUS + 800;
 const MAX_TRAIL = 5;
@@ -68,8 +69,28 @@ export function updateBullets(world, dt, data) {
         const d = Math.hypot(dx, dy) || 1;
         const hx = p.x + (dx / d) * p.r;
         const hy = p.y + (dy / d) * p.r;
-        handleWorldBulletHit(world, b, 'pillar', hx, hy, Math.atan2(dy, dx));
-        hitSolid = true;
+        if (!b.hostile && hasArcana(world, 'band_simorgh') && (b.bouncesLeft ?? 1) > 0) {
+          const nx = dx / d;
+          const ny = dy / d;
+          const dot = b.vx * nx + b.vy * ny;
+          if (dot < 0) {
+            b.vx -= 2 * dot * nx;
+            b.vy -= 2 * dot * ny;
+          } else {
+            b.vx = -b.vx;
+            b.vy = -b.vy;
+          }
+          b.angle = Math.atan2(b.vy, b.vx);
+          b.x = p.x + nx * (hitR + 1.5);
+          b.y = p.y + ny * (hitR + 1.5);
+          b.bouncesLeft = 0;
+          b.hitSet?.clear?.();
+          addSparks(world, hx, hy, Math.atan2(ny, nx), 4, '#bae6fd', 0.85, 145);
+          emit(world, 'wallHit', { x: hx, y: hy, surface: 'pillar' });
+        } else {
+          handleWorldBulletHit(world, b, 'pillar', hx, hy, Math.atan2(dy, dx));
+          hitSolid = true;
+        }
         break;
       }
     }
@@ -80,6 +101,26 @@ export function updateBullets(world, dt, data) {
     if (distOrigin >= ARENA_RADIUS) {
       const ux = b.x / distOrigin;
       const uy = b.y / distOrigin;
+      if (!b.hostile && hasArcana(world, 'band_simorgh') && (b.bouncesLeft ?? 1) > 0) {
+        const nx = -ux;
+        const ny = -uy;
+        const dot = b.vx * nx + b.vy * ny;
+        if (dot < 0) {
+          b.vx -= 2 * dot * nx;
+          b.vy -= 2 * dot * ny;
+        } else {
+          b.vx = -b.vx;
+          b.vy = -b.vy;
+        }
+        b.angle = Math.atan2(b.vy, b.vx);
+        b.x = ux * (ARENA_RADIUS - 2.5);
+        b.y = uy * (ARENA_RADIUS - 2.5);
+        b.bouncesLeft = 0;
+        b.hitSet?.clear?.();
+        addSparks(world, ux * ARENA_RADIUS, uy * ARENA_RADIUS, Math.atan2(ny, nx), 4, '#bae6fd', 0.85, 145);
+        emit(world, 'wallHit', { x: ux * ARENA_RADIUS, y: uy * ARENA_RADIUS, surface: 'wall' });
+        continue;
+      }
       handleWorldBulletHit(world, b, 'wall', ux * ARENA_RADIUS, uy * ARENA_RADIUS, Math.atan2(-uy, -ux));
       continue;
     }
@@ -151,11 +192,15 @@ export function updatePickups(world, dt, data) {
         gainXp(world, p.value, data);
         emit(world, 'pickup', { kind: 'xp' });
       } else if (p.kind === 'coin') {
-        world.coins += p.value;
+        const coinMult = (world.modifiers?.hyper ? 1.5 : 1) * (1 + 0.12 * (Number(world.modifiers?.curse) || 0));
+        const val = Math.round(p.value * coinMult);
+        world.coins += val;
         emit(world, 'pickup', { kind: 'coin' });
-        world.floaters.push({ x: p.x, y: p.y, text: `+${p.value} سکه`, t: 0, color: '#fbbf24' });
+        world.floaters.push({ x: p.x, y: p.y, text: `+${val} سکه`, t: 0, color: '#fbbf24' });
       } else if (p.kind === 'gold') {
-        const bonus = Number(p.value) || data?.drops?.gold?.coins || 30;
+        const baseBonus = Number(p.value) || data?.drops?.gold?.coins || 30;
+        const coinMult = (world.modifiers?.hyper ? 1.5 : 1) * (1 + 0.12 * (Number(world.modifiers?.curse) || 0));
+        const bonus = Math.round(baseBonus * coinMult);
         world.coins += bonus;
         emit(world, 'gold', { amount: bonus });
         world.floaters.push({ x: p.x, y: p.y - 6, text: `+${bonus} سکه`, t: 0, color: '#f5c15d' });
@@ -163,6 +208,17 @@ export function updatePickups(world, dt, data) {
         const val = Number(p.value) || data?.drops?.heal?.healFraction || 0.25;
         const healAmt = val > 0 && val <= 1 ? Math.round(h.maxHp * val) : Math.round(val);
         h.hp = Math.min(h.maxHp, h.hp + healAmt);
+        if (hasArcana(world, 'atash_siavash')) {
+          const ringR = 85;
+          world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.3, t: 0, color: '#f97316', r: ringR * 0.42, ring: true });
+          for (const e of world.enemies) {
+            if (e.dead) continue;
+            const reach = ringR + e.r;
+            if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
+              damageEnemy(world, e, 30, data, h.x, h.y, 90, { weight: 0.9 });
+            }
+          }
+        }
         emit(world, 'heal', { amount: healAmt });
         world.floaters.push({ x: p.x, y: p.y - 6, text: `+${healAmt} جان`, t: 0, color: '#4ade80' });
       } else if (p.kind === 'magnet') {
@@ -201,7 +257,8 @@ export function updatePickups(world, dt, data) {
 
 export function gainXp(world, value, data) {
   const h = world.hero;
-  const scaled = value * (heroMods(world, data).growth || 1);
+  const curseXp = 1 + 0.12 * (Number(world.modifiers?.curse) || 0);
+  const scaled = value * (heroMods(world, data).growth || 1) * curseXp;
   h.xp += scaled;
   const table = data.upgrades.xpToLevel;
   while (h.xp >= h.xpNext) {
@@ -210,6 +267,14 @@ export function gainXp(world, value, data) {
     const next = table[Math.min(h.level - 1, table.length - 1)];
     h.xpNext = next;
     world.pendingLevelUps++;
+    if (h.level % 5 === 0 && hasArcana(world, 'pand_zal')) {
+      const rnd = world.rng || Math.random;
+      const keys = ['damage', 'range', 'cooldown'];
+      const pick = keys[Math.floor(rnd() * keys.length)];
+      world.pandBonuses ||= { damage: 0, range: 0, cooldown: 0 };
+      world.pandBonuses[pick] = (world.pandBonuses[pick] || 0) + 0.04;
+      world.floaters.push({ x: h.x, y: h.y - h.r - 12, text: 'پند زال +۴٪', t: 0, color: '#f5c15d' });
+    }
   }
 }
 

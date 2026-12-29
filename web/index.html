@@ -77,6 +77,10 @@
           <h2 class="section-title">انتخاب پهلوان</h2>
           <div id="hero-picker" class="hero-picker" role="radiogroup" aria-label="انتخاب پهلوان"></div>
           <div id="stage-picker" class="stage-picker" role="radiogroup" aria-label="انتخاب خوان"></div>
+          <details id="mods-details" class="mods-details">
+            <summary id="mods-summary" class="mods-summary">تغییر‌دهنده‌های دست (اختیاری)</summary>
+            <div id="mods-body" class="mods-body"></div>
+          </details>
           <div class="play-actions">
             <button type="button" id="btn-play" class="btn primary big">شروع نبرد</button>
             <button type="button" id="btn-daily" class="btn big daily-btn">چالش روزانه</button>
@@ -159,7 +163,7 @@
       <div id="modal-levelup" class="modal" role="dialog" aria-modal="true" aria-labelledby="levelup-title">
         <div class="levelup-card">
           <h2 id="levelup-title">ارتقا</h2>
-          <p>یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)</p>
+          <p id="levelup-sub">یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)</p>
           <p id="levelup-queue" class="levelup-queue" role="status" aria-live="polite" hidden></p>
           <div id="levelup-choices" class="choices"></div>
           <button type="button" id="btn-reroll" class="btn small btn-reroll" hidden>تعویض انتخاب‌ها</button>
@@ -179,10 +183,21 @@
           </div>
         </div>
       </div>
+      <div id="modal-arcana" class="modal modal-arcana" role="dialog" aria-modal="true" aria-labelledby="arcana-title" hidden>
+        <div class="chest-card arcana-card">
+          <div class="chest-head">
+            <span id="arcana-icon" class="chest-icon" aria-hidden="true"></span>
+            <h2 id="arcana-title">متون شاهنامه</h2>
+          </div>
+          <p class="arcana-sub">یکی از ۳ برگ کهن را برگزین</p>
+          <div id="arcana-choices" class="choices"></div>
+        </div>
+      </div>
       <div id="modal-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
         <div class="pause-card">
           <h2 id="pause-title">توقف بازی</h2>
           <p class="pause-sub">نبرد متوقف شده است</p>
+          <div id="pause-arcana" class="pause-arcana" hidden></div>
           <div class="pause-actions">
             <button type="button" id="btn-resume" class="btn primary big">ادامه</button>
             <button type="button" id="btn-pause-restart" class="btn big">شروع دوباره</button>

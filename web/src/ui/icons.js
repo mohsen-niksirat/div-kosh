@@ -84,3 +84,8 @@ export function treeSvg(size = 16) {
 export function trophySvg(size = 16) {
   return `<svg class="ico ico-trophy" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M4.2 2.2h7.6v4.1c0 2.2-1.6 3.9-3.8 3.9S4.2 8.5 4.2 6.3z" fill="#f5c15d" stroke="#7d4f0a" stroke-width="0.95" stroke-linejoin="round"/><path d="M4.2 3.4H2.6c0 2 .6 3.1 1.8 3.3M11.8 3.4h1.6c0 2-.6 3.1-1.8 3.3" fill="none" stroke="#e5a43a" stroke-width="1.1" stroke-linecap="round"/><path d="M8 10.2v2.4M5.4 13.6h5.2" stroke="#e5a43a" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 }
+
+/** Illuminated Shahnameh scroll emblem for Arcana cards. */
+export function scrollSvg(size = 16) {
+  return `<svg class="ico ico-scroll" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M4 2.5h8.2c.8 0 1.3.6 1.3 1.4v7.6c0 .8-.5 1.4-1.3 1.4H4.2" fill="#221c29" stroke="#f5c15d" stroke-width="1.1" stroke-linejoin="round"/><path d="M3.2 2.5c-.7 0-1.2.6-1.2 1.3v8.4c0 .8.6 1.4 1.3 1.4s1.3-.6 1.3-1.4V3.8c0-.7-.6-1.3-1.4-1.3z" fill="#e5a43a" stroke="#7d4f0a" stroke-width="0.9"/><path d="M6.4 5.6h5M6.4 8h4.6M6.4 10.4h3.2" stroke="#efe6d5" stroke-width="0.95" stroke-linecap="round"/></svg>`;
+}
