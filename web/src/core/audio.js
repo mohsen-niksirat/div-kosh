@@ -380,6 +380,14 @@ export const sfx = {
     tone(783.99, 0.16, { type: 'triangle', gain: 0.055, delay: 0.11 });
     tone(880.0, 0.26, { type: 'triangle', gain: 0.06, delay: 0.22 });
   },
+  evolution() {
+    if (!canPlay()) return;
+    // 3-note rising harmonic gold chord scheduled on ctx.currentTime (zero setTimeout).
+    tone(440.0, 0.42, { type: 'triangle', gain: 0.065, delay: 0.0 });
+    tone(554.37, 0.46, { type: 'triangle', gain: 0.06, delay: 0.09 });
+    tone(659.25, 0.56, { type: 'triangle', gain: 0.07, delay: 0.18 });
+    tone(880.0, 0.62, { type: 'sine', gain: 0.05, delay: 0.22 });
+  },
   pickup() {
     if (!allowThrottled('pickup', 0.08)) return;
     tone(vary(880, 0.08), 0.07, { type: 'sine', gain: 0.032, slide: 290 });

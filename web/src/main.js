@@ -50,6 +50,7 @@ const INDEX = [
   'meta.json',
   'daily.json',
   'shop.json',
+  'evolutions.json',
   'heroes/gordafarid.json',
 ];
 
@@ -84,7 +85,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -536,6 +537,9 @@ async function main(data) {
           } else if (ev.type === 'finisher') {
             if (ev.boss || ev.heavy) shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, ev.boss ? 1.35 : 0.45);
             if (audioOn) sfx.finisher?.(Boolean(ev.boss));
+          } else if (ev.type === 'evolution') {
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 1.15);
+            if (audioOn) sfx.evolution?.();
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield') {
             run.world.hitstop = Math.max(run.world.hitstop || 0, 0.035);
             shockAtWorld(run.world.hero.x, run.world.hero.y, 1.0);

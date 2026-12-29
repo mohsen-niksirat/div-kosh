@@ -6,7 +6,7 @@ import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust } from './effects.js';
-import { emit, addWeapon, ARENA_RADIUS, resolveWorldBounds } from './world.js';
+import { emit, addWeapon, burst, ARENA_RADIUS, resolveWorldBounds } from './world.js';
 
 export { ARENA_RADIUS };
 
@@ -91,10 +91,33 @@ export function applyPassive(world, id) {
   }
 }
 
+function evolutionList(data) {
+  const raw = data?.evolutions;
+  return Array.isArray(raw) ? raw : Array.isArray(raw?.evolutions) ? raw.evolutions : [];
+}
+
 /** Build the 3 offered choices for a level-up. */
 export function rollChoices(world, data, rng = world.rng || Math.random) {
   const h = world.hero;
   const pool = [];
+
+  // Eligible legendary evolutions take priority in slot 0.
+  const eligibleEvos = [];
+  for (const evo of evolutionList(data)) {
+    const w = h.weapons.find((it) => it.id === evo.weapon);
+    const def = data.weapons?.[evo.weapon];
+    if (!w || !def || w.evolved) continue;
+    if (w.level >= def.maxLevel && (h.passives[evo.passive] || 0) >= 1) {
+      eligibleEvos.push({
+        type: 'evolution',
+        id: evo.id,
+        weaponId: evo.weapon,
+        name: evo.name,
+        desc: evo.desc,
+        weight: 99,
+      });
+    }
+  }
 
   for (const w of h.weapons) {
     const def = data.weapons[w.id];
@@ -116,11 +139,14 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     if (lv < p.maxLevel) pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1 });
   }
 
-  // Guarantee: until the hero holds 3 weapons, a level-up always offers a new weapon.
-  // (Otherwise a player can be stuck with one weapon if the weighted roll skips it.)
+  // Guarantee: prioritize an eligible evolution in slot 0; otherwise, until the
+  // hero holds 3 weapons, always offer a new weapon.
   const out = [];
   const copy = pool.slice();
-  if (h.weapons.length < 3 && newWeapons.length) {
+  if (eligibleEvos.length) {
+    out.push(eligibleEvos[0]);
+  }
+  if (out.length < 3 && h.weapons.length < 3 && newWeapons.length) {
     const pick = newWeapons[Math.floor(rng() * newWeapons.length)];
     out.push(pick);
     const idx = copy.indexOf(pick);
@@ -145,7 +171,20 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
 
 export function applyChoice(world, choice, data) {
   const h = world.hero;
-  if (choice.type === 'weapon') {
+  if (choice.type === 'evolution') {
+    const evo = evolutionList(data).find((it) => it.id === choice.id);
+    const w = evo ? h.weapons.find((it) => it.id === evo.weapon) : null;
+    if (evo && w && !w.evolved) {
+      w.evolved = true;
+      w.evolvedName = evo.name;
+      w.evo = { ...(evo.stats || {}) };
+      if (Number(w.evo.frontReduce) > 0) {
+        h.shieldFront = Math.max(h.shieldFront || 0, Number(w.evo.frontReduce));
+      }
+      burst(world, h.x, h.y, '#f5c15d', 24, 230);
+      emit(world, 'evolution', { id: evo.id, weaponId: evo.weapon, name: evo.name });
+    }
+  } else if (choice.type === 'weapon') {
     const w = h.weapons.find((w) => w.id === choice.id);
     if (w) w.level++;
   } else if (choice.type === 'new-weapon') {

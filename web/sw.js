@@ -1,6 +1,6 @@
 // Offline-first Service Worker for div-kosh.
 // CACHE_NAME and ASSETS are deterministically stamped by `npm run sw:bump` (scripts/sw-bump.mjs).
-const CACHE_NAME = 'divkosh-e9fafb9ec765';
+const CACHE_NAME = 'divkosh-4d166d1293d7';
 const ASSETS = [
   './',
   './data/bosses/akvan.json',
@@ -12,6 +12,7 @@ const ASSETS = [
   './data/enemies/div_light.json',
   './data/enemies/div_shield.json',
   './data/enemies/div_stalker.json',
+  './data/evolutions.json',
   './data/heroes/gordafarid.json',
   './data/heroes/rostam.json',
   './data/heroes/sohrab.json',
@@ -70,9 +71,13 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()),
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -95,35 +100,27 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/api/')) return;
 
-  // HTML navigations: network-first with cached fallback for offline launch.
-  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html'))),
-    );
-    return;
-  }
-
-  // Static assets: stale-while-revalidate for fast offline-first startup.
+  // Atomic versioned snapshot: serve HTML navigations and static ASSETS cache-first
+  // from CACHE_NAME so HTML and JS/CSS/JSON never mix across versions.
+  const isNav = req.mode === 'navigate' || url.pathname.endsWith('.html');
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const fresh = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req).then((cached) => {
+        if (cached) return cached;
+        if (isNav) {
+          return cache.match('./index.html').then((shell) => {
+            if (shell) return shell;
+            return fetch(req).then((res) => {
+              if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+              return res;
+            });
+          });
+        }
+        return fetch(req).then((res) => {
+          if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
           return res;
-        })
-        .catch(() => cached);
-      return cached || fresh;
-    }),
+        });
+      }),
+    ),
   );
 });

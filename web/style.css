@@ -735,6 +735,12 @@ button:disabled { cursor: not-allowed; }
   white-space: nowrap;
 }
 .hud-weapon b { font-weight: 600; color: var(--accent-2); }
+.hud-weapon.evolved {
+  border-color: var(--accent-2);
+  background: rgba(229, 164, 58, 0.22);
+  color: #fff3d6;
+}
+.hud-weapon.evolved b { color: #ffe09a; }
 .hud-row {
   display: flex;
   justify-content: space-between;
@@ -749,6 +755,54 @@ button:disabled { cursor: not-allowed; }
 }
 .hud-row span { white-space: nowrap; }
 .hud-stat { display: inline-flex; align-items: center; gap: 4px; }
+
+/* active boss health bar */
+.boss-hud {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px 7px;
+  border-radius: 9px;
+  border: 1.5px solid var(--line-gold);
+  background: rgba(23, 19, 29, 0.92);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.boss-hud[hidden] { display: none; }
+.boss-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+#boss-hud-name { font-weight: 800; color: var(--accent-2); }
+#boss-hud-hp-text { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.boss-hud-bar {
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 193, 93, 0.35);
+  background: rgba(13, 11, 16, 0.92);
+}
+#boss-hud-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(270deg, #b83232, #e5a43a);
+  transition: width 0.12s linear;
+}
+.boss-hud.enraged {
+  border-color: var(--bad);
+  box-shadow: 0 0 14px rgba(217, 72, 72, 0.38), 0 6px 18px rgba(0, 0, 0, 0.48);
+  animation: bossEnrageGlow 0.8s ease-in-out infinite alternate;
+}
+.boss-hud.enraged #boss-hud-name { color: #ffb3b3; }
+.boss-hud.enraged #boss-hud-fill { background: linear-gradient(270deg, #d94848, #f5c15d); }
+@keyframes bossEnrageGlow {
+  from { border-color: var(--bad); }
+  to { border-color: var(--accent-2); }
+}
 
 /* pre-spawn boss warning banner */
 .boss-warning {
@@ -856,6 +910,19 @@ button:disabled { cursor: not-allowed; }
 .choice-kind { font-size: 11.5px; color: var(--accent-2); font-weight: 600; }
 .choice strong { font-size: 17px; color: var(--text); }
 .choice span:last-child { font-size: 13px; color: var(--muted); }
+.choice.evolution {
+  border-color: var(--accent-2);
+  background: linear-gradient(180deg, rgba(229, 164, 58, 0.2), rgba(34, 28, 41, 0.96));
+  box-shadow: inset 0 0 0 1px rgba(245, 193, 93, 0.28), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.choice.evolution .choice-kind { color: #ffe09a; font-weight: 800; }
+.choice.evolution strong { color: #fff3d6; }
+.choice.evolution span:last-child { color: #e2d5bf; }
+.choice.evolution:hover,
+.choice.evolution:focus-visible {
+  background: linear-gradient(180deg, rgba(229, 164, 58, 0.28), rgba(40, 32, 48, 0.98));
+  border-color: #ffe09a;
+}
 
 /* ---------- result ---------- */
 #screen-result { justify-content: center; }
@@ -940,6 +1007,12 @@ button:disabled { cursor: not-allowed; }
 .res-weapon span { color: var(--muted); }
 .res-weapon b { color: var(--accent-2); font-weight: 700; }
 .res-weapon.maxed { border-color: var(--line-gold); }
+.res-weapon.evolved {
+  border-color: var(--accent-2);
+  background: rgba(229, 164, 58, 0.2);
+  color: #fff3d6;
+}
+.res-weapon.evolved b { color: #ffe09a; }
 
 /* ---------- home panel containers (unified 480px width) ---------- */
 .records,
@@ -963,6 +1036,35 @@ button:disabled { cursor: not-allowed; }
   backdrop-filter: blur(4px);
 }
 .overlay[hidden] { display: none; }
+
+/* non-blocking service worker update prompt (solid basalt surface) */
+.sw-update-banner {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 24px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--accent-2);
+  background: rgba(23, 19, 29, 0.96);
+  color: var(--text);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+.sw-update-banner[hidden] { display: none; }
+#app:has(#screen-game.active) ~ .sw-update-banner {
+  left: max(12px, env(safe-area-inset-left));
+  transform: none;
+  width: min(360px, calc(100% - 108px));
+}
+.sw-update-text { font-size: 13px; font-weight: 600; color: var(--text); }
+#btn-sw-update { min-height: 44px; flex: 0 0 auto; white-space: nowrap; }
 .tutorial-card,
 .pause-card {
   width: min(400px, 100%);

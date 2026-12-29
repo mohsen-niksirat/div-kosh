@@ -60,6 +60,7 @@ export function createUI({
   let pauseKeyHandler = null;
   let prevFocusBeforeModal = null;
   let swRegistered = false;
+  let waitingSw = null;
   let postfxOn = Boolean(postfxEnabled);
   let postfxSupported = typeof onTogglePostFx === 'function';
   let lastChallengeUrl = '';
@@ -79,6 +80,24 @@ export function createUI({
     if (btn) btn.hidden = !postfxSupported;
   }
 
+  function showSwUpdateBanner(worker) {
+    const banner = $('sw-update-banner');
+    const btn = $('btn-sw-update');
+    if (!banner || !btn || !worker) return;
+    waitingSw = worker;
+    banner.hidden = false;
+    btn.disabled = false;
+    btn.onclick = () => {
+      if (!waitingSw) return;
+      btn.disabled = true;
+      try {
+        waitingSw.postMessage({ type: 'SKIP_WAITING' });
+      } catch {
+        btn.disabled = false;
+      }
+    };
+  }
+
   function registerServiceWorker() {
     if (swRegistered) return;
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -86,10 +105,38 @@ export function createUI({
     const allowed = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     if (!allowed) return;
     swRegistered = true;
+    const sw = navigator.serviceWorker;
+    let refreshing = false;
+    let hadController = Boolean(sw.controller);
     try {
-      Promise.resolve(navigator.serviceWorker.register('./sw.js')).catch(() => {
-        /* offline or test server without sw.js: keep running smoothly */
+      sw.addEventListener?.('controllerchange', () => {
+        if (!hadController) {
+          hadController = true;
+          return;
+        }
+        if (refreshing) return;
+        refreshing = true;
+        location.reload();
       });
+      Promise.resolve(sw.register('./sw.js'))
+        .then((reg) => {
+          if (!reg) return;
+          if (reg.waiting && sw.controller) {
+            showSwUpdateBanner(reg.waiting);
+          }
+          reg.addEventListener?.('updatefound', () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener?.('statechange', () => {
+              if (newWorker.state === 'installed' && sw.controller) {
+                showSwUpdateBanner(newWorker);
+              }
+            });
+          });
+        })
+        .catch(() => {
+          /* offline or test server without sw.js: keep running smoothly */
+        });
     } catch {
       /* ignore */
     }
@@ -240,9 +287,23 @@ export function createUI({
     btn.setAttribute('aria-label', save.sound ? 'قطع صدا' : 'روشن کردن صدا');
   }
 
+  function hideBossHud() {
+    const bossHud = $('boss-hud');
+    if (!bossHud) return;
+    bossHud.hidden = true;
+    bossHud.classList?.remove?.('enraged');
+    const fill = $('boss-hud-fill');
+    if (fill) fill.style.width = '0%';
+    const hpText = $('boss-hud-hp-text');
+    if (hpText) hpText.textContent = '';
+    const bossName = $('boss-hud-name');
+    if (bossName) bossName.textContent = '';
+  }
+
   function goHome() {
     showPause(false);
     showBossWarning('', false);
+    hideBossHud();
     if (onHome) {
       onHome();
     } else {
@@ -469,15 +530,35 @@ export function createUI({
     const btn = $('hud-fury');
     btn.title = isWhirl ? 'سپر گردان گردآفرید' : isCharge ? 'یال‌تازان سهراب' : 'خشم رستم';
     btn.setAttribute('aria-label', btn.title);
-    // weapon chips under the XP bar (rebuilt only when the set or a level changes)
+    // weapon chips under the XP bar (rebuilt only when the set, level, or evolution changes)
     const box = $('hud-weapons');
     if (box) {
-      const key = h.weapons.map((w) => `${w.id}:${w.level}`).join('|');
+      const key = h.weapons.map((w) => `${w.id}:${w.level}:${w.evolved ? 1 : 0}`).join('|');
       if (box.dataset.key !== key) {
         box.dataset.key = key;
         box.innerHTML = h.weapons
-          .map((w) => `<span class="hud-weapon">${weaponName(w.id)} <b>سطح ${fmt(w.level)}</b></span>`)
+          .map((w) => `<span class="hud-weapon${w.evolved ? ' evolved' : ''}">${w.evolvedName || weaponName(w.id)} <b>سطح ${fmt(w.level)}</b></span>`)
           .join('');
+      }
+    }
+    // active boss health bar
+    const bossHud = $('boss-hud');
+    if (bossHud) {
+      const boss = world.enemies?.find?.((e) => e.boss && !e.dead);
+      if (boss) {
+        const maxHp = Math.max(1, Number(boss.maxHp) || 1);
+        const hp = Math.max(0, Math.min(maxHp, Number(boss.hp) || 0));
+        const pct = (hp / maxHp) * 100;
+        bossHud.hidden = false;
+        bossHud.classList?.toggle?.('enraged', hp / maxHp < 0.5);
+        const nameEl = $('boss-hud-name');
+        if (nameEl) nameEl.textContent = boss.def?.name || boss.name || 'باس';
+        const hpEl = $('boss-hud-hp-text');
+        if (hpEl) hpEl.textContent = `${fmt(Math.ceil(hp))} / ${fmt(Math.ceil(maxHp))}`;
+        const fillEl = $('boss-hud-fill');
+        if (fillEl) fillEl.style.width = `${pct}%`;
+      } else {
+        hideBossHud();
       }
     }
   }
@@ -558,8 +639,10 @@ export function createUI({
       currentChoices.forEach((c, i) => {
         const el = document.createElement('button');
         el.type = 'button';
-        el.className = 'choice';
-        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی'}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
+        const isEvo = c.type === 'evolution';
+        el.className = isEvo ? 'choice evolution' : 'choice';
+        const kindLabel = isEvo ? 'تکامل افسانه‌ای' : c.type === 'new-weapon' ? 'سلاح جدید' : c.type === 'weapon' ? 'ارتقای سلاح' : 'توانایی';
+        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${kindLabel}</span><strong>${c.name}</strong><span>${c.desc}</span>`;
         let picked = false;
         const pick = (e) => {
           if (picked || sid !== modalSession) return;
@@ -709,6 +792,7 @@ export function createUI({
     cancelChoose();
     showPause(false);
     showBossWarning('', false);
+    hideBossHud();
     nav ? nav.go('result') : show('result');
     const isDaily = !!opts.daily;
     const attacker = opts.lastAttacker || world.lastAttacker || '';
@@ -756,7 +840,7 @@ export function createUI({
       box.innerHTML = list
         .map((w) => {
           const max = weaponMax(w.id);
-          return `<span class="res-weapon${w.level >= max ? ' maxed' : ''}">${weaponName(w.id)} <span>سطح</span> <b>${fmt(w.level)}</b></span>`;
+          return `<span class="res-weapon${w.level >= max ? ' maxed' : ''}${w.evolved ? ' evolved' : ''}">${w.evolvedName || weaponName(w.id)} <span>سطح</span> <b>${fmt(w.level)}</b></span>`;
         })
         .join('');
     }

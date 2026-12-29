@@ -297,7 +297,7 @@ export function createRenderer(canvas) {
         const bx = hPos.x + Math.cos(ang) * s.radius;
         const by = hPos.y + Math.sin(ang) * s.radius;
         drawShadow(bx, by + 12, 10, 4.5, 0.35);
-        drawBird(ctx, bx, by, ang + Math.PI / 2, world.time);
+        drawBird(ctx, bx, by, ang + Math.PI / 2, world.time, Boolean(s.evolved || wp.evolved));
       }
     }
 
@@ -551,27 +551,73 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
+  function hash01(seed) {
+    const x = Math.sin(seed) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  function drawPaintedSplatter(ctx, d) {
+    const baseSeed = Number.isFinite(d.seed)
+      ? d.seed
+      : (d.x || 0) * 12.9898 + (d.y || 0) * 78.233 + (d.rot || 0) * 37.719;
+    const r = Math.max(1, Number(d.r) || 8);
+    const n = 8;
+    const pts = [];
+    for (let k = 0; k < n; k++) {
+      const ang = (k / n) * TAU + (hash01(baseSeed + k * 3.1) - 0.5) * 0.34;
+      const lobe =
+        k % 2 === 0
+          ? 0.9 + hash01(baseSeed + k * 7.3) * 0.45
+          : 0.45 + hash01(baseSeed + k * 5.9) * 0.24;
+      pts.push({ x: Math.cos(ang) * r * lobe, y: Math.sin(ang) * r * lobe * 0.78 });
+    }
+    ctx.beginPath();
+    const last = pts[n - 1];
+    ctx.moveTo((last.x + pts[0].x) * 0.5, (last.y + pts[0].y) * 0.5);
+    for (let k = 0; k < n; k++) {
+      const cur = pts[k];
+      const nxt = pts[(k + 1) % n];
+      if (typeof ctx.quadraticCurveTo === 'function') {
+        ctx.quadraticCurveTo(cur.x, cur.y, (cur.x + nxt.x) * 0.5, (cur.y + nxt.y) * 0.5);
+      } else {
+        ctx.lineTo(cur.x, cur.y);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+    // 2 small irregular satellite droplets so marks read like painted ink, not ovals.
+    for (let j = 0; j < 2; j++) {
+      const da = hash01(baseSeed + 19.7 + j * 4.9) * TAU;
+      const dist = r * (0.95 + hash01(baseSeed + 23.1 + j * 6.1) * 0.45);
+      const dr = r * (0.14 + hash01(baseSeed + 29.3 + j * 3.7) * 0.14);
+      ctx.beginPath();
+      ctx.arc(Math.cos(da) * dist, Math.sin(da) * dist * 0.8, dr, 0, TAU);
+      ctx.fill();
+    }
+  }
+
   function drawDecals(ctx, decals) {
     if (!decals.length) return;
     ctx.save();
     for (let i = 0; i < decals.length; i++) {
       const d = decals[i];
       if (!d) continue;
-      ctx.globalAlpha = clamp01(d.alpha ?? 0.4);
+      const rawA = clamp01(d.alpha ?? 0.4);
+      ctx.globalAlpha =
+        d.kind === 'splatter' || d.kind === 'droplet'
+          ? Math.min(0.36, Math.max(0.22, rawA * 0.72))
+          : rawA;
       ctx.save();
       ctx.translate(d.x, d.y);
       ctx.rotate(d.rot || 0);
-      if (d.kind === 'splatter' || d.kind === 'droplet') {
+      if (d.kind === 'splatter') {
         ctx.fillStyle = d.color || 'rgba(112,24,36,0.45)';
+        drawPaintedSplatter(ctx, d);
+      } else if (d.kind === 'droplet') {
+        ctx.fillStyle = d.color || 'rgba(112,24,36,0.42)';
         ctx.beginPath();
-        ctx.ellipse(0, 0, d.r, d.r * 0.68, 0, 0, TAU);
+        ctx.ellipse(0, 0, Math.max(1, d.r * 0.88), Math.max(1, d.r * 0.62), 0, 0, TAU);
         ctx.fill();
-        if (d.kind === 'splatter') {
-          ctx.beginPath();
-          ctx.arc(d.r * 0.75, d.r * 0.28, d.r * 0.28, 0, TAU);
-          ctx.arc(-d.r * 0.65, -d.r * 0.35, d.r * 0.22, 0, TAU);
-          ctx.fill();
-        }
       } else if (d.kind === 'smear') {
         ctx.fillStyle = d.color || 'rgba(112,24,36,0.38)';
         ctx.beginPath();
@@ -854,15 +900,19 @@ export function createRenderer(canvas) {
     const tail = head - s.arc * (0.85 - k * 0.35);
     ctx.save();
     ctx.lineCap = 'round';
-    // Outer warm ember halo
-    ctx.strokeStyle = `rgba(229,164,58,${(1 - k) * 0.45})`;
-    ctx.lineWidth = 16 * (1 - k) + 3;
+    // Outer warm ember / evolved saffron-gold halo
+    ctx.strokeStyle = s.evolved
+      ? `rgba(245,193,93,${(1 - k) * 0.72})`
+      : `rgba(229,164,58,${(1 - k) * 0.45})`;
+    ctx.lineWidth = (s.evolved ? 22 : 16) * (1 - k) + 3;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.range, tail, head);
     ctx.stroke();
     // Crisp bright ivory-gold core blade arc
-    ctx.strokeStyle = `rgba(255,244,214,${(1 - k) * 0.92})`;
-    ctx.lineWidth = 5.5 * (1 - k) + 1;
+    ctx.strokeStyle = s.evolved
+      ? `rgba(255,248,220,${(1 - k) * 0.98})`
+      : `rgba(255,244,214,${(1 - k) * 0.92})`;
+    ctx.lineWidth = (s.evolved ? 7.5 : 5.5) * (1 - k) + 1;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.range + 2, tail + s.arc * 0.12, head);
     ctx.stroke();
@@ -1127,13 +1177,21 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawBird(ctx, x, y, dir, time = 0) {
+  function drawBird(ctx, x, y, dir, time = 0, evolved = false) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(dir);
-    ctx.fillStyle = '#4da6ba';
-    ctx.strokeStyle = '#efe6d5';
-    ctx.lineWidth = 1.5;
+    if (evolved) {
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#f5c15d';
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = evolved ? '#f5c15d' : '#4da6ba';
+    ctx.strokeStyle = evolved ? '#fff4d6' : '#efe6d5';
+    ctx.lineWidth = evolved ? 1.8 : 1.5;
     // body
     ctx.beginPath();
     ctx.moveTo(9, 0);
@@ -1170,9 +1228,9 @@ export function createRenderer(canvas) {
         const pt = b.trail[i];
         const nxPt = i + 1 < b.trail.length ? b.trail[i + 1] : b;
         const frac = (i + 1) / (b.trail.length + 1);
-        ctx.globalAlpha = frac * 0.42;
-        ctx.strokeStyle = b.color || '#f5c15d';
-        ctx.lineWidth = Math.max(1.2, (b.r || 4) * frac * 0.9);
+        ctx.globalAlpha = frac * (b.evolved ? 0.65 : 0.42);
+        ctx.strokeStyle = b.evolved ? '#f5c15d' : b.color || '#f5c15d';
+        ctx.lineWidth = Math.max(1.2, (b.r || 4) * frac * (b.evolved ? 1.35 : 0.9));
         ctx.beginPath();
         ctx.moveTo(pt.x, pt.y);
         ctx.lineTo(nxPt.x, nxPt.y);
@@ -1197,9 +1255,9 @@ export function createRenderer(canvas) {
       ctx.lineTo(len * 0.25, 0);
       ctx.stroke();
       // Leaf-shaped steel spearhead tinted by hero weapon color
-      ctx.fillStyle = b.color || '#cbd5e1';
-      ctx.strokeStyle = '#efe6d5';
-      ctx.lineWidth = 1;
+      ctx.fillStyle = b.evolved ? '#ffd460' : b.color || '#cbd5e1';
+      ctx.strokeStyle = b.evolved ? '#fff4d6' : '#efe6d5';
+      ctx.lineWidth = b.evolved ? 1.5 : 1;
       ctx.beginPath();
       ctx.moveTo(len * 0.6, 0);
       ctx.lineTo(len * 0.12, hw);
@@ -1213,12 +1271,25 @@ export function createRenderer(canvas) {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.angle);
+      if (b.evolved) {
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = '#f5c15d';
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 12, 5.5, 0, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
       ctx.beginPath();
       ctx.moveTo(10, 0);
       ctx.lineTo(-6, 4);
       ctx.lineTo(-6, -4);
       ctx.closePath();
       ctx.fill();
+      if (b.evolved) {
+        ctx.strokeStyle = '#fff4d6';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
       ctx.restore();
     } else {
       ctx.beginPath();
