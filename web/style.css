@@ -972,8 +972,33 @@ button:disabled { cursor: not-allowed; }
 
 /* ---------- game ---------- */
 #screen-game { padding: 0; justify-content: flex-start; overflow: hidden; }
-#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 0; }
-.postfx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.stage-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+.stage-backdrop[hidden] { display: none; }
+.stage-backdrop img {
+  position: absolute;
+  inset: -56px;
+  width: calc(100% + 112px);
+  height: calc(100% + 112px);
+  object-fit: cover;
+  display: block;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+.stage-backdrop img[hidden] { display: none; }
+.stage-backdrop-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 11, 16, 0.6);
+}
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; z-index: 1; }
+.postfx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 
 .hud.top {
   position: absolute;
@@ -1851,6 +1876,102 @@ button:disabled { cursor: not-allowed; }
 }
 .res-verse[hidden] { display: none; }
 .res-verse span { display: block; }
+
+/* ---------- art integration (Persian miniature portraits & stage backdrops) ---------- */
+.hero-portrait-frame { position: relative; }
+.hero-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+.stage-card {
+  position: relative;
+  overflow: hidden;
+}
+.stage-card > *:not(.stage-art-bg):not(.stage-art-scrim) {
+  position: relative;
+  z-index: 2;
+}
+.stage-art-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+}
+.stage-art-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, rgba(13, 11, 16, 0.72), rgba(13, 11, 16, 0.88));
+  pointer-events: none;
+}
+.verse-card {
+  position: relative;
+  overflow: hidden;
+}
+.verse-card > *:not(.verse-backdrop) {
+  position: relative;
+  z-index: 1;
+}
+.verse-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.34;
+  z-index: 0;
+  pointer-events: none;
+}
+.verse-backdrop[hidden] { display: none; }
+.verse-portrait-wrap {
+  width: 104px;
+  height: 104px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 2px solid var(--accent-2);
+  overflow: hidden;
+  background: var(--panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  flex: 0 0 auto;
+}
+.verse-portrait-wrap[hidden] { display: none; }
+.verse-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.boss-verse-banner.has-portrait {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: start;
+}
+.boss-verse-portrait {
+  width: 56px;
+  height: 56px;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  border: 1.5px solid var(--accent-2);
+  object-fit: cover;
+  flex: 0 0 auto;
+  display: block;
+}
+.boss-verse-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 
 /* accessibility: honor prefers-reduced-motion (R-39) */
 @media (prefers-reduced-motion: reduce) {

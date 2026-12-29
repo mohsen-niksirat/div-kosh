@@ -20,6 +20,7 @@ const INCLUDE_EXT = new Set([
   '.woff2',
   '.svg',
   '.png',
+  '.webp',
   '.ico',
   '.webmanifest',
 ]);

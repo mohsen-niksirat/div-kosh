@@ -1,6 +1,8 @@
 // Shahnameh verse cards: pure card-selection helpers (DOM-free) + calm
 // overlay card & non-blocking boss-warning banner renderers.
 
+import { resolveArtSrc } from './art.js';
+
 let activeCardCleanup = null;
 let bossBannerTimer = null;
 
@@ -96,7 +98,7 @@ export function hideBossBanner() {
  * Show a full-screen Shahnameh verse card over the scene.
  * Auto-dismisses after `durationMs` or immediately on tap/click or fresh key press.
  */
-export function showVerseCard({ verse, title = '', intro = '', durationMs = 2500, kind = 'hero', onShow = null } = {}) {
+export function showVerseCard({ id = '', verse, title = '', intro = '', durationMs = 2500, kind = 'hero', onShow = null } = {}) {
   cancelVerseCard();
   if (typeof document === 'undefined' || !Array.isArray(verse) || verse.length < 2) {
     return Promise.resolve();
@@ -112,9 +114,34 @@ export function showVerseCard({ verse, title = '', intro = '', durationMs = 2500
   const titleEl = document.getElementById('verse-title');
   const linesEl = document.getElementById('verse-lines');
   const introEl = document.getElementById('verse-intro');
+  const bgEl = document.getElementById('verse-backdrop');
+  const portraitWrap = document.getElementById('verse-portrait-wrap');
+  const portraitEl = document.getElementById('verse-portrait');
 
   el.dataset.kind = kind;
   el.classList?.toggle?.('reduced', reduced);
+  if (bgEl) {
+    const bgSrc = kind === 'stage' ? resolveArtSrc({ kind: 'stages', id }) : null;
+    if (bgSrc) {
+      bgEl.onerror = () => { bgEl.hidden = true; bgEl.removeAttribute?.('src'); };
+      bgEl.src = bgSrc;
+      bgEl.hidden = false;
+    } else {
+      bgEl.hidden = true;
+      bgEl.removeAttribute?.('src');
+    }
+  }
+  if (portraitWrap && portraitEl) {
+    const pSrc = kind === 'hero' ? resolveArtSrc({ kind: 'heroes', id }) : null;
+    if (pSrc) {
+      portraitEl.onerror = () => { portraitWrap.hidden = true; portraitEl.removeAttribute?.('src'); };
+      portraitEl.src = pSrc;
+      portraitWrap.hidden = false;
+    } else {
+      portraitWrap.hidden = true;
+      portraitEl.removeAttribute?.('src');
+    }
+  }
   if (titleEl) {
     titleEl.textContent = title;
     titleEl.hidden = !title;
@@ -184,7 +211,7 @@ export function showVerseCard({ verse, title = '', intro = '', durationMs = 2500
  * Show a slim non-blocking boss couplet banner at the top of the screen.
  * Gameplay and input continue uninterrupted.
  */
-export function showBossBanner(verse, { title = '', durationMs = 2500 } = {}) {
+export function showBossBanner(verse, { title = '', bossId = '', durationMs = 2500 } = {}) {
   if (typeof document === 'undefined' || !Array.isArray(verse) || verse.length < 2) return;
   const el = document.getElementById('boss-verse-banner');
   if (!el) return;
@@ -192,8 +219,21 @@ export function showBossBanner(verse, { title = '', durationMs = 2500 } = {}) {
     clearTimeout(bossBannerTimer);
     bossBannerTimer = null;
   }
+  const portraitSrc = resolveArtSrc({ kind: 'bosses', id: bossId });
   const label = title ? `<span class="boss-verse-title">${escapeHtml(title)}</span>` : '';
-  el.innerHTML = `${label}<span class="boss-verse-line nastaliq">${escapeHtml(verse[0])}</span><span class="boss-verse-line nastaliq">${escapeHtml(verse[1])}</span>`;
+  const textHtml = `<div class="boss-verse-text">${label}<span class="boss-verse-line nastaliq">${escapeHtml(verse[0])}</span><span class="boss-verse-line nastaliq">${escapeHtml(verse[1])}</span></div>`;
+  const imgHtml = portraitSrc
+    ? `<img class="boss-verse-portrait" src="${escapeHtml(portraitSrc)}" alt="" width="512" height="512" decoding="async" />`
+    : '';
+  el.classList?.toggle?.('has-portrait', Boolean(portraitSrc));
+  el.innerHTML = `${imgHtml}${textHtml}`;
+  const img = el.querySelector?.('.boss-verse-portrait');
+  if (img) {
+    img.onerror = () => {
+      img.remove?.();
+      el.classList?.remove?.('has-portrait');
+    };
+  }
   el.hidden = false;
   el.classList?.add?.('active');
   bossBannerTimer = setTimeout(() => {

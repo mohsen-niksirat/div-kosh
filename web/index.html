@@ -127,6 +127,10 @@
 
     <!-- GAME -->
     <section id="screen-game" class="screen">
+      <div id="stage-backdrop" class="stage-backdrop" aria-hidden="true" hidden>
+        <img id="stage-backdrop-img" alt="" width="1280" height="720" decoding="async" hidden />
+        <div class="stage-backdrop-scrim"></div>
+      </div>
       <canvas id="game"></canvas>
       <canvas id="postfx" class="postfx-canvas" aria-hidden="true"></canvas>
       <div class="hud top">
@@ -199,6 +203,10 @@
       </div>
       <div id="modal-verse" class="modal modal-verse" role="dialog" aria-modal="true" aria-labelledby="verse-title" hidden>
         <div class="chest-card verse-card">
+          <img id="verse-backdrop" class="verse-backdrop" alt="" width="1280" height="720" decoding="async" hidden />
+          <div id="verse-portrait-wrap" class="verse-portrait-wrap" hidden>
+            <img id="verse-portrait" class="verse-portrait" alt="" width="512" height="512" decoding="async" />
+          </div>
           <h2 id="verse-title" class="verse-title"></h2>
           <p id="verse-lines" class="verse-lines nastaliq"></p>
           <p id="verse-intro" class="verse-intro"></p>

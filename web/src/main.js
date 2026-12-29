@@ -16,6 +16,7 @@ import { createNav } from './core/nav.js';
 import { initTelegram } from './core/tg.js';
 import { createUI } from './ui/ui.js';
 import { selectRunVerses, selectBossVerse, showVerseCard, cancelVerseCard, showBossBanner, hideBossBanner } from './ui/verse-card.js';
+import { resolveArtSrc, clampParallax } from './ui/art.js';
 import { initAudio, sfx } from './core/audio.js';
 import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
 import {
@@ -226,6 +227,38 @@ async function main(data) {
     }
   }
 
+  const backdropWrap = document.getElementById('stage-backdrop');
+  const backdropImg = document.getElementById('stage-backdrop-img');
+
+  function clearStageBackdrop(runObj = null) {
+    if (runObj?.world) runObj.world._hasStageBackdrop = false;
+    if (backdropWrap) backdropWrap.hidden = true;
+    if (backdropImg) {
+      backdropImg.hidden = true;
+      backdropImg.style.transform = 'translate3d(0, 0, 0)';
+      backdropImg.onload = null;
+      backdropImg.onerror = null;
+      backdropImg.removeAttribute?.('src');
+    }
+  }
+
+  function applyStageBackdrop(runObj, stageIdToLoad) {
+    clearStageBackdrop(runObj);
+    if (!backdropWrap || !backdropImg || !stageIdToLoad) return;
+    const src = resolveArtSrc({ kind: 'stages', id: stageIdToLoad });
+    if (!src) return;
+    backdropImg.onload = () => {
+      if (activeRun !== runObj || runObj.abandoned) return;
+      backdropImg.hidden = false;
+      backdropWrap.hidden = false;
+      if (runObj.world) runObj.world._hasStageBackdrop = true;
+    };
+    backdropImg.onerror = () => {
+      if (activeRun === runObj) clearStageBackdrop(runObj);
+    };
+    backdropImg.src = src;
+  }
+
   function abandonActiveRun({ hidePostfx = false } = {}) {
     clearResultTimer();
     const run = activeRun;
@@ -241,6 +274,7 @@ async function main(data) {
       run.loop?.stop?.();
       run.loop = null;
     }
+    clearStageBackdrop(run);
     pointer.reset?.();
     keys.clear();
     ui.cancelChoose?.();
@@ -577,6 +611,8 @@ async function main(data) {
     renderer.resize();
     syncPostfxSize();
     if (postfxCanvas) postfxCanvas.hidden = !postfx.active;
+    // Load only the current stage's backdrop lazily (never blocks run start).
+    applyStageBackdrop(run, selectedStage?.id || '');
     // Render one clean static frame beneath any pre-run Shahnameh verse card.
     renderer.draw(w, 1, camera, pointer);
     ui.renderHud(w);
@@ -716,7 +752,7 @@ async function main(data) {
             ui.showBossWarning?.(ev.name, true);
             const bossId = run.world.bossWarning?.id;
             const bossVerse = selectBossVerse(bossId, data.verses, save.settings);
-            if (bossVerse) showBossBanner(bossVerse, { title: ev.name, durationMs: 2500 });
+            if (bossVerse) showBossBanner(bossVerse, { title: ev.name, bossId, durationMs: 2500 });
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'bossSpawn') {
             ui.showBossWarning?.('', false);
@@ -767,6 +803,12 @@ async function main(data) {
       render(alpha) {
         if (run.abandoned || !run.world) return;
         const clamped = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 0));
+        if (backdropImg && run.world._hasStageBackdrop && !motionMq?.matches) {
+          const shift = clampParallax(camera.x, camera.y, { factor: 0.12, maxShift: 48 });
+          backdropImg.style.transform = `translate3d(${shift.x}px, ${shift.y}px, 0)`;
+        } else if (backdropImg && run.world._hasStageBackdrop) {
+          backdropImg.style.transform = 'translate3d(0, 0, 0)';
+        }
         renderer.draw(run.world, clamped, camera, pointer);
         if (postfx.active) {
           postfx.render(canvas, {

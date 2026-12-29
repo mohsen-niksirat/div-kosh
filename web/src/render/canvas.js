@@ -286,8 +286,12 @@ export function createRenderer(canvas) {
     syncInterp(world);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, w, h);
+    if (world._hasStageBackdrop && typeof ctx.clearRect === 'function') {
+      ctx.clearRect(0, 0, w, h);
+    } else {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     const zoom = camera.zoom || 1;
     const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
@@ -307,7 +311,7 @@ export function createRenderer(canvas) {
     ctx.translate(-camera.x, -camera.y);
 
     // Shahnameh stone/moss arena ground -> recessed battle decals -> fire pools -> Kaveh banner -> corpses -> arena rim
-    drawArenaGround(ctx, camera, w / zoom, h / zoom, world.stage);
+    drawArenaGround(ctx, camera, w / zoom, h / zoom, world.stage, Boolean(world._hasStageBackdrop));
     drawDecals(ctx, world.decals || []);
     drawFirePools(ctx, world.firePools || [], world.time);
     drawKavehBanner(ctx, world.hero.kavehBanner, world.time);
@@ -509,7 +513,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawArenaGround(ctx, camera, viewW, viewH, stage) {
+  function drawArenaGround(ctx, camera, viewW, viewH, stage, translucent = false) {
     const x0 = camera.x - viewW / 2 - 60;
     const y0 = camera.y - viewH / 2 - 60;
     const gw = viewW + 120;
@@ -517,6 +521,10 @@ export function createRenderer(canvas) {
     const pat = getStagePattern(stage);
     const isForest = stage?.id === 'mazandaran' || stage?.obstacleKind === 'tree';
 
+    if (translucent) {
+      ctx.save();
+      ctx.globalAlpha = 0.56;
+    }
     if (pat) {
       ctx.fillStyle = pat;
       ctx.fillRect(x0, y0, gw, gh);
@@ -539,6 +547,7 @@ export function createRenderer(canvas) {
       }
       ctx.stroke();
     }
+    if (translucent) ctx.restore();
 
     // Subtle concentric sanctuary carpet/clearing medallion at arena center (0,0)
     ctx.strokeStyle = isForest ? 'rgba(46,160,107,0.16)' : 'rgba(229,164,58,0.12)';

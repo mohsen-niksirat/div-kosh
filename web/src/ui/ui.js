@@ -9,6 +9,7 @@ import { streakKey, streakClaimable, weeklyClaimable } from '../game/streak.js';
 import { renderStreak } from './streak.js';
 import { getDailyKey, getDailyConfig } from '../game/daily.js';
 import { selectEndingVerse, cancelVerseCard, hideBossBanner } from './verse-card.js';
+import { resolveArtSrc } from './art.js';
 import {
   coinSvg,
   soundSvg,
@@ -647,7 +648,18 @@ export function createUI({
         : selected
           ? '<span class="stage-selected-tag">انتخاب‌شده</span>'
           : '';
-      btn.innerHTML = `<span class="stage-icon" aria-hidden="true">${icon}</span><span class="stage-info"><strong>${stage.name || stage.id}</strong><span>${stage.desc || ''}</span>${tail}</span>`;
+      const stageArt = resolveArtSrc({ kind: 'stages', id: stage.id });
+      const bgHtml = stageArt
+        ? `<img class="stage-art-bg" src="${stageArt}" alt="" width="1280" height="720" loading="lazy" decoding="async" /><span class="stage-art-scrim" aria-hidden="true"></span>`
+        : '';
+      btn.innerHTML = `${bgHtml}<span class="stage-icon" aria-hidden="true">${icon}</span><span class="stage-info"><strong>${stage.name || stage.id}</strong><span>${stage.desc || ''}</span>${tail}</span>`;
+      const bgImg = btn.querySelector?.('.stage-art-bg');
+      if (bgImg) {
+        bgImg.onerror = () => {
+          bgImg.remove?.();
+          btn.querySelector?.('.stage-art-scrim')?.remove?.();
+        };
+      }
       if (unlocked) {
         btn.onclick = () => {
           if (!selected) onSelectStage?.(stage.id);
@@ -809,6 +821,20 @@ export function createUI({
             /* graceful fallback keeps framed empty medallion */
           }
         }
+      }
+      const portraitFrame = selectBtn.querySelector?.('.hero-portrait-frame');
+      const heroArt = resolveArtSrc({ kind: 'heroes', id: hero.id });
+      if (portraitFrame && heroArt && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+        const img = document.createElement('img');
+        img.className = 'hero-art-img';
+        img.alt = '';
+        img.width = 512;
+        img.height = 512;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.onerror = () => img.remove?.();
+        img.src = heroArt;
+        portraitFrame.appendChild?.(img);
       }
 
       if (unlocked) {
