@@ -1,0 +1,20 @@
+{
+  "id": "ice_div",
+  "name": "یخ‌دیو",
+  "hp": 52,
+  "speed": 72,
+  "damage": 9,
+  "radius": 13,
+  "color": "#38bdf8",
+  "xp": 3,
+  "score": 40,
+  "ranged": {
+    "keepDistance": 180,
+    "range": 310,
+    "cooldown": 2.4,
+    "arrowSpeed": 250,
+    "arrowDamage": 8,
+    "slowDuration": 1.8,
+    "slowMult": 0.65
+  }
+}

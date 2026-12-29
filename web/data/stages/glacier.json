@@ -1,0 +1,29 @@
+{
+  "id": "glacier",
+  "name": "خوان ۴: غار یخی البرز",
+  "desc": "بلور فیروزه‌ای، یخ‌دیو، سنگ‌افکن و دیو سپید بازگشته",
+  "obstacleKind": "crystal",
+  "unlockDesc": "شکست عفریت سراب یا دوام ۵ دقیقه در دشت کویر",
+  "palette": {
+    "tileA": "#101e26",
+    "tileB": "#142630",
+    "seam": "rgba(56,189,248,0.12)",
+    "rim": "#38bdf8",
+    "mist": "rgba(186,230,253,0.08)"
+  },
+  "duration": 600,
+  "bosses": [
+    { "time": 300, "boss": "avalanche_maker" },
+    { "time": 600, "boss": "div_sepid_reborn" }
+  ],
+  "minutes": [
+    { "t": 0, "spawnEvery": 1.05, "maxEnemies": 38, "mix": { "div_light": 2, "ice_div": 2 } },
+    { "t": 45, "spawnEvery": 0.85, "maxEnemies": 60, "mix": { "ice_div": 3, "stone_thrower": 2, "div_light": 1 } },
+    { "t": 120, "spawnEvery": 0.74, "maxEnemies": 80, "mix": { "ice_div": 3, "stone_thrower": 2, "div_shield": 1, "div_stalker": 1 } },
+    { "t": 180, "spawnEvery": 0.66, "maxEnemies": 88, "mix": { "ice_div": 3, "stone_thrower": 2, "div_heavy": 2, "div_shield": 1 } },
+    { "t": 240, "spawnEvery": 0.6, "maxEnemies": 94, "mix": { "ice_div": 3, "stone_thrower": 3, "div_heavy": 2, "div_stalker": 1 } },
+    { "t": 330, "spawnEvery": 0.56, "maxEnemies": 100, "mix": { "ice_div": 3, "stone_thrower": 3, "div_heavy": 2, "div_shield": 2, "div_archer": 1 } },
+    { "t": 420, "spawnEvery": 0.53, "maxEnemies": 100, "mix": { "ice_div": 3, "stone_thrower": 3, "div_heavy": 2, "div_shield": 2, "div_bomber": 1 } },
+    { "t": 510, "spawnEvery": 0.5, "maxEnemies": 100, "mix": { "ice_div": 4, "stone_thrower": 3, "div_heavy": 2, "div_shield": 2, "div_stalker": 2 } }
+  ]
+}

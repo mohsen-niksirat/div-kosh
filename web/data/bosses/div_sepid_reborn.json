@@ -1,0 +1,14 @@
+{
+  "id": "div_sepid_reborn",
+  "name": "دیو سپید بازگشته",
+  "boss": true,
+  "hp": 4100,
+  "speed": 64,
+  "damage": 29,
+  "radius": 43,
+  "color": "#7dd3fc",
+  "xp": 170,
+  "score": 1650,
+  "charge": { "windup": 1.0, "speed": 480, "duration": 0.55, "cooldown": 4.6 },
+  "shockwave": { "windup": 1.2, "radius": 170, "damage": 27, "cooldown": 7.2 }
+}

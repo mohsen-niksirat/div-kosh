@@ -141,6 +141,21 @@ export function moveHero(world, dt, data, input) {
     if (h.slowTimer <= 0) h.slowMult = 1;
   }
   if (h.kinTimer > 0) h.kinTimer = Math.max(0, h.kinTimer - dt);
+  if (h.rooyinBody) {
+    if (h.rooyinBody.active) {
+      h.rooyinBody.timer -= dt;
+      if (h.rooyinBody.timer <= 0) h.rooyinBody.active = false;
+    } else if (h.rooyinBody.cooldown > 0) h.rooyinBody.cooldown = Math.max(0, h.rooyinBody.cooldown - dt);
+  }
+  if (h.moonGaze && h.moonGaze.cooldown > 0) h.moonGaze.cooldown = Math.max(0, h.moonGaze.cooldown - dt);
+  if (h.battleLeap && h.battleLeap.cooldown > 0) h.battleLeap.cooldown = Math.max(0, h.battleLeap.cooldown - dt);
+  if (h.doubleVolley && h.doubleVolley.cooldown > 0) h.doubleVolley.cooldown = Math.max(0, h.doubleVolley.cooldown - dt);
+  if (h.lionRush) {
+    if (h.lionRush.active) {
+      h.lionRush.timer -= dt;
+      if (h.lionRush.timer <= 0) h.lionRush.active = false;
+    } else if (h.lionRush.cooldown > 0) h.lionRush.cooldown = Math.max(0, h.lionRush.cooldown - dt);
+  }
   // Passive recovery regen (merham-e simorgh meta upgrade).
   if (mods.recovery > 0 && h.hp > 0 && h.hp < h.maxHp) {
     h.hp = Math.min(h.maxHp, h.hp + mods.recovery * dt);
@@ -323,9 +338,132 @@ export function activateKavehBanner(world) {
   return true;
 }
 
+/** Esfandiyar's special «تن رویین»: temporary invulnerability + golden shock ring. */
+export function activateRooyinBody(world, data) {
+  const h = world.hero;
+  const rb = h.rooyinBody;
+  if (!rb || rb.active || rb.charges <= 0 || rb.cooldown > 0 || world.over) return false;
+  rb.charges--;
+  rb.active = true;
+  rb.timer = Number(rb.duration) || 3.5;
+  rb.cooldown = rb.cooldownMax;
+  h.invuln = Math.max(h.invuln, rb.timer);
+  const rad = Number(rb.radius) || 150;
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const reach = rad + e.r;
+    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
+      damageEnemy(world, e, Number(rb.damage) || 38, data, h.x, h.y, 170, { weight: 1.2 });
+    }
+  }
+  world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.34, t: 0, color: '#f5c15d', r: rad * 0.45, ring: true });
+  burst(world, h.x, h.y, '#f5c15d', 18, 220);
+  emit(world, 'rooyinBody');
+  return true;
+}
+
+/** Tahmineh's special «نگاه ماه»: slows nearby foes and pulses lunar damage. */
+export function activateMoonGaze(world, data) {
+  const h = world.hero;
+  const mg = h.moonGaze;
+  if (!mg || mg.charges <= 0 || mg.cooldown > 0 || world.over) return false;
+  mg.charges--;
+  mg.cooldown = mg.cooldownMax;
+  const rad = Number(mg.radius) || 220;
+  const slow = Number(mg.slowDuration) || 3.0;
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const reach = rad + e.r;
+    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
+      e.slowTimer = Math.max(e.slowTimer || 0, slow);
+      damageEnemy(world, e, Number(mg.damage) || 28, data, h.x, h.y, 70, { weight: 0.8 });
+    }
+  }
+  world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.36, t: 0, color: '#a78bfa', r: rad * 0.42, ring: true });
+  burst(world, h.x, h.y, '#c4b5fd', 16, 190);
+  emit(world, 'moonGaze');
+  return true;
+}
+
+/** Bijan's special «خیز رزم»: short forward leap + landing slam. */
+export function activateBattleLeap(world, data) {
+  const h = world.hero;
+  const bl = h.battleLeap;
+  if (!bl || bl.charges <= 0 || bl.cooldown > 0 || world.over) return false;
+  bl.charges--;
+  bl.cooldown = bl.cooldownMax;
+  const len = Math.hypot(h.moveX || 0, h.moveY || 0) || 1;
+  const dx = (h.moveX || 1) / len;
+  const dy = (h.moveY || 0) / len;
+  h.x += dx * (Number(bl.distance) || 180);
+  h.y += dy * (Number(bl.distance) || 180);
+  h.invuln = Math.max(h.invuln, 0.45);
+  const rad = Number(bl.radius) || 110;
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const reach = rad + e.r;
+    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
+      damageEnemy(world, e, Number(bl.damage) || 56, data, h.x, h.y, 160, { weight: 1.3 });
+    }
+  }
+  world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.3, t: 0, color: '#22c55e', r: rad * 0.45, ring: true });
+  burst(world, h.x, h.y, '#4ade80', 16, 200);
+  emit(world, 'battleLeap');
+  return true;
+}
+
+/** Faramarz's special «طوفان دوجانبه»: 360-degree ring of piercing javelins. */
+export function activateDoubleVolley(world) {
+  const h = world.hero;
+  const dv = h.doubleVolley;
+  if (!dv || dv.charges <= 0 || dv.cooldown > 0 || world.over) return false;
+  dv.charges--;
+  dv.cooldown = dv.cooldownMax;
+  const count = Number(dv.count) || 10;
+  const speed = Number(dv.speed) || 460;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    world.bullets.push({
+      x: h.x + Math.cos(a) * 10,
+      y: h.y + Math.sin(a) * 10,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      r: 5,
+      dmg: Number(dv.damage) || 40,
+      kb: 95,
+      weight: 1.0,
+      life: 1.25,
+      pierce: 4,
+      hostile: false,
+      color: '#fb7185',
+      shape: 'spear',
+      len: 28,
+      angle: a,
+      trail: [],
+    });
+  }
+  burst(world, h.x, h.y, '#fb7185', 16, 210);
+  emit(world, 'doubleVolley');
+  return true;
+}
+
+/** Bahram Gur's special «شتاب شیر»: timed speed & cooldown surge. */
+export function activateLionRush(world) {
+  const h = world.hero;
+  const lr = h.lionRush;
+  if (!lr || lr.active || lr.charges <= 0 || lr.cooldown > 0 || world.over) return false;
+  lr.charges--;
+  lr.active = true;
+  lr.timer = Number(lr.duration) || 4.0;
+  lr.cooldown = lr.cooldownMax;
+  burst(world, h.x, h.y, '#eab308', 16, 210);
+  emit(world, 'lionRush');
+  return true;
+}
+
 export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   const h = world.hero;
-  if (h.invuln > 0 || h.fury?.active || h.charge?.active || world.over) return false;
+  if (h.invuln > 0 || h.fury?.active || h.charge?.active || h.rooyinBody?.active || world.over) return false;
   if (typeof attackerName === 'string' && attackerName.trim()) {
     world.lastAttacker = attackerName.trim();
   }

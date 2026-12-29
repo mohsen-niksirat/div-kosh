@@ -1,0 +1,13 @@
+{
+  "id": "avalanche_maker",
+  "name": "بهمن‌ساز",
+  "boss": true,
+  "hp": 2350,
+  "speed": 58,
+  "damage": 24,
+  "radius": 36,
+  "color": "#0284c7",
+  "xp": 95,
+  "score": 850,
+  "shockwave": { "windup": 1.2, "radius": 180, "damage": 26, "cooldown": 6.4 }
+}

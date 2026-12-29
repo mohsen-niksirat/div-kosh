@@ -40,6 +40,18 @@ function cleanIdList(raw) {
   return out;
 }
 
+function sanitizeRelics(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_META_KEYS.has(key)) continue;
+    const v = Number(raw[key]);
+    if (!Number.isFinite(v) || v <= 0) continue;
+    out[key] = Math.min(25, Math.floor(v));
+  }
+  return out;
+}
+
 function sanitizeAchievements(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -91,6 +103,7 @@ const DEFAULT_SAVE = {
   streak: null, // filled with defaultStreak() below: a fresh object per save
   codex: { weapons: [], evolutions: [] },
   achievements: {},
+  relics: {},
   modifiers: emptyModifiers(),
 };
 DEFAULT_SAVE.streak = defaultStreak();
@@ -178,6 +191,7 @@ export function migrateSave(parsed) {
     streak: cleanStreak(src.streak),
     codex: cleanCodex(src.codex, cleanHistory(src.history)),
     achievements: sanitizeAchievements(src.achievements),
+    relics: sanitizeRelics(src.relics),
     modifiers: normalizeModifiers(src.modifiers),
   };
   // keep legacy aggregate fields and personalBests consistent
@@ -310,6 +324,11 @@ export function loadSave() {
       evolutions: cleanIdList([...(a.codex?.evolutions || []), ...(b.codex?.evolutions || [])]),
     };
     merged.achievements = { ...b.achievements, ...a.achievements };
+    const relics = { ...b.relics };
+    for (const [k, v] of Object.entries(a.relics || {})) {
+      relics[k] = Math.max(relics[k] || 0, v);
+    }
+    merged.relics = sanitizeRelics(relics);
     merged.modifiers = normalizeModifiers(current?.modifiers ?? legacy?.modifiers);
     const pbA = a.personalBests;
     const pbB = b.personalBests;

@@ -176,16 +176,18 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0 }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const startWeaponDef = weapons?.[hero.startWeapon] || null;
   const startFrontReduce = Number(startWeaponDef?.frontReduce) > 0 ? Number(startWeaponDef.frontReduce) : 0;
+  const relicCount = Math.max(0, Math.min(25, Math.floor(Number(relics) || 0)));
   return {
     time: 0,
     over: false,
     won: false,
     stage: stage || null,
     defeatedBosses: [],
+    relics: relicCount,
     arcanaEnabled: Boolean(arcanaEnabled),
     arcana: [],
     pendingArcana: 0,
@@ -300,6 +302,60 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
             pulseTimer: 0,
           }
         : null,
+      rooyinBody: hero.special.id === 'rooyin_body'
+        ? {
+            charges: hero.special.charges,
+            active: false,
+            timer: 0,
+            duration: hero.special.duration,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            damage: hero.special.damage,
+            radius: hero.special.radius,
+          }
+        : null,
+      moonGaze: hero.special.id === 'moon_gaze'
+        ? {
+            charges: hero.special.charges,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            radius: hero.special.radius,
+            slowDuration: hero.special.slowDuration,
+            damage: hero.special.damage,
+          }
+        : null,
+      battleLeap: hero.special.id === 'battle_leap'
+        ? {
+            charges: hero.special.charges,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            distance: hero.special.distance,
+            radius: hero.special.radius,
+            damage: hero.special.damage,
+          }
+        : null,
+      doubleVolley: hero.special.id === 'double_volley'
+        ? {
+            charges: hero.special.charges,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            count: hero.special.count,
+            damage: hero.special.damage,
+            speed: hero.special.speed,
+          }
+        : null,
+      lionRush: hero.special.id === 'lion_rush'
+        ? {
+            charges: hero.special.charges,
+            active: false,
+            timer: 0,
+            duration: hero.special.duration,
+            cooldown: 0,
+            cooldownMax: hero.special.cooldown,
+            speedMult: hero.special.speedMult,
+            cooldownMult: hero.special.cooldownMult,
+          }
+        : null,
       shieldFront: startFrontReduce,
       revivesLeft: Math.max(0, Math.floor(Number(meta?.revival) || 0)),
       slowTimer: 0,
@@ -405,12 +461,16 @@ export function heroMods(world, data) {
   const baseSpeedMult = 1 + metaVal('swiftness') + passiveVal('speed', 0.08);
   const peykBonus = hasArcana(world, 'peyk_arash') ? Math.max(0, baseSpeedMult - 1) * 0.8 : 0;
   const kinMult = (world.hero.kinTimer || 0) > 0 ? 0.7 : 1;
+  const lion = world.hero.lionRush?.active ? world.hero.lionRush : null;
+  const lionSpd = lion ? Number(lion.speedMult) || 1.4 : 1;
+  const lionCd = lion ? Number(lion.cooldownMult) || 0.65 : 1;
+  const relicMult = 1 + 0.01 * (Number(world.relics) || 0);
   return {
-    maxHp: 1 + metaVal('vitality') + passiveVal('max_hp', 0.15),
-    damage: (1 + metaVal('might') + passiveVal('damage', 0.1) + (pand.damage || 0)) * furyMult * bannerMult,
-    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1),
+    maxHp: (1 + metaVal('vitality') + passiveVal('max_hp', 0.15)) * relicMult,
+    damage: (1 + metaVal('might') + passiveVal('damage', 0.1) + (pand.damage || 0)) * furyMult * bannerMult * relicMult,
+    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult,
     magnet: 1 + metaVal('greed') + passiveVal('magnet', 0.2),
-    cooldown: Math.max(0.35, (1 - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult),
+    cooldown: Math.max(0.32, (1 - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult * lionCd),
     armor: metaVal('armor'),
     recovery: metaVal('recovery'),
     luck: 1 + metaVal('luck'),

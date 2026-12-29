@@ -1,0 +1,15 @@
+{
+  "id": "moon_ring",
+  "name": "حلقه‌ی ماه",
+  "summary": "بومرنگ هلالی با بازگشت به سوی پهلوان",
+  "kind": "boomerang",
+  "maxLevel": 5,
+  "cooldown": 1.15,
+  "levels": [
+    { "damage": 20, "speed": 360, "pierce": 4, "count": 1, "life": 0.9 },
+    { "damage": 28, "speed": 380, "pierce": 5, "count": 1, "life": 0.95 },
+    { "damage": 36, "speed": 400, "pierce": 6, "count": 2, "life": 1.0 },
+    { "damage": 46, "speed": 420, "pierce": 7, "count": 2, "life": 1.05 },
+    { "damage": 60, "speed": 440, "pierce": 8, "count": 2, "life": 1.1 }
+  ]
+}

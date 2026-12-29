@@ -56,6 +56,22 @@ export function updateBullets(world, dt, data) {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.life -= dt;
+    if (b.boomerang && b.maxLife > 0 && b.life < b.maxLife * 0.55) {
+      const dx = h.x - b.x;
+      const dy = h.y - b.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const sp = Math.hypot(b.vx, b.vy) || 320;
+      if (!b.returnedOnce) {
+        b.returnedOnce = true;
+        b.vx = (dx / d) * sp;
+        b.vy = (dy / d) * sp;
+        b.hitSet?.clear?.();
+      } else {
+        b.vx += ((dx / d) * sp - b.vx) * Math.min(1, dt * 8);
+        b.vy += ((dy / d) * sp - b.vy) * Math.min(1, dt * 8);
+      }
+      b.angle = Math.atan2(b.vy, b.vx);
+    }
     if (b.life <= 0) continue;
 
     // Catch bullets on the 4 diagonal sandstone pillars.

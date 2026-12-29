@@ -1,0 +1,29 @@
+{
+  "id": "damavand_peak",
+  "name": "خوان ۵: قله‌ی دماوند و بند ضحاک",
+  "desc": "لاجورد شب و رگه‌ی گدازه، جادوگر مار و ضحاک ماردوش",
+  "obstacleKind": "spire",
+  "unlockDesc": "شکست بهمن‌ساز یا دوام ۵ دقیقه در غار یخی",
+  "palette": {
+    "tileA": "#14111f",
+    "tileB": "#1a1326",
+    "seam": "rgba(217,72,72,0.12)",
+    "rim": "#d94848",
+    "mist": "rgba(217,72,72,0.08)"
+  },
+  "duration": 600,
+  "bosses": [
+    { "time": 300, "boss": "arnavaz_guard" },
+    { "time": 600, "boss": "zahhak" }
+  ],
+  "minutes": [
+    { "t": 0, "spawnEvery": 1.0, "maxEnemies": 42, "mix": { "div_light": 2, "snake_mage": 2 } },
+    { "t": 45, "spawnEvery": 0.82, "maxEnemies": 64, "mix": { "snake_mage": 3, "chain_guard": 2, "div_stalker": 1 } },
+    { "t": 120, "spawnEvery": 0.72, "maxEnemies": 82, "mix": { "snake_mage": 3, "chain_guard": 2, "div_heavy": 2, "div_bomber": 1 } },
+    { "t": 180, "spawnEvery": 0.64, "maxEnemies": 90, "mix": { "snake_mage": 3, "chain_guard": 3, "div_heavy": 2, "div_archer": 2 } },
+    { "t": 240, "spawnEvery": 0.58, "maxEnemies": 96, "mix": { "snake_mage": 3, "chain_guard": 3, "div_heavy": 2, "div_bomber": 2 } },
+    { "t": 330, "spawnEvery": 0.54, "maxEnemies": 100, "mix": { "snake_mage": 3, "chain_guard": 3, "div_heavy": 2, "div_stalker": 2, "div_archer": 1 } },
+    { "t": 420, "spawnEvery": 0.51, "maxEnemies": 100, "mix": { "snake_mage": 4, "chain_guard": 3, "div_heavy": 2, "div_bomber": 2, "div_archer": 2 } },
+    { "t": 510, "spawnEvery": 0.48, "maxEnemies": 100, "mix": { "snake_mage": 4, "chain_guard": 4, "div_heavy": 3, "div_stalker": 2, "div_bomber": 2 } }
+  ]
+}

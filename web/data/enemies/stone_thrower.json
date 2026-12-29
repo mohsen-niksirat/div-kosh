@@ -1,0 +1,18 @@
+{
+  "id": "stone_thrower",
+  "name": "سنگ‌افکن",
+  "hp": 115,
+  "speed": 50,
+  "damage": 15,
+  "radius": 18,
+  "color": "#64748b",
+  "xp": 5,
+  "score": 60,
+  "ranged": {
+    "keepDistance": 210,
+    "range": 340,
+    "cooldown": 2.7,
+    "arrowSpeed": 220,
+    "arrowDamage": 13
+  }
+}

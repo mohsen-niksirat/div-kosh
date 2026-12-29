@@ -1,0 +1,19 @@
+{
+  "id": "esfandiyar",
+  "name": "اسفندیار",
+  "title": "رویین‌تن",
+  "color": "#f59e0b",
+  "maxHp": 210,
+  "speed": 118,
+  "radius": 15,
+  "startWeapon": "mace",
+  "special": {
+    "id": "rooyin_body",
+    "name": "تن رویین",
+    "charges": 2,
+    "cooldown": 11,
+    "duration": 3.5,
+    "damage": 38,
+    "radius": 150
+  }
+}

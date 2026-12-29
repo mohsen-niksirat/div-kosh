@@ -5,7 +5,7 @@ import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
 import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.js';
 import { rollChestReward, applyChestReward } from './game/chests.js';
-import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner } from './game/hero.js';
+import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner, activateRooyinBody, activateMoonGaze, activateBattleLeap, activateDoubleVolley, activateLionRush } from './game/hero.js';
 import { isHeroUnlocked as checkHeroUnlocked, isStageUnlocked as checkStageUnlocked } from './game/achievements.js';
 import { rollArcanaChoices, applyArcana, emptyModifiers, normalizeModifiers } from './game/arcana.js';
 import { createRenderer } from './render/canvas.js';
@@ -72,13 +72,40 @@ const INDEX = [
   'bosses/arzhang_div.json',
   'stages/damavand.json',
   'stages/mazandaran.json',
+  'stages/desert.json',
+  'stages/glacier.json',
+  'stages/damavand_peak.json',
+  'heroes/esfandiyar.json',
+  'heroes/tahmineh.json',
+  'heroes/bijan.json',
+  'heroes/faramarz.json',
+  'heroes/bahram.json',
+  'weapons/mirror_shield.json',
+  'weapons/whirlpool.json',
+  'weapons/twin_javelins.json',
+  'weapons/moon_ring.json',
+  'weapons/damavand_rain.json',
+  'weapons/war_drum.json',
+  'enemies/mirage_div.json',
+  'enemies/camel_div.json',
+  'enemies/ice_div.json',
+  'enemies/stone_thrower.json',
+  'enemies/snake_mage.json',
+  'enemies/chain_guard.json',
+  'bosses/ifrit_mirage.json',
+  'bosses/desert_dragon.json',
+  'bosses/avalanche_maker.json',
+  'bosses/div_sepid_reborn.json',
+  'bosses/arnavaz_guard.json',
+  'bosses/zahhak.json',
   'achievements.json',
   'arcana.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
 const STAGE_KEY = 'divkosh.stageId';
-const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh'];
+const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh', 'esfandiyar', 'tahmineh', 'bijan', 'faramarz', 'bahram'];
+const STAGE_ORDER = ['damavand', 'mazandaran', 'desert', 'glacier', 'damavand_peak'];
 
 /** Selected hero id from localStorage ('divkosh.heroId'); defaults to rostam. */
 function loadHeroId() {
@@ -101,7 +128,7 @@ function saveHeroId(id) {
 function loadStageId() {
   try {
     const id = localStorage.getItem(STAGE_KEY);
-    return id === 'mazandaran' ? 'mazandaran' : 'damavand';
+    return STAGE_ORDER.includes(id) ? id : 'damavand';
   } catch {
     return 'damavand';
   }
@@ -513,6 +540,7 @@ async function main(data) {
       stage: selectedStage,
       arcanaEnabled: runMode !== 'daily',
       modifiers: runMode === 'daily' ? emptyModifiers() : save.modifiers,
+      relics: runMode === 'daily' ? 0 : (save.relics?.[hero.id] || 0),
     });
     const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
     run.seed = runSeed;
@@ -691,7 +719,7 @@ async function main(data) {
           } else if (ev.type === 'evolution') {
             shockAtWorld(run.world.hero.x, run.world.hero.y, 1.15);
             if (audioOn) sfx.evolution?.();
-          } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk' || ev.type === 'simorghCall' || ev.type === 'borderArrow' || ev.type === 'kavehBanner') {
+          } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk' || ev.type === 'simorghCall' || ev.type === 'borderArrow' || ev.type === 'kavehBanner' || ev.type === 'rooyinBody' || ev.type === 'moonGaze' || ev.type === 'battleLeap' || ev.type === 'doubleVolley' || ev.type === 'lionRush') {
             run.world.hitstop = Math.max(run.world.hitstop || 0, 0.035);
             shockAtWorld(run.world.hero.x, run.world.hero.y, 1.0);
             if (audioOn) {
@@ -800,6 +828,7 @@ async function main(data) {
         lastAttacker: w.lastAttacker,
         hint: buildImprovementHint(save, run, data),
         challengeUrl: buildChallengeUrl(baseUrl, run),
+        relicAwarded: Boolean(summary.relicAwarded),
       });
     }, 900);
   }
@@ -811,19 +840,29 @@ async function main(data) {
     activateSpecial: () => {
       if (!canActivateSpecial(activeRun)) return false;
       const w = activeRun.world;
-      return w.hero.kavehBanner
-        ? activateKavehBanner(w)
-        : w.hero.borderArrow
-          ? activateBorderArrow(w)
-          : w.hero.simorghCall
-            ? activateSimorghCall(w, data)
-            : w.hero.firewalk
-              ? activateFirewalk(w)
-              : w.hero.whirl
-                ? activateShield(w)
-                : w.hero.charge
-                  ? activateCharge(w)
-                  : activateFury(w);
+      return w.hero.lionRush
+        ? activateLionRush(w)
+        : w.hero.doubleVolley
+          ? activateDoubleVolley(w)
+          : w.hero.battleLeap
+            ? activateBattleLeap(w, data)
+            : w.hero.moonGaze
+              ? activateMoonGaze(w, data)
+              : w.hero.rooyinBody
+                ? activateRooyinBody(w, data)
+                : w.hero.kavehBanner
+                  ? activateKavehBanner(w)
+                  : w.hero.borderArrow
+                    ? activateBorderArrow(w)
+                    : w.hero.simorghCall
+                      ? activateSimorghCall(w, data)
+                      : w.hero.firewalk
+                        ? activateFirewalk(w)
+                        : w.hero.whirl
+                          ? activateShield(w)
+                          : w.hero.charge
+                            ? activateCharge(w)
+                            : activateFury(w);
     },
   };
 }

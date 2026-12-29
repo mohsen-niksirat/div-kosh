@@ -43,5 +43,33 @@
     "pulseCooldown": 3.0,
     "pulseRadius": 125,
     "pulseDamage": 64
+  },
+  {
+    "id": "turan_rain",
+    "name": "باران تیرهای توران",
+    "desc": "ترکیب خنجر و نیزه: باران نیزه‌گون‌های تند و نافذ در چند زاویه",
+    "sources": ["dagger", "spear"],
+    "kind": "union-turan-rain",
+    "maxLevel": 5,
+    "cooldown": 0.75,
+    "damage": 58,
+    "speed": 520,
+    "count": 5,
+    "pierce": 4
+  },
+  {
+    "id": "peyk_farrokh",
+    "name": "پیکان فرّخ",
+    "desc": "ترکیب کمان و سیمرغ: پرندگان مداری که تیرهای دنباله‌دار شلیک می‌کنند",
+    "sources": ["bow", "simorgh"],
+    "kind": "union-peyk-farrokh",
+    "maxLevel": 5,
+    "damage": 44,
+    "count": 3,
+    "radius": 84,
+    "spin": 3.6,
+    "fireCooldown": 1.1,
+    "dartDamage": 34,
+    "dartSpeed": 480
   }
 ]

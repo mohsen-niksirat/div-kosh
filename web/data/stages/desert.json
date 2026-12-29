@@ -1,0 +1,29 @@
+{
+  "id": "desert",
+  "name": "خوان ۳: دشت آتش و کویر",
+  "desc": "شن‌های اخرایی، سراب‌گر، شتر دیو و اژدهای کویر",
+  "obstacleKind": "arch",
+  "unlockDesc": "شکست کلاه‌خود دیو یا دوام ۵ دقیقه در مازندران",
+  "palette": {
+    "tileA": "#261b12",
+    "tileB": "#2b1f14",
+    "seam": "rgba(217,119,6,0.11)",
+    "rim": "#d97706",
+    "mist": "rgba(217,119,6,0.08)"
+  },
+  "duration": 600,
+  "bosses": [
+    { "time": 300, "boss": "ifrit_mirage" },
+    { "time": 600, "boss": "desert_dragon" }
+  ],
+  "minutes": [
+    { "t": 0, "spawnEvery": 1.1, "maxEnemies": 36, "mix": { "div_light": 3, "mirage_div": 2 } },
+    { "t": 45, "spawnEvery": 0.88, "maxEnemies": 58, "mix": { "div_light": 2, "mirage_div": 2, "camel_div": 2 } },
+    { "t": 120, "spawnEvery": 0.76, "maxEnemies": 78, "mix": { "mirage_div": 3, "camel_div": 2, "div_bomber": 1, "div_archer": 1 } },
+    { "t": 180, "spawnEvery": 0.68, "maxEnemies": 86, "mix": { "mirage_div": 3, "camel_div": 2, "div_heavy": 1, "div_archer": 2 } },
+    { "t": 240, "spawnEvery": 0.62, "maxEnemies": 92, "mix": { "mirage_div": 3, "camel_div": 3, "div_heavy": 2, "div_bomber": 1 } },
+    { "t": 330, "spawnEvery": 0.58, "maxEnemies": 100, "mix": { "mirage_div": 3, "camel_div": 3, "div_heavy": 2, "div_archer": 2, "div_shield": 1 } },
+    { "t": 420, "spawnEvery": 0.55, "maxEnemies": 100, "mix": { "mirage_div": 3, "camel_div": 3, "div_heavy": 2, "div_archer": 2, "div_bomber": 2 } },
+    { "t": 510, "spawnEvery": 0.52, "maxEnemies": 100, "mix": { "mirage_div": 3, "camel_div": 4, "div_heavy": 2, "div_archer": 2, "div_shield": 2 } }
+  ]
+}

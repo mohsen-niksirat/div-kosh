@@ -39,9 +39,29 @@ const LOOKS = {
     skin: '#eab689', cloth: '#b45309', cloth2: '#78350f', hair: '#292524', metal: '#d6d3d1',
     apron: '#7c2d12', banner: '#dc2626',
   },
+  esfandiyar: {
+    skin: '#f4c58a', cloth: '#f59e0b', cloth2: '#92400e', hair: '#1c1917', metal: '#fde68a',
+    cape: '#b45309',
+  },
+  tahmineh: {
+    skin: '#fae3d2', cloth: '#a78bfa', cloth2: '#5b21b6', hair: '#1f2937', metal: '#e2e8f0',
+    sash: '#f5c15d',
+  },
+  bijan: {
+    skin: '#f3c69f', cloth: '#22c55e', cloth2: '#14532d', hair: '#292524', metal: '#cbd5e1',
+    sash: '#f5c15d',
+  },
+  faramarz: {
+    skin: '#f5c89e', cloth: '#fb7185', cloth2: '#881337', hair: '#3b2a1a', metal: '#f5c15d',
+    cape: '#e11d48',
+  },
+  bahram: {
+    skin: '#f2c191', cloth: '#eab308', cloth2: '#713f12', hair: '#1c1917', metal: '#fef08a',
+    sash: '#dc2626',
+  },
 };
 
-const KNOWN_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh']);
+const KNOWN_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh', 'esfandiyar', 'tahmineh', 'bijan', 'faramarz', 'bahram']);
 
 /** Which hero is playing: explicit id first, falling back to color only for legacy callers. */
 function heroKind(h) {
@@ -170,6 +190,40 @@ function drawWeapon(ctx, kind, x, y, a, look, tier = 1) {
     ctx.moveTo(0, 0);
     ctx.quadraticCurveTo(7, -6, 14, 0);
     ctx.quadraticCurveTo(18, 4, 21, -2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (kind === 'mirror_shield' || kind === 'ayeneh_eskandar') {
+    ctx.save();
+    ctx.translate(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
+    ctx.fillStyle = tier >= 3 ? '#fef08a' : '#bae6fd';
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.5, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (kind === 'moon_ring' || kind === 'helal_jamshid') {
+    ctx.save();
+    ctx.translate(x + Math.cos(a) * 7, y + Math.sin(a) * 7);
+    ctx.rotate(a);
+    ctx.strokeStyle = tier >= 3 ? '#ffd460' : '#a78bfa';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.2, -1.2, 1.2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (kind === 'twin_javelins' || kind === 'dopeykan_tahamtan') {
+    limb(ctx, x, y, a, 18, 2.0, '#fb7185', INK, 0.9);
+  } else if (kind === 'whirlpool' || kind === 'chah_bijan' || kind === 'damavand_rain' || kind === 'atashfeshan_sepand' || kind === 'war_drum' || kind === 'koos_shahi') {
+    ctx.save();
+    ctx.translate(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
+    ctx.fillStyle = kind.includes('drum') || kind.includes('koos') ? '#eab308' : kind.includes('rain') || kind.includes('atash') ? '#f97316' : '#38bdf8';
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.5, 0, TAU);
+    ctx.fill();
     ctx.stroke();
     ctx.restore();
   }
@@ -579,6 +633,11 @@ export function drawHeroPortrait(ctx, w, h, heroDef, time = 0) {
     zal: 'simorgh',
     arash: 'bow',
     kaveh: 'kaveh_axe',
+    esfandiyar: 'mace',
+    tahmineh: 'moon_ring',
+    bijan: 'kamand',
+    faramarz: 'twin_javelins',
+    bahram: 'wind_whip',
   }[id] || 'mace';
   const rawWeapons = Array.isArray(def.weapons) && def.weapons.length
     ? def.weapons.map((wp) => (typeof wp === 'string' ? { id: wp, level: 1 } : wp))

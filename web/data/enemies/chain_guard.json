@@ -1,0 +1,12 @@
+{
+  "id": "chain_guard",
+  "name": "نگهبان زنجیر",
+  "hp": 135,
+  "speed": 54,
+  "damage": 16,
+  "radius": 18,
+  "color": "#475569",
+  "xp": 5,
+  "score": 65,
+  "frontal": { "reduction": 0.65 }
+}

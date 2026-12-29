@@ -1,0 +1,19 @@
+{
+  "id": "faramarz",
+  "name": "فرامرز",
+  "title": "پور رستم",
+  "color": "#fb7185",
+  "maxHp": 165,
+  "speed": 130,
+  "radius": 14,
+  "startWeapon": "twin_javelins",
+  "special": {
+    "id": "double_volley",
+    "name": "طوفان دوجانبه",
+    "charges": 3,
+    "cooldown": 9,
+    "count": 10,
+    "damage": 40,
+    "speed": 460
+  }
+}

@@ -41,19 +41,29 @@ function buildStonePattern(mainCtx, stage = null) {
     const tc = tile.getContext('2d');
     if (!tc) return null;
 
-    const isForest = stage?.id === 'mazandaran' || stage?.obstacleKind === 'tree';
+    const kind = stage?.obstacleKind || 'pillar';
+    const isForest = stage?.id === 'mazandaran' || kind === 'tree';
+    const isDesert = stage?.id === 'desert' || kind === 'arch';
+    const isGlacier = stage?.id === 'glacier' || kind === 'crystal';
+    const isPeak = stage?.id === 'damavand_peak' || kind === 'spire';
     const pal = stage?.palette || {};
     const tileA = pal.tileA || '#16121c';
     const tileB = pal.tileB || '#18141f';
     const seam = pal.seam || 'rgba(229,180,112,0.065)';
 
-    tc.fillStyle = isForest ? '#0f1812' : '#15111a';
+    tc.fillStyle = isForest ? '#0f1812' : isDesert ? '#231810' : isGlacier ? '#0d1921' : isPeak ? '#110d19' : '#15111a';
     tc.fillRect(0, 0, size, size);
 
     const slab = 60;
     const tones = isForest
       ? [tileA, tileB, '#101a13', '#152319']
-      : [tileA, tileB, '#15121b', '#1a1521'];
+      : isDesert
+        ? [tileA, tileB, '#281b11', '#312115']
+        : isGlacier
+          ? [tileA, tileB, '#0f202a', '#162c38']
+          : isPeak
+            ? [tileA, tileB, '#171124', '#1d1429']
+            : [tileA, tileB, '#15121b', '#1a1521'];
     for (let gy = 0; gy < 4; gy++) {
       for (let gx = 0; gx < 4; gx++) {
         const hash = (gx * 7 + gy * 13 + gx * gy * 3) & 3;
@@ -96,6 +106,32 @@ function buildStonePattern(mainCtx, stage = null) {
         tc.arc(120 + Math.cos(a) * 26, 120 + Math.sin(a) * 26, 2, 0, TAU);
         tc.fill();
       }
+    } else if (isDesert) {
+      tc.strokeStyle = 'rgba(245,158,11,0.08)';
+      for (let y = 20; y < size; y += 40) {
+        tc.beginPath();
+        tc.moveTo(0, y);
+        tc.quadraticCurveTo(size * 0.5, y + 8, size, y);
+        tc.stroke();
+      }
+    } else if (isGlacier) {
+      tc.strokeStyle = 'rgba(186,230,253,0.1)';
+      tc.beginPath();
+      tc.moveTo(30, 10);
+      tc.lineTo(120, 110);
+      tc.lineTo(210, 60);
+      tc.moveTo(120, 110);
+      tc.lineTo(95, 215);
+      tc.stroke();
+    } else if (isPeak) {
+      tc.strokeStyle = 'rgba(217,72,72,0.15)';
+      tc.lineWidth = 1.6;
+      tc.beginPath();
+      tc.moveTo(10, 200);
+      tc.lineTo(80, 140);
+      tc.lineTo(160, 170);
+      tc.lineTo(230, 80);
+      tc.stroke();
     } else {
       // Muted Persian diamond inlays at major intersections.
       tc.fillStyle = 'rgba(229,164,58,0.055)';
@@ -323,7 +359,9 @@ export function createRenderer(canvas) {
     for (let i = 0; i < drawables.length; i++) {
       const item = drawables[i];
       if (item.kind === 'pillar') {
-        if (world.stage?.obstacleKind === 'tree') drawCypressTree25D(ctx, item.p, item.i, world.time);
+        const obs = world.stage?.obstacleKind || 'pillar';
+        if (obs === 'tree') drawCypressTree25D(ctx, item.p, item.i, world.time);
+        else if (obs === 'arch' || obs === 'crystal' || obs === 'spire') drawBiomeObstacle25D(ctx, item.p, item.i, world.time, obs);
         else drawPillar25D(ctx, item.p, item.i, world.time);
       } else if (item.kind === 'enemy') {
         const e = item.e;
@@ -1172,6 +1210,56 @@ export function createRenderer(canvas) {
     ctx.fill();
   }
 
+  function drawBiomeObstacle25D(ctx, p, i, time, kind) {
+    const px = p.x;
+    const py = p.y;
+    drawShadow(px + 9, py + 13, 28, 12, 0.78);
+    if (kind === 'arch') {
+      ctx.fillStyle = '#7c4a1d';
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1.5;
+      roundRectPath(ctx, px - 18, py - 24, 36, 30, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#231810';
+      ctx.beginPath();
+      ctx.arc(px, py + 4, 10, Math.PI, 0, false);
+      ctx.fill();
+    } else if (kind === 'crystal') {
+      ctx.fillStyle = '#0ea5e9';
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 42);
+      ctx.lineTo(px + 15, py - 10);
+      ctx.lineTo(px + 10, py + 8);
+      ctx.lineTo(px - 10, py + 8);
+      ctx.lineTo(px - 15, py - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      const pulse = 0.65 + 0.35 * Math.sin(time * 4.5 + i);
+      ctx.fillStyle = '#1e1628';
+      ctx.strokeStyle = '#4c1d95';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 46);
+      ctx.lineTo(px + 16, py + 6);
+      ctx.lineTo(px - 16, py + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(217,72,72,${pulse * 0.85})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 34);
+      ctx.lineTo(px + 3, py - 14);
+      ctx.lineTo(px - 2, py + 2);
+      ctx.stroke();
+    }
+  }
+
   function drawKavehBanner(ctx, banner, time) {
     if (!banner?.active) return;
     const r = Number(banner.radius) || 145;
@@ -1808,6 +1896,16 @@ export function createRenderer(canvas) {
         ctx.lineWidth = 1;
         ctx.stroke();
       }
+      ctx.restore();
+    } else if (b.shape === 'moon') {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.strokeStyle = b.evolved ? '#ffd460' : b.color || '#a78bfa';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r + 3, -1.25, 1.25);
+      ctx.stroke();
       ctx.restore();
     } else if (b.shape === 'web') {
       ctx.save();

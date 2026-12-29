@@ -1,0 +1,19 @@
+{
+  "id": "tahmineh",
+  "name": "تهمینه",
+  "title": "بانوی سمنگان",
+  "color": "#a78bfa",
+  "maxHp": 130,
+  "speed": 138,
+  "radius": 13,
+  "startWeapon": "moon_ring",
+  "special": {
+    "id": "moon_gaze",
+    "name": "نگاه ماه",
+    "charges": 3,
+    "cooldown": 9,
+    "radius": 220,
+    "slowDuration": 3.0,
+    "damage": 28
+  }
+}

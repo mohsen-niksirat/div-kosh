@@ -1,0 +1,15 @@
+{
+  "id": "damavand_rain",
+  "name": "باران شهاب دماوند",
+  "summary": "ریزش سنگ‌گدازه روی انبوه‌ترین جمع دیوها",
+  "kind": "meteor-rain",
+  "maxLevel": 5,
+  "cooldown": 1.65,
+  "levels": [
+    { "damage": 36, "radius": 58, "count": 1 },
+    { "damage": 46, "radius": 64, "count": 2 },
+    { "damage": 58, "radius": 70, "count": 2 },
+    { "damage": 72, "radius": 78, "count": 3 },
+    { "damage": 90, "radius": 86, "count": 3 }
+  ]
+}

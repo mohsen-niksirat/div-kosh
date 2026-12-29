@@ -1,0 +1,12 @@
+{
+  "id": "camel_div",
+  "name": "شتر دیو",
+  "hp": 95,
+  "speed": 74,
+  "damage": 14,
+  "radius": 18,
+  "color": "#b45309",
+  "xp": 5,
+  "score": 55,
+  "charge": { "windup": 0.9, "speed": 290, "duration": 0.45, "cooldown": 4.2 }
+}

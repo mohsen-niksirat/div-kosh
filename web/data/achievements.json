@@ -28,5 +28,59 @@
     "title": "فریاد آهنگر",
     "desc": "شکست ۵۰۰ دیو در کل یا در یک نبرد",
     "rewardHero": "kaveh"
+  },
+  {
+    "id": "stage_desert",
+    "title": "رهگذر کویر",
+    "desc": "شکست کلاه‌خود دیو یا دوام ۵ دقیقه در مازندران",
+    "rewardStage": "desert"
+  },
+  {
+    "id": "stage_glacier",
+    "title": "بهمن‌شکن",
+    "desc": "شکست عفریت سراب یا دوام ۵ دقیقه در دشت کویر",
+    "rewardStage": "glacier"
+  },
+  {
+    "id": "stage_peak",
+    "title": "آستانه‌ی دماوند",
+    "desc": "شکست بهمن‌ساز یا دوام ۵ دقیقه در غار یخی",
+    "rewardStage": "damavand_peak"
+  },
+  {
+    "id": "defeat_zahhak",
+    "title": "بندکش ضحاک",
+    "desc": "شکست دادن ضحاک ماردوش بر قله‌ی دماوند",
+    "rewardTitle": "نشان قله‌ی دماوند"
+  },
+  {
+    "id": "unlock_esfandiyar_ach",
+    "title": "پاسبان رویین‌تن",
+    "desc": "پیروزی در یک نبرد با گردآفرید",
+    "rewardHero": "esfandiyar"
+  },
+  {
+    "id": "unlock_tahmineh_ach",
+    "title": "نور سمنگان",
+    "desc": "شکست دیو سپید",
+    "rewardHero": "tahmineh"
+  },
+  {
+    "id": "unlock_bijan_ach",
+    "title": "چاه‌نورد",
+    "desc": "شکست ۱۰۰۰ دیو در یک نبرد یا در کل",
+    "rewardHero": "bijan"
+  },
+  {
+    "id": "unlock_faramarz_ach",
+    "title": "وارث رستم",
+    "desc": "پیروزی در جنگل مازندران",
+    "rewardHero": "faramarz"
+  },
+  {
+    "id": "unlock_bahram_ach",
+    "title": "پشت‌سرهم‌باز",
+    "desc": "ثبت ۳ روز پیاپی نبرد",
+    "rewardHero": "bahram"
   }
 ]

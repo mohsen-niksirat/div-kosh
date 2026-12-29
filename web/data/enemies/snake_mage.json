@@ -1,0 +1,19 @@
+{
+  "id": "snake_mage",
+  "name": "جادوگر مار",
+  "hp": 68,
+  "speed": 64,
+  "damage": 11,
+  "radius": 14,
+  "color": "#7c3aed",
+  "xp": 4,
+  "score": 50,
+  "ranged": {
+    "keepDistance": 190,
+    "range": 320,
+    "cooldown": 2.2,
+    "arrowSpeed": 265,
+    "arrowDamage": 10
+  },
+  "summon": { "enemy": "div_light", "cooldown": 11, "count": 2 }
+}

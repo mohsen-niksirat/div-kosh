@@ -1,0 +1,13 @@
+{
+  "id": "ifrit_mirage",
+  "name": "عفریت سراب",
+  "boss": true,
+  "hp": 2100,
+  "speed": 66,
+  "damage": 23,
+  "radius": 35,
+  "color": "#d97706",
+  "xp": 85,
+  "score": 750,
+  "charge": { "windup": 1.05, "speed": 470, "duration": 0.55, "cooldown": 4.4 }
+}

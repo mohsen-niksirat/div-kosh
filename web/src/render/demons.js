@@ -21,13 +21,25 @@ const LOOKS = {
   spider_black: { shade: '#111827', horn: '#030712', eye: '#ef4444', fang: '#a7f3d0' },
   kolah_khod: { shade: '#065f46', horn: '#e5a43a', eye: '#fde047', helm: '#64748b' },
   arzhang_div: { shade: '#042f2e', horn: '#f59e0b', eye: '#34d399', mane: '#134e4a' },
+  mirage_div: { shade: '#b45309', horn: '#78350f', eye: '#fef08a' },
+  camel_div: { shade: '#78350f', horn: '#451a03', eye: '#fde047' },
+  ice_div: { shade: '#0369a1', horn: '#e0f2fe', eye: '#bae6fd', bow: '#e0f2fe' },
+  stone_thrower: { shade: '#334155', horn: '#1e293b', eye: '#cbd5e1', bow: '#94a3b8' },
+  snake_mage: { shade: '#4c1d95', horn: '#22c55e', eye: '#86efac', bow: '#c4b5fd' },
+  chain_guard: { shade: '#1e293b', horn: '#94a3b8', eye: '#f87171', plate: '#94a3b8' },
+  ifrit_mirage: { shade: '#92400e', horn: '#fde047', eye: '#fef08a', helm: '#b45309' },
+  desert_dragon: { shade: '#7f1d1d', horn: '#f59e0b', eye: '#fde047', mane: '#b45309' },
+  avalanche_maker: { shade: '#0c4a6e', horn: '#bae6fd', eye: '#e0f2fe' },
+  div_sepid_reborn: { shade: '#0284c7', horn: '#e0f2fe', eye: '#38bdf8', cape: '#1e3a8a' },
+  arnavaz_guard: { shade: '#3b0764', horn: '#e5a43a', eye: '#f87171', helm: '#64748b' },
+  zahhak: { shade: '#450a0a', horn: '#f59e0b', eye: '#fde047', serpent: '#14532d' },
 };
 
 // A hit paints the whole demon crisp warm-white with a gold rim and dark eyes.
 const FLASHED = {
   body: '#fffdf7', ink: '#fde68a', shade: '#fef3c7', horn: '#ffffff', eye: '#1c1002',
   bow: '#ffffff', belly: '#fffdf7', spark: '#fef08a', plate: '#ffffff', cape: '#fef3c7',
-  leaf: '#fef3c7', fang: '#ffffff', helm: '#ffffff', mane: '#fef3c7',
+  leaf: '#fef3c7', fang: '#ffffff', helm: '#ffffff', mane: '#fef3c7', serpent: '#fef3c7',
 };
 
 const DRAW = {
@@ -43,6 +55,18 @@ const DRAW = {
   spider_black: drawSpider,
   kolah_khod: drawKolahKhod,
   arzhang_div: drawArzhang,
+  mirage_div: drawStalker,
+  camel_div: drawHeavy,
+  ice_div: drawArcher,
+  stone_thrower: drawHeavy,
+  snake_mage: drawArcher,
+  chain_guard: drawShield,
+  ifrit_mirage: drawKolahKhod,
+  desert_dragon: drawArzhang,
+  avalanche_maker: drawAkvan,
+  div_sepid_reborn: drawSepid,
+  arnavaz_guard: drawKolahKhod,
+  zahhak: drawZahhak,
 };
 
 // fill / stroke (body colour and outline) are optional; they default to the def.
@@ -461,4 +485,51 @@ function drawArzhang(ctx, e, time, r, p, f, lw) {
   const h = r * 0.33;
   head(ctx, hx, hy, h, p, lw, { horns: 1.15 });
   eyes(ctx, hx, hy + h * 0.44, h * 0.26, h * 0.11, p.eye, false);
+}
+
+// ضحاک ماردوش: final peak boss with two rearing shoulder serpents & ember ring.
+function drawZahhak(ctx, e, time, r, p, f, lw) {
+  const s = e.shockwave;
+  if (s?.state === 'windup') {
+    const k = Math.max(0, Math.min(1, 1 - (Number(s.timer) || 0) / (Number(s.windup) > 0 ? s.windup : 1)));
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 3.5;
+    ctx.globalAlpha = 0.4 + 0.5 * k;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + ((Number(s.radius) || r + 140) - r) * k, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+  const sway = Math.sin(time * 5.2) * r * 0.12;
+  legs(ctx, r, f, r * 0.36, p.shade, 0.4, r * 0.96);
+  limb(ctx, -r * 0.72, -r * 0.42, -r * 1.12, r * 0.3, r * 0.32, p.shade);
+  limb(ctx, r * 0.72, -r * 0.42, r * 1.12, r * 0.3, r * 0.32, p.shade);
+  body(ctx, 0, -r * 0.1, r * 0.84, r * 0.82, p, lw);
+  // Two rearing shoulder serpents
+  for (const side of [-1, 1]) {
+    const sx = side * r * 0.56;
+    const hy = -r * 1.28 + (side > 0 ? sway : -sway);
+    const hx = side * r * 0.95;
+    ctx.strokeStyle = p.serpent || '#14532d';
+    ctx.lineWidth = Math.max(4, r * 0.2);
+    ctx.beginPath();
+    ctx.moveTo(sx, -r * 0.45);
+    ctx.quadraticCurveTo(side * r * 1.15, -r * 0.95, hx, hy);
+    ctx.stroke();
+    ctx.fillStyle = p.serpent || '#14532d';
+    ctx.strokeStyle = p.ink;
+    ctx.lineWidth = Math.max(1.5, lw * 0.7);
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, r * 0.22, r * 0.16, side * 0.35, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    eyes(ctx, hx, hy - r * 0.02, r * 0.08, r * 0.055, p.eye, false);
+  }
+  const hx = r * 0.08;
+  const hy = -r * 0.86;
+  const h = r * 0.34;
+  head(ctx, hx, hy, h, p, lw, { horns: 1.25 });
+  eyes(ctx, hx, hy + h * 0.42, h * 0.24, h * 0.11, p.eye, false);
 }

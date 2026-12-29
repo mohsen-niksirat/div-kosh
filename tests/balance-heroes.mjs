@@ -11,13 +11,13 @@
 import { readFileSync } from 'node:fs';
 import { createWorld, addWeapon } from '../web/src/game/world.js';
 import { stepWorld, rollChoices, applyChoice } from '../web/src/game/step.js';
-import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner } from '../web/src/game/hero.js';
+import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner, activateRooyinBody, activateMoonGaze, activateBattleLeap, activateDoubleVolley, activateLionRush } from '../web/src/game/hero.js';
 
 const root = new URL('../web/data/', import.meta.url);
 const j = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 
-const HEROES = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh'];
-const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand', 'kamand', 'kaveh_axe', 'wind_whip'];
+const HEROES = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh', 'esfandiyar', 'tahmineh', 'bijan', 'faramarz', 'bahram'];
+const WEAPONS = ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand', 'kamand', 'kaveh_axe', 'wind_whip', 'mirror_shield', 'whirlpool', 'twin_javelins', 'moon_ring', 'damavand_rain', 'war_drum'];
 const ENEMIES = ['div_light', 'div_heavy', 'div_archer', 'div_bomber', 'div_shield', 'div_stalker'];
 
 const heroId = process.argv[2];
@@ -46,6 +46,11 @@ const SPECIAL = {
   simorgh_call: activateSimorghCall,
   border_arrow: activateBorderArrow,
   kaveh_banner: activateKavehBanner,
+  rooyin_body: activateRooyinBody,
+  moon_gaze: activateMoonGaze,
+  battle_leap: activateBattleLeap,
+  double_volley: activateDoubleVolley,
+  lion_rush: activateLionRush,
 };
 
 const hero = data.heroes[heroId];

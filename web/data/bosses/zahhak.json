@@ -1,0 +1,14 @@
+{
+  "id": "zahhak",
+  "name": "ضحاک ماردوش",
+  "boss": true,
+  "hp": 4600,
+  "speed": 62,
+  "damage": 32,
+  "radius": 48,
+  "color": "#991b1b",
+  "xp": 220,
+  "score": 2200,
+  "summon": { "enemy": "snake_mage", "cooldown": 12, "count": 2 },
+  "shockwave": { "windup": 1.15, "radius": 185, "damage": 32, "cooldown": 6.2 }
+}

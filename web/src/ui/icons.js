@@ -89,3 +89,8 @@ export function trophySvg(size = 16) {
 export function scrollSvg(size = 16) {
   return `<svg class="ico ico-scroll" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M4 2.5h8.2c.8 0 1.3.6 1.3 1.4v7.6c0 .8-.5 1.4-1.3 1.4H4.2" fill="#221c29" stroke="#f5c15d" stroke-width="1.1" stroke-linejoin="round"/><path d="M3.2 2.5c-.7 0-1.2.6-1.2 1.3v8.4c0 .8.6 1.4 1.3 1.4s1.3-.6 1.3-1.4V3.8c0-.7-.6-1.3-1.4-1.3z" fill="#e5a43a" stroke="#7d4f0a" stroke-width="0.9"/><path d="M6.4 5.6h5M6.4 8h4.6M6.4 10.4h3.2" stroke="#efe6d5" stroke-width="0.95" stroke-linecap="round"/></svg>`;
 }
+
+/** Stylized peak emblem for glacier and volcanic mountain stages. */
+export function mountainSvg(size = 16) {
+  return `<svg class="ico ico-mountain" viewBox="0 0 16 16" width="${size}" height="${size}" aria-hidden="true" focusable="false"><path d="M1.4 13.4L6.3 4.2l2.6 4.4 1.6-2.4 4.1 7.2z" fill="currentColor" stroke="#f5c15d" stroke-width="0.9" stroke-linejoin="round"/><path d="M4.8 7l1.5-2.8L7.8 7l-1.5-.8z" fill="#efe6d5" opacity="0.85"/></svg>`;
+}

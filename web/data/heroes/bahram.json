@@ -1,0 +1,19 @@
+{
+  "id": "bahram",
+  "name": "بهرام گور",
+  "title": "شکارچی شیران",
+  "color": "#eab308",
+  "maxHp": 135,
+  "speed": 148,
+  "radius": 13,
+  "startWeapon": "wind_whip",
+  "special": {
+    "id": "lion_rush",
+    "name": "شتاب شیر",
+    "charges": 3,
+    "cooldown": 10,
+    "duration": 4.0,
+    "speedMult": 1.4,
+    "cooldownMult": 0.65
+  }
+}

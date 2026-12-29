@@ -1,0 +1,12 @@
+{
+  "id": "mirage_div",
+  "name": "سراب‌گر",
+  "hp": 28,
+  "speed": 96,
+  "damage": 7,
+  "radius": 11,
+  "color": "#f59e0b",
+  "xp": 2,
+  "score": 25,
+  "flank": { "orbit": 110, "speed": 2.1 }
+}

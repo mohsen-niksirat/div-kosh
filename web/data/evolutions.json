@@ -78,5 +78,53 @@
     "name": "تندباد شمال",
     "desc": "شلاق توفانی: آسیب ×۱٫۴، برد +۲۵٪ و سرعت ضربه‌ی بیشتر",
     "stats": { "damageMult": 1.4, "rangeMult": 1.25, "cooldownMult": 0.78 }
+  },
+  {
+    "id": "ayeneh_eskandar",
+    "weapon": "mirror_shield",
+    "passive": "max_hp",
+    "name": "آینه‌ی اسکندر",
+    "desc": "بازتاب زرین: موج گسترده‌تر، آسیب ×۱٫۴ و پس‌زدگی شدید",
+    "stats": { "damageMult": 1.4, "rangeMult": 1.3, "knockbackMult": 1.35 }
+  },
+  {
+    "id": "chah_bijan",
+    "weapon": "whirlpool",
+    "passive": "magnet",
+    "name": "چاه بیژن",
+    "desc": "گرداب ژرف: برد +۳۰٪، مکش قوی‌تر و آسیب ×۱٫۴۵",
+    "stats": { "damageMult": 1.45, "rangeMult": 1.3, "cooldownMult": 0.86 }
+  },
+  {
+    "id": "dopeykan_tahamtan",
+    "weapon": "twin_javelins",
+    "passive": "cooldown",
+    "name": "دوپیکان تهمتن",
+    "desc": "رگبار دوقلو: +۱ پرتابه، +۲ نفوذ و آسیب ×۱٫۴",
+    "stats": { "damageMult": 1.4, "extraCount": 1, "extraPierce": 2, "cooldownMult": 0.82 }
+  },
+  {
+    "id": "helal_jamshid",
+    "weapon": "moon_ring",
+    "passive": "speed",
+    "name": "هلال جمشید",
+    "desc": "بومرنگ زرین: +۱ حلقه، برد +۲۵٪ و آسیب ×۱٫۴",
+    "stats": { "damageMult": 1.4, "extraCount": 1, "rangeMult": 1.25 }
+  },
+  {
+    "id": "atashfeshan_sepand",
+    "weapon": "damavand_rain",
+    "passive": "damage",
+    "name": "آتشفشان سپند",
+    "desc": "باران عظیم گدازه: +۱ شهاب، برد +۲۵٪ و آسیب ×۱٫۴۵",
+    "stats": { "damageMult": 1.45, "extraCount": 1, "rangeMult": 1.25 }
+  },
+  {
+    "id": "koos_shahi",
+    "weapon": "war_drum",
+    "passive": "cooldown",
+    "name": "کوس شاهی",
+    "desc": "طبل شاهانه: برد +۳۰٪، کول‌داون تندتر و عقب‌زنی سنگین",
+    "stats": { "damageMult": 1.45, "rangeMult": 1.3, "cooldownMult": 0.8, "knockbackMult": 1.35 }
   }
 ]

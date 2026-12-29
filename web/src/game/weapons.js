@@ -29,8 +29,15 @@ const FIRE = {
   'lasso-arc': fireLassoArc,
   'axe-lob': fireAxeLob,
   'whip-lash': fireWhipLash,
+  'reflect-ring': fireReflectRing,
+  'vortex-pool': fireVortexPool,
+  'twin-darts': fireTwinDarts,
+  boomerang: fireBoomerang,
+  'meteor-rain': fireMeteorRain,
+  'drum-pulse': fireDrumPulse,
   'union-horizon-arrow': fireHorizonArrow,
   'union-iron-citadel': fireIronCitadel,
+  'union-turan-rain': fireTuranRain,
 };
 
 function evoStats(w) {
@@ -54,26 +61,41 @@ export function updateWeapons(world, dt, data) {
     if (!def) continue;
     const lb = lbOf(w);
     const evo = evoStats(w);
-    if (def.kind === 'union-phoenix') {
+    if (def.kind === 'union-phoenix' || def.kind === 'union-peyk-farrokh') {
+      const isPeyk = def.kind === 'union-peyk-farrokh';
       const count = (def.count || 2) + (lb.extraCount || 0);
       const radius = (def.radius || 88) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
       const spin = def.spin || 3.4;
       const dmg = (def.damage || 48) * (lb.damageMult || 1);
-      w.orbit = { count, radius, evolved: true, phoenix: true, union: true };
+      w.orbit = { count, radius, evolved: true, phoenix: !isPeyk, union: true };
       w.angle = (w.angle || 0) + spin * dt;
       const hitTimes = (w.hitTimes ||= new Map());
       for (const [enemy, lastT] of hitTimes) {
         if (!enemy || enemy.dead || world.time - lastT >= 0.5) hitTimes.delete(enemy);
       }
       w.poolDropTimer = (w.poolDropTimer || 0) - dt;
-      const dropPool = w.poolDropTimer <= 0;
+      const dropPool = !isPeyk && w.poolDropTimer <= 0;
       if (dropPool) w.poolDropTimer = 0.55;
+      const shootDart = isPeyk && (w.pulseTimer = (w.pulseTimer || 0) - dt) <= 0;
+      if (shootDart) w.pulseTimer = (def.fireCooldown || 1.1) * (lb.cooldownMult || 1);
       for (let i = 0; i < count; i++) {
         const a = w.angle + (i / count) * TAU;
         const bx = h.x + Math.cos(a) * radius;
         const by = h.y + Math.sin(a) * radius;
         if (dropPool && i === 0) {
           addFirePool(world, bx, by, (def.poolRadius || 40) * (lb.rangeMult || 1), (def.poolDamage || 24) * (lb.damageMult || 1), def.poolLife || 2.6, true);
+        }
+        if (shootDart && i === 0) {
+          const tgt = nearestEnemy(world, bx, by, 380);
+          if (tgt) {
+            const ang = Math.atan2(tgt.y - by, tgt.x - bx);
+            const sp = (def.dartSpeed || 480) * (mods.projSpeedMult || 1);
+            world.bullets.push({
+              x: bx, y: by, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 4,
+              dmg: (def.dartDamage || 34) * (lb.damageMult || 1), kb: 55, weight: 0.85,
+              life: 1.1, pierce: 2, hostile: false, color: '#ffd460', shape: 'arrow', angle: ang, trail: [], evolved: true,
+            });
+          }
         }
         for (const e of world.enemies) {
           if (e.dead || hitTimes.has(e)) continue;
@@ -83,18 +105,20 @@ export function updateWeapons(world, dt, data) {
           }
         }
       }
-      w.pulseTimer = (w.pulseTimer || 0) - dt;
-      if (w.pulseTimer <= 0) {
-        w.pulseTimer = (def.pulseCooldown || 3.0) * (lb.cooldownMult || 1);
-        const pr = (def.pulseRadius || 125) * (lb.rangeMult || 1);
-        const pd = (def.pulseDamage || 64) * (lb.damageMult || 1);
-        (world.swings ||= []).push({ x: h.x, y: h.y, base: 0, arc: TAU, range: pr, t: 0, dur: 0.28, color: '#f97316', evolved: true });
-        world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.3, t: 0, color: '#f5c15d', r: pr * 0.45, ring: true });
-        for (const e of world.enemies) {
-          if (e.dead) continue;
-          const reach = pr + e.r;
-          if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
-            damageEnemy(world, e, pd, data, h.x, h.y, 110, { weight: 1.0 });
+      if (!isPeyk) {
+        w.pulseTimer = (w.pulseTimer || 0) - dt;
+        if (w.pulseTimer <= 0) {
+          w.pulseTimer = (def.pulseCooldown || 3.0) * (lb.cooldownMult || 1);
+          const pr = (def.pulseRadius || 125) * (lb.rangeMult || 1);
+          const pd = (def.pulseDamage || 64) * (lb.damageMult || 1);
+          (world.swings ||= []).push({ x: h.x, y: h.y, base: 0, arc: TAU, range: pr, t: 0, dur: 0.28, color: '#f97316', evolved: true });
+          world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.3, t: 0, color: '#f5c15d', r: pr * 0.45, ring: true });
+          for (const e of world.enemies) {
+            if (e.dead) continue;
+            const reach = pr + e.r;
+            if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= reach * reach) {
+              damageEnemy(world, e, pd, data, h.x, h.y, 110, { weight: 1.0 });
+            }
           }
         }
       }
@@ -576,5 +600,196 @@ function fireWhipLash(world, w, def, s, data, mods = {}) {
       damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 0.9 });
     }
   }
+  return true;
+}
+
+function fireReflectRing(world, w, def, s, data, mods = {}) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const r = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const kb = (s.knockback || 80) * (evo?.knockbackMult || 1);
+  let reflected = 0;
+  for (const b of world.bullets) {
+    if (!b.hostile) continue;
+    if ((b.x - h.x) ** 2 + (b.y - h.y) ** 2 <= (r + (b.r || 4)) ** 2) {
+      b.hostile = false;
+      b.vx = -b.vx * 1.25;
+      b.vy = -b.vy * 1.25;
+      b.dmg = Math.max(b.dmg * 1.8, dmg);
+      b.angle = Math.atan2(b.vy, b.vx);
+      b.color = gold ? '#f5c15d' : '#7dd3fc';
+      b.life = Math.max(b.life, 1.2);
+      reflected++;
+    }
+  }
+  let hit = 0;
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= (r + e.r) ** 2) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 0.85 });
+      hit++;
+    }
+  }
+  if (!reflected && !hit) return false;
+  (world.swings ||= []).push({ x: h.x, y: h.y, base: 0, arc: TAU, range: r, t: 0, dur: 0.22, color: gold ? '#f5c15d' : '#bae6fd', evolved: gold });
+  return true;
+}
+
+function fireVortexPool(world, w, def, s, data, mods = {}) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const r = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const pull = (s.pull || 22) * (evo ? 1.25 : 1);
+  const target = nearestEnemy(world, h.x, h.y, r + 60);
+  if (!target) return false;
+  const cx = (h.x + target.x) * 0.5;
+  const cy = (h.y + target.y) * 0.5;
+  world.particles.push({ x: cx, y: cy, vx: 0, vy: 0, life: 0.34, t: 0, color: gold ? '#f5c15d' : '#38bdf8', r: r * 0.45, ring: true });
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const dx = cx - e.x;
+    const dy = cy - e.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= r + e.r) {
+      const step = e.boss ? pull * 0.15 : Math.min(pull, Math.max(0, d - 6));
+      if (d > 1 && step > 0) {
+        e.x += (dx / d) * step;
+        e.y += (dy / d) * step;
+      }
+      damageEnemy(world, e, dmg, data, cx, cy, 0, { weight: 0.65 });
+    }
+  }
+  return true;
+}
+
+function fireTwinDarts(world, w, def, s, data, mods = {}) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const target = nearestEnemy(world, h.x, h.y, 440 * (mods.rangeMult || 1));
+  if (!target) return false;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  const pairs = s.count + (evo?.extraCount || 0) + (lb.extraCount || 0);
+  const sp = s.speed * (mods.projSpeedMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const pierce = s.pierce + (evo?.extraPierce || 0);
+  for (let p = 0; p < pairs; p++) {
+    const spread = (p - (pairs - 1) / 2) * 0.18;
+    for (const ang of [base + spread, base + Math.PI + spread]) {
+      world.bullets.push({
+        x: h.x + Math.cos(ang) * 8, y: h.y + Math.sin(ang) * 8,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 4,
+        dmg, kb: 65, weight: 0.85, life: 1.2 * (mods.rangeMult || 1),
+        pierce, hostile: false, color: gold ? '#ffd460' : '#fb7185',
+        shape: 'spear', len: 24, angle: ang, trail: [], evolved: gold,
+      });
+    }
+  }
+  emit(world, 'whiz', { x: h.x, y: h.y, kind: 'spear' });
+  return true;
+}
+
+function fireBoomerang(world, w, def, s, data, mods = {}) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const target = nearestEnemy(world, h.x, h.y, 380 * (mods.rangeMult || 1));
+  if (!target) return false;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  const count = s.count + (evo?.extraCount || 0) + (lb.extraCount || 0);
+  const sp = s.speed * (mods.projSpeedMult || 1);
+  const life = (s.life || 0.9) * (evo?.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  for (let i = 0; i < count; i++) {
+    const a = base + (i - (count - 1) / 2) * 0.3;
+    world.bullets.push({
+      x: h.x + Math.cos(a) * 8, y: h.y + Math.sin(a) * 8,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 6,
+      dmg, kb: 55, weight: 0.85, life, maxLife: life,
+      boomerang: true, pierce: s.pierce + (evo?.extraPierce || 0),
+      hostile: false, color: gold ? '#ffd460' : '#a78bfa',
+      shape: 'moon', angle: a, trail: [], evolved: gold,
+    });
+  }
+  return true;
+}
+
+function fireMeteorRain(world, w, def, s, data, mods = {}) {
+  const living = world.enemies.filter((e) => !e.dead);
+  if (!living.length) return false;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const count = s.count + (evo?.extraCount || 0) + (lb.extraCount || 0);
+  const rad = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const rnd = world.rng || Math.random;
+  for (let i = 0; i < count; i++) {
+    const anchor = living[Math.min(living.length - 1, Math.floor(rnd() * living.length))];
+    const mx = anchor.x;
+    const my = anchor.y;
+    (world.swings ||= []).push({ x: mx, y: my, base: 0, arc: TAU, range: rad, t: 0, dur: 0.28, color: gold ? '#f5c15d' : '#f97316', evolved: gold });
+    addDecal(world, { kind: 'scorch', x: mx, y: my, r: rad * 0.52, rot: 0, color: 'rgba(18,12,20,0.52)', alpha: 0.34 });
+    for (const e of world.enemies) {
+      if (e.dead) continue;
+      if ((e.x - mx) ** 2 + (e.y - my) ** 2 <= (rad + e.r) ** 2) {
+        damageEnemy(world, e, dmg, data, mx, my, 95, { weight: 1.25 });
+      }
+    }
+  }
+  world.shake = Math.max(world.shake || 0, 0.14);
+  return true;
+}
+
+function fireDrumPulse(world, w, def, s, data, mods = {}) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const r = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const kb = (s.knockback || 180) * (evo?.knockbackMult || 1);
+  let hit = 0;
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= (r + e.r) ** 2) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 1.2 });
+      hit++;
+    }
+  }
+  if (!hit) return false;
+  (world.swings ||= []).push({ x: h.x, y: h.y, base: 0, arc: TAU, range: r, t: 0, dur: 0.25, color: gold ? '#f5c15d' : '#eab308', evolved: gold });
+  world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.3, t: 0, color: gold ? '#f5c15d' : '#eab308', r: r * 0.45, ring: true });
+  return true;
+}
+
+function fireTuranRain(world, w, def, s, data, mods = {}) {
+  const h = world.hero;
+  const lb = lbOf(w);
+  const target = nearestEnemy(world, h.x, h.y, 480 * (mods.rangeMult || 1));
+  if (!target) return false;
+  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  const count = (def.count || 5) + (lb.extraCount || 0);
+  const sp = (def.speed || 520) * (mods.projSpeedMult || 1);
+  const dmg = (def.damage || 58) * (lb.damageMult || 1);
+  for (let i = 0; i < count; i++) {
+    const a = base + (i - (count - 1) / 2) * 0.16;
+    world.bullets.push({
+      x: h.x + Math.cos(a) * 10, y: h.y + Math.sin(a) * 10,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 5,
+      dmg, kb: 90, weight: 1.0, life: 1.3 * (mods.rangeMult || 1),
+      pierce: def.pierce || 4, hostile: false, color: '#ffd460',
+      shape: 'spear', len: 30, angle: a, trail: [], evolved: true, union: true,
+    });
+  }
+  emit(world, 'whiz', { x: h.x, y: h.y, kind: 'spear' });
   return true;
 }

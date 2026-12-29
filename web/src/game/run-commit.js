@@ -77,13 +77,23 @@ export function commitRunResult(
   );
   applyRunToStreak(save, streakDay);
   recordCodex(save, w);
+  let relicAwarded = false;
+  if (w.won && run.mode !== 'daily' && w.hero?.id) {
+    save.relics = save.relics && typeof save.relics === 'object' ? save.relics : {};
+    const cur = Math.max(0, Math.floor(Number(save.relics[w.hero.id]) || 0));
+    if (cur < 25) {
+      save.relics[w.hero.id] = cur + 1;
+      relicAwarded = true;
+    }
+  }
   evaluateAchievements(save, w, data);
   write(save);
 
   run.coinsEarned = coinsEarned;
   run.score = score;
   run.isBest = isBest;
-  return { rawScore, score, coinsEarned, isBest, daily: run.dailyCfg };
+  run.relicAwarded = relicAwarded;
+  return { rawScore, score, coinsEarned, isBest, relicAwarded, daily: run.dailyCfg };
 }
 
 export function canActivateSpecial(run) {
@@ -118,7 +128,7 @@ export function canShowRunResult(run, lastEndedRunId) {
   return Boolean(run && !run.abandoned && run.ended && !run.resultShown && lastEndedRunId === run.id);
 }
 
-const VALID_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh']);
+const VALID_HEROES = new Set(['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh', 'esfandiyar', 'tahmineh', 'bijan', 'faramarz', 'bahram']);
 const MAX_UINT32 = 0xffffffff;
 
 function fmtFa(n) {
@@ -127,7 +137,7 @@ function fmtFa(n) {
 
 /** Equal-conditions configuration for daily challenge runs. */
 export function buildDailyOptions() {
-  return { meta: {}, goldenHands: false, rerolls: 0, secondWeapon: false, modifiers: emptyModifiers(), arcanaEnabled: false };
+  return { meta: {}, goldenHands: false, rerolls: 0, secondWeapon: false, relics: 0, modifiers: emptyModifiers(), arcanaEnabled: false };
 }
 
 /** Safely parse invite/challenge query params, rejecting invalid or hostile values. */

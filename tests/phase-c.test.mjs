@@ -83,7 +83,7 @@ await test('web/data/unions.json defines 3 valid cross-weapon Unions with zero e
   const raw = readFileSync(new URL('../web/data/unions.json', import.meta.url), 'utf8');
   assert.ok(!raw.includes('\u2014'), 'unions.json has zero em dashes');
   const unions = JSON.parse(raw);
-  assert.equal(unions.length, 3, 'expected 3 Unions');
+  assert.ok(unions.length >= 3, `expected at least 3 Unions (got ${unions.length})`);
   const ids = unions.map((u) => u.id);
   for (const id of ['tir_arash_kamangir', 'dezh_rooyin', 'angha_atashin']) {
     assert.ok(ids.includes(id), `contains ${id}`);

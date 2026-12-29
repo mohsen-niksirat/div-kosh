@@ -1,0 +1,14 @@
+{
+  "id": "arnavaz_guard",
+  "name": "نگهبان ماران",
+  "boss": true,
+  "hp": 2600,
+  "speed": 64,
+  "damage": 26,
+  "radius": 38,
+  "color": "#581c87",
+  "xp": 110,
+  "score": 950,
+  "charge": { "windup": 1.0, "speed": 460, "duration": 0.5, "cooldown": 4.5 },
+  "frontal": { "reduction": 0.55 }
+}

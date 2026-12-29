@@ -51,9 +51,10 @@ export function updateEnemies(world, dt, data) {
     // Keep every enemy outside the 4 sandstone pillars and inside the arena rim.
     resolveWorldBounds(e, e.r);
 
-    // Boss summons + shockwave (respect wave maxEnemies + small explicit boss headroom)
+    // Boss summons + shockwave (phase-2 <50% HP accelerates boss timers by 35%)
+    const phaseDt = e.boss && e.hp > 0 && e.hp < e.maxHp * 0.5 ? dt * 1.35 : dt;
     if (e.summon) {
-      e.summon.timer -= dt;
+      e.summon.timer -= phaseDt;
       if (e.summon.timer <= 0) {
         e.summon.timer = e.summon.cooldown;
         const def = data.enemies[e.summon.enemy];
@@ -70,7 +71,7 @@ export function updateEnemies(world, dt, data) {
         }
       }
     }
-    if (e.shockwave) updateShockwave(world, e, dt, data);
+    if (e.shockwave) updateShockwave(world, e, phaseDt, data);
 
     // contact damage
     if (!e.exploder && d < e.r + h.r && e.charge?.state !== 'windup') {

@@ -1,0 +1,19 @@
+{
+  "id": "bijan",
+  "name": "بیژن",
+  "title": "پهلوان چاه",
+  "color": "#22c55e",
+  "maxHp": 150,
+  "speed": 136,
+  "radius": 14,
+  "startWeapon": "kamand",
+  "special": {
+    "id": "battle_leap",
+    "name": "خیز رزم",
+    "charges": 3,
+    "cooldown": 8,
+    "distance": 180,
+    "radius": 110,
+    "damage": 56
+  }
+}

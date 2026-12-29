@@ -24,6 +24,7 @@ import {
   treeSvg,
   trophySvg,
   scrollSvg,
+  mountainSvg,
 } from './icons.js';
 
 // Persian names for weapon ids (fallback when data.weapons has no entry).
@@ -38,15 +39,55 @@ const WEAPON_NAMES = {
   kamand: 'کمند رستم',
   kaveh_axe: 'تبر کاوه',
   wind_whip: 'شلاق باد',
+  mirror_shield: 'سپر آینه‌ای',
+  whirlpool: 'گرداب دیوبند',
+  twin_javelins: 'زوبین دوقلو',
+  moon_ring: 'حلقه‌ی ماه',
+  damavand_rain: 'باران شهاب دماوند',
+  war_drum: 'نوای رزم',
   kamand_ezhdahaband: 'کمند اژدهابند',
   derafsh_atashin: 'درفش آتشین',
   tondbad_shomal: 'تندباد شمال',
+  ayeneh_eskandar: 'آینه‌ی اسکندر',
+  chah_bijan: 'چاه بیژن',
+  dopeykan_tahamtan: 'دوپیکان تهمتن',
+  helal_jamshid: 'هلال جمشید',
+  atashfeshan_sepand: 'آتشفشان سپند',
+  koos_shahi: 'کوس شاهی',
   tir_arash_kamangir: 'تیر آرش کمانگیر',
   dezh_rooyin: 'دژ رویین',
   angha_atashin: 'عنقای آتشین',
+  turan_rain: 'باران تیرهای توران',
+  peyk_farrokh: 'پیکان فرّخ',
 };
-const HERO_ORDER = ['rostam', 'sohrab', 'gordafarid', 'siavash', 'zal', 'arash', 'kaveh'];
-const STAGE_ORDER = ['damavand', 'mazandaran'];
+const HERO_ORDER = [
+  'rostam',
+  'sohrab',
+  'gordafarid',
+  'siavash',
+  'zal',
+  'arash',
+  'kaveh',
+  'esfandiyar',
+  'tahmineh',
+  'bijan',
+  'faramarz',
+  'bahram',
+];
+const STAGE_ORDER = ['damavand', 'mazandaran', 'desert', 'glacier', 'damavand_peak'];
+const SPECIAL_SPECS = [
+  ['rooyinBody', 'تن رویین', 2, 'shield'],
+  ['moonGaze', 'نگاه ماه', 3, 'star'],
+  ['battleLeap', 'خیز رزم', 3, 'horse'],
+  ['doubleVolley', 'طوفان دوجانبه', 3, 'swords'],
+  ['lionRush', 'شتاب شیر', 3, 'flame'],
+  ['simorghCall', 'ندای سیمرغ', 3, 'star'],
+  ['borderArrow', 'تیر مرزگشا', 3, 'arrow'],
+  ['kavehBanner', 'درفش کاویانی', 2, 'crown'],
+  ['firewalk', 'گذر از آتش سیاوش', 3, 'flame'],
+  ['whirl', 'سپر گردان گردآفرید', 2, 'shield'],
+  ['charge', 'یال‌تازان سهراب', 3, 'horse'],
+];
 const TAB_IDS = ['play', 'meta', 'quests', 'records'];
 const MAX_FURY_CHARGES = 3;
 
@@ -576,11 +617,19 @@ export function createUI({
       const selected = stage.id === current;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `stage-card${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}${stage.obstacleKind === 'tree' ? ' is-forest' : ''}`;
+      const stageCls = `stage-${stage.id.replace(/[^a-z0-9_-]/gi, '')}`;
+      btn.className = `stage-card ${stageCls}${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}${stage.obstacleKind === 'tree' ? ' is-forest' : ''}`;
       btn.setAttribute('role', 'radio');
       btn.setAttribute('aria-checked', selected ? 'true' : 'false');
       if (!unlocked) btn.disabled = true;
-      const icon = stage.obstacleKind === 'tree' ? treeSvg(18) : starSvg(16);
+      const icon =
+        stage.obstacleKind === 'tree'
+          ? treeSvg(18)
+          : stage.id === 'desert' || stage.obstacleKind === 'arch'
+            ? flameSvg(16)
+            : stage.id === 'glacier' || stage.id === 'damavand_peak' || stage.obstacleKind === 'crystal' || stage.obstacleKind === 'spire'
+              ? mountainSvg(16)
+              : starSvg(16);
       const tail = !unlocked
         ? `<span class="stage-lock">بازگشایی: ${stage.unlockDesc || 'در نبرد'}</span>`
         : selected
@@ -726,6 +775,9 @@ export function createUI({
         ? '<span class="hero-portrait-frame" aria-hidden="true"><canvas class="hero-portrait" width="64" height="64" aria-hidden="true"></canvas></span>'
         : '<span class="hero-portrait-frame" aria-hidden="true"><span class="hero-badge" aria-hidden="true"></span></span>';
 
+      const relicCount = Math.max(0, Math.floor(Number(save?.relics?.[hero.id]) || 0));
+      const relicHtml = relicCount > 0 ? `<span class="hero-relic">یادگار: ${fmt(relicCount)}</span>` : '';
+
       selectBtn.innerHTML = `
         ${avatarHtml}
         <div class="hero-info">
@@ -733,6 +785,7 @@ export function createUI({
           <span class="hero-title">${hero.title}</span>
           <span class="hero-traits">${fmt(hero.maxHp)} جان · سرعت ${fmt(hero.speed)} · ${weaponName(hero.startWeapon)}</span>
           <span class="hero-special">قوّت ویژه: ${hero.special.name}</span>
+          ${relicHtml}
         </div>`;
 
       if (usePortrait) {
@@ -807,68 +860,37 @@ export function createUI({
     $('hud-xp').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     $('hud-level').textContent = fmt(h.level);
     const f = h.fury;
-    // special button adapts to all 7 Shahnameh heroes
-    const isSimorgh = !!h.simorghCall;
-    const isBorder = !!h.borderArrow;
-    const isBanner = !!h.kavehBanner;
-    const isCharge = !!h.charge;
-    const isWhirl = !!h.whirl;
-    const isFirewalk = !!h.firewalk;
-    const sp = isSimorgh
-      ? h.simorghCall
-      : isBorder
-        ? h.borderArrow
-        : isBanner
-          ? h.kavehBanner
-          : isFirewalk
-            ? h.firewalk
-            : isWhirl
-              ? h.whirl
-              : isCharge
-                ? h.charge
-                : f;
+    // special button adapts to all 12 Shahnameh heroes
+    const match = SPECIAL_SPECS.find(([key]) => Boolean(h[key]));
+    const sp = match ? h[match[0]] : f;
     const charges = sp?.charges ?? 0;
     const active = Boolean(sp?.active);
-    const maxCharges = isSimorgh ? 3 : isBorder ? 3 : isBanner ? 2 : isFirewalk ? 3 : isWhirl ? 2 : isCharge ? 3 : MAX_FURY_CHARGES;
+    const maxCharges = match ? match[2] : MAX_FURY_CHARGES;
+    const iconKey = match ? match[3] : active ? 'flame' : 'swords';
     const face = $('hud-fury-face');
-    if (face) {
-      const iconKey = isSimorgh ? 'star' : isBorder ? 'arrow' : isBanner ? 'crown' : isFirewalk ? 'flame' : isWhirl ? 'shield' : isCharge ? 'horse' : active ? 'flame' : 'swords';
-      if (face.dataset.iconKey !== iconKey) {
-        face.dataset.iconKey = iconKey;
-        face.innerHTML =
-          iconKey === 'star'
-            ? starSvg(28)
-            : iconKey === 'arrow'
-              ? '<svg class="ico ico-arrow" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" focusable="false"><path d="M2 14L13 3M8.2 3H13v4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.2 9.4l2.4 2.4" stroke="#f5c15d" stroke-width="1.3" stroke-linecap="round"/></svg>'
-              : iconKey === 'crown'
-                ? crownSvg(28)
-                : iconKey === 'shield'
-                  ? shieldSvg(28)
-                  : iconKey === 'horse'
-                    ? horseSvg(28)
-                    : iconKey === 'flame'
-                      ? flameSvg(28)
-                      : swordsSvg(28);
-      }
+    if (face && face.dataset.iconKey !== iconKey) {
+      face.dataset.iconKey = iconKey;
+      face.innerHTML =
+        iconKey === 'star'
+          ? starSvg(28)
+          : iconKey === 'arrow'
+            ? '<svg class="ico ico-arrow" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" focusable="false"><path d="M2 14L13 3M8.2 3H13v4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.2 9.4l2.4 2.4" stroke="#f5c15d" stroke-width="1.3" stroke-linecap="round"/></svg>'
+            : iconKey === 'crown'
+              ? crownSvg(28)
+              : iconKey === 'shield'
+                ? shieldSvg(28)
+                : iconKey === 'horse'
+                  ? horseSvg(28)
+                  : iconKey === 'flame'
+                    ? flameSvg(28)
+                    : swordsSvg(28);
     }
     $('hud-fury').classList.toggle('active', active);
     $('hud-fury').classList.toggle('empty', charges <= 0 && !active);
-    $('hud-fury').classList.toggle('cooling', (isSimorgh || isBorder || isBanner || isFirewalk || isCharge || isWhirl) && !active && (sp?.cooldown || 0) > 0);
+    $('hud-fury').classList.toggle('cooling', Boolean(match) && !active && (sp?.cooldown || 0) > 0);
     $('hud-fury-count').textContent = '●'.repeat(Math.max(0, charges)) + '○'.repeat(Math.max(0, maxCharges - charges));
     const btn = $('hud-fury');
-    btn.title = isSimorgh
-      ? 'ندای سیمرغ'
-      : isBorder
-        ? 'تیر مرزگشا'
-        : isBanner
-          ? 'درفش کاویانی'
-          : isFirewalk
-            ? 'گذر از آتش سیاوش'
-            : isWhirl
-              ? 'سپر گردان گردآفرید'
-              : isCharge
-                ? 'یال‌تازان سهراب'
-                : 'خشم رستم';
+    btn.title = match ? match[1] : 'خشم رستم';
     btn.setAttribute('aria-label', btn.title);
     // weapon chips under the XP bar (rebuilt only when the set, level, evolution, union, or limit-break changes)
     const box = $('hud-weapons');
@@ -1837,7 +1859,13 @@ export function createUI({
       if (attacker) subParts.push(`ضربه‌ی آخر: ${attacker}`);
       subParts.push(`${clock(world.time)} دوام آوردی`);
     }
-    $('res-sub').textContent = subParts.join(' · ');
+    const resSub = $('res-sub');
+    if (resSub) {
+      resSub.textContent = subParts.join(' · ');
+      if (opts.relicAwarded) {
+        resSub.innerHTML = `${resSub.textContent}<span class="res-relic">یادگار پهلوان <bdi dir="ltr">+۱</bdi> دریافت شد</span>`;
+      }
+    }
     const hintEl = $('res-hint');
     if (hintEl) {
       const hint = typeof opts.hint === 'string' ? opts.hint.trim() : '';
