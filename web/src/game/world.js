@@ -166,10 +166,16 @@ export function addDebris(world, x, y, dirAngle, kind = 'shaft', count = 2, colo
   }
 }
 
+export function shakeOn(world) {
+  return world?.settings?.screenShake !== false;
+}
+
 export function addCameraKick(world, dx, dy, amount = 4) {
+  if (!shakeOn(world)) return;
+  const scaled = Math.max(0, Number(amount) || 0) * 0.55;
   const len = Math.hypot(dx, dy) || 1;
-  world.camKickX = Math.max(-18, Math.min(18, (world.camKickX || 0) + (dx / len) * amount));
-  world.camKickY = Math.max(-18, Math.min(18, (world.camKickY || 0) + (dy / len) * amount));
+  world.camKickX = Math.max(-10, Math.min(10, (world.camKickX || 0) + (dx / len) * scaled));
+  world.camKickY = Math.max(-10, Math.min(10, (world.camKickY || 0) + (dy / len) * scaled));
 }
 
 export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
@@ -561,7 +567,8 @@ export function spawnEnemy(world, def, x, y, opts = null) {
   const rawDmg = def.boss
     ? (Number(def.damage) || 16) * (1 + 0.08 * tier)
     : Math.max(Number(def.damage) || 1, 100 * baseFrac * dmgArch);
-  const contactDmg = Math.max(1, Math.round(rawDmg * diffEnemyMult * (1 + 0.08 * modCurse)));
+  const hsDmgMult = world.weeklyRule === 'high_stakes' ? 1.25 : 1;
+  const contactDmg = Math.max(1, Math.round(rawDmg * diffEnemyMult * (1 + 0.08 * modCurse) * hsDmgMult));
 
   const e = {
     id: def.id,
@@ -795,23 +802,25 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
     }
   }
 
-  const prev = e.floater;
-  if (prev && !isCrit && !prev.crit && world.time - prev.t0 < 0.15) {
-    prev.text = String(Math.round((Number(prev.text) || 0) + dmg));
-    prev.t = 0;
-    prev.t0 = world.time;
-  } else {
-    e.floater = {
-      x: e.x,
-      y: e.y - e.r,
-      text: String(Math.round(dmg)),
-      t: 0,
-      t0: world.time,
-      color: isCrit ? '#f5c15d' : blocked ? '#93c5fd' : '#f8fafc',
-      dmg: true,
-      crit: isCrit,
-    };
-    world.floaters.push(e.floater);
+  if (world.settings?.damageNumbers !== false) {
+    const prev = e.floater;
+    if (prev && !isCrit && !prev.crit && world.time - prev.t0 < 0.15) {
+      prev.text = String(Math.round((Number(prev.text) || 0) + dmg));
+      prev.t = 0;
+      prev.t0 = world.time;
+    } else {
+      e.floater = {
+        x: e.x,
+        y: e.y - e.r,
+        text: String(Math.round(dmg)),
+        t: 0,
+        t0: world.time,
+        color: isCrit ? '#f5c15d' : blocked ? '#93c5fd' : '#f8fafc',
+        dmg: true,
+        crit: isCrit,
+      };
+      world.floaters.push(e.floater);
+    }
   }
 
   if (knockback) {
@@ -831,10 +840,10 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
   }
 
   if (e.hp <= 0 && !e.dead) killEnemy(world, e, data, hx, hy, weight);
-  else if (e.boss && !e.dead && world.time - (world.lastBossHitstop ?? -99) > 0.6) {
+  else if (e.boss && !e.dead && shakeOn(world) && world.time - (world.lastBossHitstop ?? -99) > 1.4) {
     world.lastBossHitstop = world.time;
-    world.hitstop = Math.max(world.hitstop || 0, 0.035);
-    addCameraKick(world, hx, hy, 5);
+    world.hitstop = Math.max(world.hitstop || 0, 0.025);
+    addCameraKick(world, hx, hy, 3);
   }
   return dmg;
 }
@@ -851,7 +860,8 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
   const modCurseMult = 1 + 0.12 * (Number(world.modifiers?.curse) || 0);
   const metaCurseMult = 1 + 0.1 * Math.max(0, Number(world.meta?.curse) || 0);
   const diffRewardMult = difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult;
-  const coins = Math.round(doubled * hyperMult * modCurseMult * metaCurseMult * diffRewardMult);
+  const hsCoinMult = world.weeklyRule === 'high_stakes' ? 1.25 : 1;
+  const coins = Math.round(doubled * hyperMult * modCurseMult * metaCurseMult * diffRewardMult * hsCoinMult);
   world.coins += coins;
 
   const hLen = Math.hypot(hitDx, hitDy) || 1;
@@ -924,17 +934,17 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
     world.bossKills++;
     const defeated = (world.defeatedBosses ||= []);
     if (e.id && !defeated.includes(e.id)) defeated.push(e.id);
-    world.shake = Math.max(world.shake, 0.72);
-    addCameraKick(world, dx, dy, 12);
-    world.hitstop = Math.max(world.hitstop || 0, 0.06);
+    if (shakeOn(world)) {
+      world.shake = Math.max(world.shake, 0.45);
+      addCameraKick(world, dx, dy, 8);
+      world.hitstop = Math.max(world.hitstop || 0, 0.04);
+    }
     emit(world, 'bossKill', { name: e.def.name, x: e.x, y: e.y });
     emit(world, 'finisher', { x: e.x, y: e.y, boss: true, heavy: true });
   } else {
-    world.shake = Math.max(world.shake, isHeavy ? 0.2 : 0.08);
-    addCameraKick(world, dx, dy, isHeavy ? 5 : 2.2);
-    if (isHeavy && world.time - (world.lastFinisherHitstop ?? -99) > 0.45) {
-      world.lastFinisherHitstop = world.time;
-      world.hitstop = Math.max(world.hitstop || 0, 0.025);
+    if (isHeavy && shakeOn(world)) {
+      world.shake = Math.max(world.shake, 0.08);
+      addCameraKick(world, dx, dy, 2.0);
     }
     emit(world, 'kill', { x: e.x, y: e.y, boss: false });
     emit(world, 'finisher', { x: e.x, y: e.y, boss: false, heavy: isHeavy });

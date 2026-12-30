@@ -4,6 +4,7 @@
 import { TAU } from '../core/engine.js';
 import { drawDemon } from './demons.js';
 import { drawHeroSprite } from './heroes.js';
+import { createSpriteCache, drawCachedSprite, targetSpriteHeight } from './sprites.js';
 import { ARENA_RADIUS, PILLARS, heroVisualTier } from '../game/world.js';
 
 const BG = '#0d0b10';
@@ -214,6 +215,9 @@ export function createRenderer(canvas) {
     return patternCache.get(key);
   }
   const shadowSprite = buildShadowSprite();
+  const sprites = createSpriteCache({ preload: false });
+  let preloadedForHero = null;
+  let heroFacing = 1;
 
   // Lightweight render-only interpolation state (never mutates simulation objects).
   let lastWorld = null;
@@ -284,6 +288,11 @@ export function createRenderer(canvas) {
   function draw(world, alpha, camera, stick) {
     const a = clamp01(alpha);
     syncInterp(world);
+    const activeHeroId = world.hero?.id || 'rostam';
+    if (preloadedForHero !== activeHeroId) {
+      preloadedForHero = activeHeroId;
+      sprites.preloadKinds(activeHeroId);
+    }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (world._hasStageBackdrop && typeof ctx.clearRect === 'function') {
@@ -400,8 +409,12 @@ export function createRenderer(canvas) {
         else drawPillar25D(ctx, item.p, item.i, world.time);
       } else if (item.kind === 'enemy') {
         const e = item.e;
-        drawShadow(item.pos.x, item.pos.y + e.r * 0.82, e.r * 1.15, e.r * 0.48, e.boss ? 0.88 : 0.68);
-        drawEnemy(ctx, e, item.pos, world.hero, world.time);
+        const kind = e.boss ? 'bosses' : 'enemies';
+        const spRec = sprites.get(kind, e.id);
+        const sRx = spRec ? (e.boss ? 46 : Math.max(16, e.r * 1.45)) : e.r * 1.15;
+        const sRy = spRec ? (e.boss ? 16 : Math.max(6, e.r * 0.56)) : e.r * 0.48;
+        drawShadow(item.pos.x, item.pos.y + e.r * 0.78, sRx, sRy, e.boss ? 0.88 : 0.68);
+        drawEnemy(ctx, e, item.pos, world.hero, world.time, spRec);
       } else {
         // simorgh: orbiting bird (body + wing triangles)
         for (const wp of world.hero.weapons) {
@@ -1572,9 +1585,12 @@ export function createRenderer(canvas) {
   function drawHero(ctx, world, pos) {
     const h = world.hero;
     const blink = h.invuln > 0 && Math.floor(h.invuln * 20) % 2 === 0;
+    const hRec = sprites.get('heroes', h.id || 'rostam');
 
     // Soft radial contact shadow directly beneath feet
-    drawShadow(pos.x, pos.y + h.r * 0.85, h.r * 1.45, h.r * 0.58, 0.85);
+    const shRx = hRec ? 22 : h.r * 1.45;
+    const shRy = hRec ? 8 : h.r * 0.58;
+    drawShadow(pos.x, pos.y + h.r * 0.85, shRx, shRy, 0.85);
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
@@ -1679,7 +1695,23 @@ export function createRenderer(canvas) {
       ctx.setLineDash([]);
     }
     ctx.globalAlpha = blink ? 0.45 : 1;
-    drawHeroSprite(ctx, world);
+    if (h.moveX < -0.05) heroFacing = -1;
+    else if (h.moveX > 0.05) heroFacing = 1;
+    const moveMag = Math.min(1, (Number(h.vel) || 0) / Math.max(1, Number(h.speed) || 120));
+    const hPhase = world.time * (moveMag > 0.1 ? 11.0 : 3.2);
+    const drawnHeroH = drawCachedSprite(
+      ctx,
+      hRec,
+      'heroes',
+      h.id || 'rostam',
+      h.r,
+      heroFacing,
+      moveMag,
+      hPhase,
+      h.r * 0.92,
+      h.hurt > 0.16
+    );
+    if (!drawnHeroH) drawHeroSprite(ctx, world);
     ctx.restore();
 
     // Sleek compact HP bar tucked cleanly beneath hero's contact shadow
@@ -1707,11 +1739,21 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  function drawEnemyBody(ctx, e, hero, time, r, fill, stroke) {
+  function drawEnemyBody(ctx, e, hero, time, r, fill, stroke, spRec = null) {
+    if (spRec && spRec.ready) {
+      const kind = e.boss ? 'bosses' : 'enemies';
+      const dirX = hero && hero.x < e.x ? -1 : 1;
+      const moveMag = e.stun > 0 ? 0 : e.charge?.state === 'windup' || e.shockwave?.state === 'windup' ? 0.25 : 1;
+      const freq = e.boss ? 6.2 : 9.2;
+      const phase = time * freq + (e.def?.hp || 10) * 0.37 + r * 0.71;
+      const drawnH = drawCachedSprite(ctx, spRec, kind, e.id, r, dirX, moveMag, phase, r * 0.84, e.flash > 0);
+      if (drawnH > 0) return drawnH;
+    }
     drawDemon(ctx, e, hero, time, r, fill, stroke);
+    return 0;
   }
 
-  function drawEnemy(ctx, e, pos, hero, time) {
+  function drawEnemy(ctx, e, pos, hero, time, spRec = null) {
     ctx.save();
     ctx.translate(pos.x, pos.y);
     const flash = e.flash > 0;
@@ -1721,7 +1763,7 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2;
     const r = e.r;
-    drawEnemyBody(ctx, e, hero, time, r, fill, stroke);
+    const drawnH = drawEnemyBody(ctx, e, hero, time, r, fill, stroke, spRec);
     if (e.exploder?.fuse >= 0) {
       const k = 1 - e.exploder.fuse / 0.6;
       ctx.strokeStyle = `rgba(217,72,72,${0.5 + k * 0.5})`;
@@ -1792,15 +1834,16 @@ export function createRenderer(canvas) {
       }
       const bw = 92;
       const ratio = clamp01(e.hp / Math.max(1, e.maxHp));
+      const barTop = drawnH > 0 ? pos.y + r * 0.84 - Math.max(drawnH, targetSpriteHeight('bosses', r)) - 14 : pos.y - e.r - 19;
       ctx.fillStyle = '#0d0b10';
-      roundRectPath(ctx, pos.x - bw / 2 - 1, pos.y - e.r - 19, bw + 2, 9, 3);
+      roundRectPath(ctx, pos.x - bw / 2 - 1, barTop, bw + 2, 9, 3);
       ctx.fill();
       ctx.strokeStyle = 'rgba(229,164,58,0.65)';
       ctx.lineWidth = 1;
-      roundRectPath(ctx, pos.x - bw / 2 - 1, pos.y - e.r - 19, bw + 2, 9, 3);
+      roundRectPath(ctx, pos.x - bw / 2 - 1, barTop, bw + 2, 9, 3);
       ctx.stroke();
       ctx.fillStyle = '#d94848';
-      roundRectPath(ctx, pos.x - bw / 2, pos.y - e.r - 18, bw * ratio, 7, 2);
+      roundRectPath(ctx, pos.x - bw / 2, barTop + 1, bw * ratio, 7, 2);
       ctx.fill();
     }
   }

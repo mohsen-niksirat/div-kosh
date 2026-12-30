@@ -452,7 +452,7 @@ export function createUI({
 
   function ensureSettings() {
     if (!save.settings || typeof save.settings !== 'object' || Array.isArray(save.settings)) {
-      save.settings = { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true };
+      save.settings = { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, mockAds: false };
     }
     return save.settings;
   }
@@ -469,7 +469,7 @@ export function createUI({
       const btn = $(id);
       if (!btn) continue;
       const on = key === 'mockAds' ? s[key] === true : s[key] !== false;
-      btn.textContent = label;
+      btn.textContent = `${label}: ${on ? 'روشن' : 'خاموش'}`;
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
   }
@@ -1215,7 +1215,7 @@ export function createUI({
         box.innerHTML = h.weapons
           .map((w) => {
             const cls = w.union ? ' union' : w.evolved ? ' evolved' : '';
-            const lb = (w.limitBreak || 0) > 0 ? ` <bdi dir="ltr">+${fmt(w.limitBreak)}</bdi>` : '';
+            const lb = (w.limitBreak || 0) > 0 ? ` <span class="hud-lb">(+${fmt(w.limitBreak)})</span>` : '';
             return `<span class="hud-weapon${cls}">${w.evolvedName || weaponName(w.id)} <b>سطح ${fmt(w.level)}${lb}</b></span>`;
           })
           .join('');
@@ -1444,7 +1444,11 @@ export function createUI({
                 ? 'سلاح جدید'
                 : c.type === 'weapon'
                   ? 'ارتقای سلاح'
-                  : 'توانایی';
+                  : c.type === 'gold-bag'
+                    ? 'گنجینه'
+                    : c.type === 'heal-flask'
+                      ? 'مرهم'
+                      : 'توانایی';
         const pairLabel = c.evoPair?.label || 'جفت تکامل';
         const pairHtml = c.evoPair?.name ? `<span class="choice-evo-pair">${pairLabel}: ${c.evoPair.name}</span>` : '';
         const readyHtml = c.readyEvo ? '<span class="choice-evo-ready">آماده‌ی تکامل</span>' : '';
@@ -2222,6 +2226,7 @@ export function createUI({
       updateSoundButton();
       updateVerseCardsButton();
       updateMusicControls();
+      updateJuiceButtons();
       renderPauseArcana(activeArcana);
     }
     const wasOpen = !el.hidden;

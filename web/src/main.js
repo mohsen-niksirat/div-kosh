@@ -949,12 +949,16 @@ async function main(data) {
             if (ev.boss) shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.9);
             if (audioOn) sfx.finisher?.(Boolean(ev.boss));
           } else if (ev.type === 'evolution') {
-            if (save.settings?.screenShake !== false) run.world.shake = Math.max(run.world.shake || 0, 0.5);
-            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.75);
+            if (save.settings?.screenShake !== false) {
+              run.world.shake = Math.max(run.world.shake || 0, 0.25);
+              shockAtWorld(run.world.hero.x, run.world.hero.y, 0.6);
+            }
             if (audioOn) sfx.evolution?.();
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk' || ev.type === 'simorghCall' || ev.type === 'borderArrow' || ev.type === 'kavehBanner' || ev.type === 'rooyinBody' || ev.type === 'moonGaze' || ev.type === 'battleLeap' || ev.type === 'doubleVolley' || ev.type === 'lionRush') {
-            run.world.hitstop = Math.max(run.world.hitstop || 0, 0.035);
-            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.65);
+            if (save.settings?.screenShake !== false) {
+              run.world.hitstop = Math.max(run.world.hitstop || 0, 0.025);
+              shockAtWorld(run.world.hero.x, run.world.hero.y, 0.55);
+            }
             if (audioOn) {
               if (ev.type === 'simorghCall') sfx.heal?.();
               else sfx.fury();
@@ -995,7 +999,7 @@ async function main(data) {
             time: run.world.time,
             fury: run.world.hero.fury?.active ? 1 : 0,
             bossWarn: run.world.bossWarning ? 1 : 0,
-            lowHp: run.world.hero.hp / Math.max(1, run.world.hero.maxHp) < 0.3 ? 1 : 0,
+            lowHp: run.world.settings?.lowHpFx !== false && run.world.hero.hp / Math.max(1, run.world.hero.maxHp) < 0.3 ? 1 : 0,
             reducedMotion: Boolean(motionMq?.matches),
           });
         } else if (postfxCanvas) {
@@ -1171,6 +1175,19 @@ async function main(data) {
     syncSettings: (next) => {
       if (activeRun?.world && next && typeof next === 'object') {
         activeRun.world.settings = { ...next };
+        if (next.screenShake === false) {
+          activeRun.world.shake = 0;
+          activeRun.world.hitstop = 0;
+          activeRun.world.camKickX = 0;
+          activeRun.world.camKickY = 0;
+        }
+        if (next.damageNumbers === false && Array.isArray(activeRun.world.floaters)) {
+          activeRun.world.floaters = activeRun.world.floaters.filter((f) => !f.dmg);
+        }
+        if (next.lowHpFx === false) {
+          const dv = document.getElementById('danger-vignette');
+          if (dv) dv.hidden = true;
+        }
       }
     },
     activateFury: () => (canActivateSpecial(activeRun) ? activateFury(activeRun.world) : false),

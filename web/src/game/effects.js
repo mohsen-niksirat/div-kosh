@@ -213,7 +213,8 @@ export function updatePickups(world, dt, data) {
           (world.modifiers?.hyper ? 1.5 : 1) *
           (1 + 0.12 * (Number(world.modifiers?.curse) || 0)) *
           (1 + 0.1 * Math.max(0, Number(world.meta?.curse) || 0)) *
-          difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult;
+          difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult *
+          (world.weeklyRule === 'high_stakes' ? 1.25 : 1);
         const val = Math.round(p.value * coinMult);
         world.coins += val;
         emit(world, 'pickup', { kind: 'coin' });
@@ -224,7 +225,8 @@ export function updatePickups(world, dt, data) {
           (world.modifiers?.hyper ? 1.5 : 1) *
           (1 + 0.12 * (Number(world.modifiers?.curse) || 0)) *
           (1 + 0.1 * Math.max(0, Number(world.meta?.curse) || 0)) *
-          difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult;
+          difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult *
+          (world.weeklyRule === 'high_stakes' ? 1.25 : 1);
         const bonus = Math.round(baseBonus * coinMult);
         world.coins += bonus;
         emit(world, 'gold', { amount: bonus });

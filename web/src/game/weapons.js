@@ -53,6 +53,11 @@ function lbOf(w) {
   return w?.lbMods || { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 };
 }
 
+function addShake(world, amount) {
+  if (world?.settings?.screenShake === false) return;
+  world.shake = Math.max(world.shake || 0, amount);
+}
+
 export function updateWeapons(world, dt, data) {
   const h = world.hero;
   const mods = heroMods(world, data);
@@ -192,7 +197,7 @@ function fireMeleeArc(world, w, def, s, data, mods = {}) {
   addDecal(world, { kind: 'crater', x: h.x + dx * Math.min(range * 0.68, 56), y: h.y + dy * Math.min(range * 0.68, 56), r: gold ? 20 : 16, rot: base, color: 'rgba(15,10,20,0.45)', alpha: 0.34 });
   applyHeroRecoil(world, base, 3.0);
   addCameraKick(world, dx, dy, gold ? 6.4 : 5.2);
-  world.shake = Math.max(world.shake || 0, gold ? 0.18 : 0.13);
+  addShake(world, gold ? 0.06 : 0.04);
 
   for (const e of world.enemies) {
     if (e.dead) continue;
@@ -323,7 +328,7 @@ function fireSpearThrust(world, w, def, s, data, mods = {}) {
   addMuzzleFlash(world, { x: h.x + dx * (h.r + 16), y: h.y + dy * (h.r + 16), angle: base, size: gold ? 22 : 18, color: gold ? '#f5c15d' : def.id === 'lanceshield' ? '#fbcfe8' : '#bae6fd', dur: 0.09, kind: 'spearFlash' });
   applyHeroRecoil(world, base, 2.3);
   addCameraKick(world, dx, dy, gold ? 4.4 : 3.6);
-  world.shake = Math.max(world.shake || 0, gold ? 0.12 : 0.09);
+  addShake(world, gold ? 0.04 : 0.025);
   emit(world, 'whiz', { x: h.x, y: h.y, kind: 'spear' });
 
   for (let i = 0; i < count; i++) {
@@ -382,7 +387,7 @@ function fireRing(world, w, def, s, data, mods = {}) {
       evolved: gold,
     });
   }
-  world.shake = Math.max(world.shake || 0, gold ? 0.14 : 0.08);
+  addShake(world, gold ? 0.05 : 0.03);
 
   for (const e of world.enemies) {
     if (e.dead) continue;
@@ -410,7 +415,7 @@ function fireHorizonArrow(world, w, def, s, data, mods = {}) {
   addMuzzleFlash(world, { x: h.x + dx * (h.r + 16), y: h.y + dy * (h.r + 16), angle: base, size: 22, color: '#f5c15d', dur: 0.1, kind: 'spearFlash' });
   applyHeroRecoil(world, base, 2.8);
   addCameraKick(world, dx, dy, 4.8);
-  world.shake = Math.max(world.shake || 0, 0.14);
+  addShake(world, 0.06);
   emit(world, 'whiz', { x: h.x, y: h.y, kind: 'spear' });
 
   for (let i = 0; i < count; i++) {
@@ -452,7 +457,7 @@ function fireIronCitadel(world, w, def, s, data, mods = {}) {
   world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.26, t: 0, color: '#f5c15d', r: range * 0.5, ring: true });
   addDecal(world, { kind: 'crater', x: h.x, y: h.y, r: 22, rot: 0, color: 'rgba(15,10,20,0.42)', alpha: 0.28 });
   addCameraKick(world, 0, 1, 5.5);
-  world.shake = Math.max(world.shake || 0, 0.2);
+  addShake(world, 0.07);
 
   for (const e of world.enemies) {
     if (e.dead) continue;
@@ -540,7 +545,7 @@ function fireAxeLob(world, w, def, s, data, mods = {}) {
   addDecal(world, { kind: 'crater', x: h.x + dx * Math.min(range * 0.65, 54), y: h.y + dy * Math.min(range * 0.65, 54), r: gold ? 21 : 17, rot: base, color: 'rgba(15,10,20,0.46)', alpha: 0.34 });
   applyHeroRecoil(world, base, 2.6);
   addCameraKick(world, dx, dy, gold ? 6.0 : 4.8);
-  world.shake = Math.max(world.shake || 0, gold ? 0.18 : 0.12);
+  addShake(world, gold ? 0.06 : 0.04);
   for (const e of world.enemies) {
     if (e.dead) continue;
     const ex = e.x - h.x;
@@ -745,7 +750,7 @@ function fireMeteorRain(world, w, def, s, data, mods = {}) {
       }
     }
   }
-  world.shake = Math.max(world.shake || 0, 0.14);
+  addShake(world, 0.06);
   return true;
 }
 

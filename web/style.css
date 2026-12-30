@@ -1877,6 +1877,9 @@ button:disabled { cursor: not-allowed; }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
+.pause-juice-toggles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .pause-toggles .btn.small {
   min-height: 44px;
   padding-inline: 6px;
@@ -1885,15 +1888,26 @@ button:disabled { cursor: not-allowed; }
 }
 #btn-pause-music[aria-pressed="false"],
 #btn-pause-verse[aria-pressed="false"],
-#btn-pause-sfx[aria-pressed="false"] {
+#btn-pause-sfx[aria-pressed="false"],
+#btn-pause-dmgnums[aria-pressed="false"],
+#btn-pause-shake[aria-pressed="false"],
+#btn-pause-lowhp[aria-pressed="false"],
+#btn-pause-mockads[aria-pressed="false"] {
   color: var(--muted);
   border-color: var(--line);
+  background: rgba(13, 11, 16, 0.45);
+  opacity: 0.78;
 }
 #btn-pause-music[aria-pressed="true"],
 #btn-pause-verse[aria-pressed="true"],
-#btn-pause-sfx[aria-pressed="true"] {
+#btn-pause-sfx[aria-pressed="true"],
+#btn-pause-dmgnums[aria-pressed="true"],
+#btn-pause-shake[aria-pressed="true"],
+#btn-pause-lowhp[aria-pressed="true"],
+#btn-pause-mockads[aria-pressed="true"] {
   color: var(--accent-2);
   border-color: var(--line-gold);
+  background: rgba(245, 193, 93, 0.14);
 }
 .pause-home-note {
   margin-top: -1px;

@@ -31,10 +31,15 @@ export function stepWorld(world, dt, data, input) {
   if (world.over) return;
   world.events.length = 0;
 
-  // Brief impact hitstop freezes combat/movement ticks without stalling the loop.
-  if (world.hitstop > 0) {
-    world.hitstop = Math.max(0, Math.min(0.06, world.hitstop) - dt);
-    world.shake = Math.max(0, world.shake - dt * 2.2);
+  // Brief impact hitstop freezes combat/movement ticks only when screen shake is enabled.
+  if (world.settings?.screenShake === false) {
+    world.hitstop = 0;
+    world.shake = 0;
+    world.camKickX = 0;
+    world.camKickY = 0;
+  } else if (world.hitstop > 0) {
+    world.hitstop = Math.max(0, Math.min(0.05, world.hitstop) - dt);
+    world.shake = Math.max(0, world.shake - dt * 2.8);
     return;
   }
 
@@ -203,13 +208,27 @@ export function applyUnion(world, u, data) {
   return true;
 }
 
+const LB_LIMITS = Object.freeze({
+  damageMax: 2.2,
+  damageStep: 0.08,
+  rangeMax: 1.6,
+  rangeStep: 0.06,
+  cooldownMin: 0.65,
+  cooldownFactor: 0.96,
+  countMax: 2,
+});
+
+function faPct(ratio) {
+  return `${Math.round(ratio).toLocaleString('fa-IR')}٪`;
+}
+
 function applyLimitBreak(w, stat) {
   const lb = (w.lbMods ||= { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 });
   w.limitBreak = (w.limitBreak || 0) + 1;
-  if (stat === 'damage') lb.damageMult = Math.min(2.2, Math.round((lb.damageMult + 0.08) * 100) / 100);
-  else if (stat === 'range') lb.rangeMult = Math.min(1.6, Math.round((lb.rangeMult + 0.06) * 100) / 100);
-  else if (stat === 'cooldown') lb.cooldownMult = Math.max(0.65, lb.cooldownMult * 0.96);
-  else if (stat === 'count') lb.extraCount = Math.min(2, (lb.extraCount || 0) + 1);
+  if (stat === 'damage') lb.damageMult = Math.min(LB_LIMITS.damageMax, Math.round((lb.damageMult + LB_LIMITS.damageStep) * 100) / 100);
+  else if (stat === 'range') lb.rangeMult = Math.min(LB_LIMITS.rangeMax, Math.round((lb.rangeMult + LB_LIMITS.rangeStep) * 100) / 100);
+  else if (stat === 'cooldown') lb.cooldownMult = Math.max(LB_LIMITS.cooldownMin, Math.round(lb.cooldownMult * LB_LIMITS.cooldownFactor * 1000) / 1000);
+  else if (stat === 'count') lb.extraCount = Math.min(LB_LIMITS.countMax, (lb.extraCount || 0) + 1);
 }
 
 /**
@@ -350,20 +369,43 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     out.push(copy.splice(pickIdx, 1)[0]);
   }
 
-  // Limit Break (فرّ بی‌پایان): fill open slots once hero holds maxed/union weapons.
+  // Limit Break (فرّ بی‌پایان): offer ONLY uncapped stats whose text matches the real applied delta.
   if (out.length < targetCount) {
     const lbCandidates = [];
     for (const w of h.weapons) {
       const def = weaponDefFor(data, w.id);
       if (!def || (!w.union && w.level < (def.maxLevel || 5))) continue;
+      const lb = w.lbMods || { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 };
       const label = w.evolvedName || def.name || w.id;
-      lbCandidates.push(
-        { type: 'limit-break', id: `${w.id}:damage`, weaponId: w.id, stat: 'damage', name: `${label}`, desc: 'فرّ بی‌پایان: آسیب +۱۲٪' },
-        { type: 'limit-break', id: `${w.id}:range`, weaponId: w.id, stat: 'range', name: `${label}`, desc: 'فرّ بی‌پایان: برد +۱۰٪' },
-        { type: 'limit-break', id: `${w.id}:cooldown`, weaponId: w.id, stat: 'cooldown', name: `${label}`, desc: 'فرّ بی‌پایان: شتاب +۶٪' },
-      );
-      if (['projectile-nearest', 'projectile-aimed', 'orbit', 'union-horizon-arrow', 'union-phoenix'].includes(def.kind)) {
-        lbCandidates.push({ type: 'limit-break', id: `${w.id}:count`, weaponId: w.id, stat: 'count', name: `${label}`, desc: 'فرّ بی‌پایان: +۱ پرتابه / پرنده' });
+      if (lb.damageMult < LB_LIMITS.damageMax - 1e-6) {
+        const curPct = Math.round((lb.damageMult - 1) * 100);
+        lbCandidates.push({
+          type: 'limit-break', id: `${w.id}:damage`, weaponId: w.id, stat: 'damage', name: label,
+          desc: `فرّ بی‌پایان: آسیب +۸٪ (الان +${faPct(curPct)})`,
+        });
+      }
+      if (lb.rangeMult < LB_LIMITS.rangeMax - 1e-6) {
+        const curPct = Math.round((lb.rangeMult - 1) * 100);
+        lbCandidates.push({
+          type: 'limit-break', id: `${w.id}:range`, weaponId: w.id, stat: 'range', name: label,
+          desc: `فرّ بی‌پایان: برد +۶٪ (الان +${faPct(curPct)})`,
+        });
+      }
+      if (lb.cooldownMult > LB_LIMITS.cooldownMin + 1e-6) {
+        const curPct = Math.round((1 - lb.cooldownMult) * 100);
+        lbCandidates.push({
+          type: 'limit-break', id: `${w.id}:cooldown`, weaponId: w.id, stat: 'cooldown', name: label,
+          desc: `فرّ بی‌پایان: شتاب +۴٪ (الان +${faPct(curPct)})`,
+        });
+      }
+      if (
+        ['projectile-nearest', 'projectile-aimed', 'orbit', 'union-horizon-arrow', 'union-phoenix'].includes(def.kind) &&
+        (lb.extraCount || 0) < LB_LIMITS.countMax
+      ) {
+        lbCandidates.push({
+          type: 'limit-break', id: `${w.id}:count`, weaponId: w.id, stat: 'count', name: label,
+          desc: `فرّ بی‌پایان: +۱ پرتابه / پرنده (${Number((lb.extraCount || 0) + 1).toLocaleString('fa-IR')}/${Number(LB_LIMITS.countMax).toLocaleString('fa-IR')})`,
+        });
       }
     }
     const usedIds = new Set(out.map((c) => c.id));
@@ -375,6 +417,16 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
         out.push(pick);
       }
     }
+  }
+
+  // Consolation fallback when all weapons & passives hit their hard caps (never offer dead zero-effect cards).
+  const fallbackCards = [
+    { type: 'gold-bag', id: 'gold_bag', name: 'گنجینه‌ی سیمرغ', desc: '+۵۰ سکه‌ی فوری برای ارتقای دائمی' },
+    { type: 'heal-flask', id: 'heal_flask', name: 'مرهم سیمرغ', desc: 'بازیابی ۳۰٪ از جان پهلوان' },
+  ];
+  for (const fb of fallbackCards) {
+    if (out.length >= targetCount) break;
+    if (!out.some((c) => c.id === fb.id)) out.push(fb);
   }
 
   for (const c of out) {
@@ -423,6 +475,14 @@ export function applyChoice(world, choice, data) {
     addWeapon(world, choice.id, data?.weapons?.[choice.id] || null);
   } else if (choice.type === 'passive') {
     applyPassive(world, choice.id);
+  } else if (choice.type === 'gold-bag') {
+    const bonus = world.goldenHands ? 100 : 50;
+    world.coins = (Number(world.coins) || 0) + bonus;
+    emit(world, 'gold', { amount: bonus });
+  } else if (choice.type === 'heal-flask') {
+    const healAmt = Math.max(1, Math.round(h.maxHp * 0.3));
+    h.hp = Math.min(h.maxHp, h.hp + healAmt);
+    emit(world, 'heal', { amount: healAmt });
   }
   world.pendingLevelUps = Math.max(0, world.pendingLevelUps - 1);
 }
