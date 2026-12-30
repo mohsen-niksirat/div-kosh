@@ -4,7 +4,7 @@
 // WebGL is unsupported, disabled, lost, or running in Node tests.
 
 const MAX_WAVES = 2;
-const WAVE_DUR = 0.72;
+const WAVE_DUR = 0.42;
 
 const VS_GL2 = `#version 300 es
 in vec2 aPos;
@@ -41,12 +41,12 @@ vec3 applyWave(vec2 uv, vec4 wave, float aspect, inout float rim) {
   vec2 delta = uv - wave.xy;
   vec2 scaled = vec2(delta.x * aspect, delta.y);
   float d = length(scaled);
-  float rad = wave.z * 0.85;
-  float band = 0.055;
+  float rad = wave.z * 0.34;
+  float band = 0.032;
   float diff = d - rad;
   float ring = exp(-(diff * diff) / (band * band * 0.45)) * (1.0 - wave.z);
   rim += ring * wave.w;
-  return vec3(ring * wave.w * 0.24, ring * wave.w * 0.16, ring * wave.w * 0.06);
+  return vec3(ring * wave.w * 0.12, ring * wave.w * 0.08, ring * wave.w * 0.03);
 }
 
 vec3 sampleDistorted(vec2 uv, float aspect) {
@@ -57,12 +57,12 @@ vec3 sampleDistorted(vec2 uv, float aspect) {
       vec2 delta = uv - w.xy;
       vec2 scaled = vec2(delta.x * aspect, delta.y);
       float d = max(0.0001, length(scaled));
-      float rad = w.z * 0.85;
-      float band = 0.055;
+      float rad = w.z * 0.34;
+      float band = 0.032;
       float diff = d - rad;
       float ring = exp(-(diff * diff) / (band * band * 0.42)) * (1.0 - w.z);
       vec2 dir = delta / d;
-      offset += dir * (ring * 0.011 * w.w);
+      offset += dir * (ring * 0.005 * w.w);
     }
   }
   return texture(uTex, clamp(uv + offset, 0.0, 1.0)).rgb;

@@ -8,6 +8,7 @@ import { applyRun as applyQuestRun, questKey } from './quests.js';
 import { applyRunToStreak, streakKey } from './streak.js';
 import { evaluateAchievements } from './achievements.js';
 import { emptyModifiers } from './arcana.js';
+import { metaUpgradeCost, isMetaUnlocked, difficultyDef } from './economy.js';
 
 export function createRunContext({ id, mode = 'normal', dailyCfg = null, world = null } = {}) {
   return {
@@ -86,6 +87,11 @@ export function commitRunResult(
       save.relics[w.hero.id] = cur + 1;
       relicAwarded = true;
     }
+    const sid = w.stage?.id || 'damavand';
+    const dLv = difficultyDef(w.difficulty?.level ?? w.difficulty).level;
+    save.stageClears = save.stageClears && typeof save.stageClears === 'object' ? save.stageClears : {};
+    const prevClear = Math.max(0, Math.floor(Number(save.stageClears[sid]) || 0));
+    if (dLv > prevClear) save.stageClears[sid] = Math.min(5, dLv);
   }
   evaluateAchievements(save, w, data);
   write(save);
@@ -139,7 +145,7 @@ function fmtFa(n) {
 
 /** Equal-conditions configuration for daily challenge runs. */
 export function buildDailyOptions() {
-  return { meta: {}, goldenHands: false, rerolls: 0, secondWeapon: false, relics: 0, modifiers: emptyModifiers(), arcanaEnabled: false };
+  return { meta: {}, goldenHands: false, rerolls: 0, secondWeapon: false, relics: 0, feather: null, difficulty: 1, modifiers: emptyModifiers(), arcanaEnabled: false };
 }
 
 /** Safely parse invite/challenge query params, rejecting invalid or hostile values. */
@@ -191,11 +197,11 @@ export function buildImprovementHint(save, run, data) {
   const upgrades = Array.isArray(data?.meta?.upgrades) ? data.meta.upgrades : [];
   let cheapest = null;
   for (const u of upgrades) {
-    if (!u || typeof u.id !== 'string') continue;
+    if (!u || typeof u.id !== 'string' || !isMetaUnlocked(save, u)) continue;
     const lv = Math.max(0, Math.floor(Number(save?.meta?.[u.id]) || 0));
     const maxLv = Math.max(0, Math.floor(Number(u.maxLevel) || 0));
     if (lv >= maxLv) continue;
-    const cost = Math.round((Number(u.baseCost) || 0) * Math.pow(Number(u.costGrowth) || 1, lv));
+    const cost = metaUpgradeCost(u, lv);
     if (cost > 0 && cost <= coins && (!cheapest || cost < cheapest.cost)) {
       cheapest = { name: u.name, nextLv: lv + 1, cost };
     }

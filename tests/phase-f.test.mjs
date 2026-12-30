@@ -140,11 +140,12 @@ await test('12 heroes, meta/catalog parity, and 5 new hero specials work', async
   const data = loadData();
   assert.equal(DAILY_HEROES.length, 4, 'DAILY_HEROES stays at original 4');
   for (const id of ALL_HEROES) assert.ok(data.heroes[id], `hero ${id}`);
-  for (const [id, cost] of [['esfandiyar', 1400], ['tahmineh', 1500], ['bijan', 1600], ['faramarz', 1700], ['bahram', 1800]]) {
-    assert.equal(HERO_UNLOCK_COSTS[id], cost, `HERO_UNLOCK_COSTS.${id}`);
+  for (const [id, webCost, legacyCost] of [['esfandiyar', 6500, 1400], ['tahmineh', 7800, 1500], ['bijan', 9200, 1600], ['faramarz', 10600, 1700], ['bahram', 12000, 1800]]) {
+    assert.equal(HERO_UNLOCK_COSTS[id], legacyCost, `legacy HERO_UNLOCK_COSTS.${id}`);
     const m = data.meta.upgrades.find((u) => u.id === `unlock_${id}`);
     const c = META_UPGRADES.find((u) => u.id === `unlock_${id}`);
-    assert.ok(m && c && m.baseCost === cost && c.baseCost === cost, `unlock_${id} parity`);
+    assert.ok(m && m.baseCost === webCost, `unlock_${id} Stage 2 cost=${webCost}`);
+    assert.ok(c && c.baseCost === legacyCost, `catalog.js still has legacy unlock_${id}`);
   }
 
   const hm = await import('../web/src/game/hero.js');

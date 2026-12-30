@@ -50,7 +50,7 @@ ok(spear.levels.length === 5, 'spear has 5 levels');
 const unlock = data.meta.upgrades.find((u) => u.id === 'unlock_sohrab');
 ok(!!unlock, 'meta.json has unlock_sohrab');
 ok(unlock.maxLevel === 1, 'unlock_sohrab maxLevel is 1');
-ok(unlock.baseCost === 400, 'unlock_sohrab costs 400');
+ok(unlock.baseCost === 800, 'unlock_sohrab costs 800');
 ok(unlock.costGrowth === 1, 'unlock_sohrab costGrowth is 1');
 
 // special state: Sohrab gets charge, Rostam keeps fury
@@ -150,7 +150,7 @@ ok(lance.levels.every((l, i) => (i === 0 || l.damage > lance.levels[i - 1].damag
 
 const gu = data.meta.upgrades.find((u) => u.id === 'unlock_gordafarid');
 ok(!!gu, 'meta.json has unlock_gordafarid');
-ok(gu.maxLevel === 1 && gu.baseCost === 700 && gu.costGrowth === 1, 'unlock_gordafarid: maxLevel 1, costs 700');
+ok(gu.maxLevel === 1 && gu.baseCost === 1400 && gu.costGrowth === 1, 'unlock_gordafarid: maxLevel 1, costs 1400');
 
 // world state: Gordafarid gets whirl + front shield (from lanceshield.json frontReduce)
 const gw = createWorld({ hero: g, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons });

@@ -17,6 +17,7 @@ import {
 } from './world.js';
 import { hurtHero } from './hero.js';
 import { hasArcana } from './arcana.js';
+import { difficultyDef } from './economy.js';
 
 const BULLET_BOUND = ARENA_RADIUS + 800;
 const MAX_TRAIL = 5;
@@ -208,14 +209,22 @@ export function updatePickups(world, dt, data) {
         gainXp(world, p.value, data);
         emit(world, 'pickup', { kind: 'xp' });
       } else if (p.kind === 'coin') {
-        const coinMult = (world.modifiers?.hyper ? 1.5 : 1) * (1 + 0.12 * (Number(world.modifiers?.curse) || 0));
+        const coinMult =
+          (world.modifiers?.hyper ? 1.5 : 1) *
+          (1 + 0.12 * (Number(world.modifiers?.curse) || 0)) *
+          (1 + 0.1 * Math.max(0, Number(world.meta?.curse) || 0)) *
+          difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult;
         const val = Math.round(p.value * coinMult);
         world.coins += val;
         emit(world, 'pickup', { kind: 'coin' });
         world.floaters.push({ x: p.x, y: p.y, text: `+${val} سکه`, t: 0, color: '#fbbf24' });
       } else if (p.kind === 'gold') {
         const baseBonus = Number(p.value) || data?.drops?.gold?.coins || 30;
-        const coinMult = (world.modifiers?.hyper ? 1.5 : 1) * (1 + 0.12 * (Number(world.modifiers?.curse) || 0));
+        const coinMult =
+          (world.modifiers?.hyper ? 1.5 : 1) *
+          (1 + 0.12 * (Number(world.modifiers?.curse) || 0)) *
+          (1 + 0.1 * Math.max(0, Number(world.meta?.curse) || 0)) *
+          difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult;
         const bonus = Math.round(baseBonus * coinMult);
         world.coins += bonus;
         emit(world, 'gold', { amount: bonus });
@@ -273,15 +282,20 @@ export function updatePickups(world, dt, data) {
 
 export function gainXp(world, value, data) {
   const h = world.hero;
-  const curseXp = 1 + 0.12 * (Number(world.modifiers?.curse) || 0);
-  const scaled = value * (heroMods(world, data).growth || 1) * curseXp;
+  const modCurseXp = 1 + 0.12 * (Number(world.modifiers?.curse) || 0);
+  const metaCurseXp = 1 + 0.1 * Math.max(0, Number(world.meta?.curse) || 0);
+  const diffRewardXp = difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult;
+  const scaled = value * (heroMods(world, data).growth || 1) * modCurseXp * metaCurseXp * diffRewardXp;
   h.xp += scaled;
   const table = data.upgrades.xpToLevel;
   while (h.xp >= h.xpNext) {
     h.xp -= h.xpNext;
     h.level++;
-    const next = table[Math.min(h.level - 1, table.length - 1)];
-    h.xpNext = next;
+    const over = Math.max(0, h.level - table.length);
+    const last = table[table.length - 1];
+    h.xpNext = over > 0
+      ? Math.round(last + over * 420 + over * over * 55)
+      : table[Math.max(0, h.level - 1)];
     world.pendingLevelUps++;
     if (h.level % 5 === 0 && hasArcana(world, 'pand_zal')) {
       const rnd = world.rng || Math.random;

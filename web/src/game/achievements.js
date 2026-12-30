@@ -45,6 +45,9 @@ function checkAchievementCondition(id, save, world) {
   if (id === 'unlock_bijan_ach') return totalKills >= 1000 || runKills >= 1000;
   if (id === 'unlock_faramarz_ach') return Boolean(world?.won && world?.stage?.id === 'mazandaran');
   if (id === 'unlock_bahram_ach') return (Number(save?.streak?.current) || 0) >= 3 || (Number(save?.streak?.best) || 0) >= 3;
+  if (id === 'ach_lv15') return level >= 15;
+  if (id === 'ach_lv25') return level >= 25;
+  if (id === 'ach_first_win') return Boolean(world?.won);
   return false;
 }
 

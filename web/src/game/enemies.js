@@ -141,10 +141,10 @@ function updateBomber(world, e, dt, d, nx, ny, data) {
       // Self-destruct is not counted as a player kill (no phantom XP/score/coin drift).
       world.shake = 0.4;
       addCameraKick(world, nx, ny, 7);
-      addDecal(world, { kind: 'scorch', x: e.x, y: e.y, r: x.blastRadius * 0.7, rot: 0, color: 'rgba(18,12,20,0.62)', alpha: 0.46 });
+      addDecal(world, { kind: 'scorch', x: e.x, y: e.y, r: x.blastRadius * 0.52, rot: 0, color: 'rgba(18,12,20,0.62)', alpha: 0.34 });
       addDebris(world, e.x, e.y, 0, 'chip', 4, '#6b5c4d');
-      burst(world, e.x, e.y, '#fb923c', 12, 175);
-      world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.26, t: 0, color: '#fb923c', r: x.blastRadius * 0.34, ring: true });
+      burst(world, e.x, e.y, '#fb923c', 10, 155);
+      world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.18, t: 0, color: '#fb923c', r: x.blastRadius * 0.18, ring: true });
       emit(world, 'explode', { x: e.x, y: e.y, r: x.blastRadius });
       const dh = Math.hypot(world.hero.x - e.x, world.hero.y - e.y);
       if (dh < x.blastRadius + world.hero.r) hurtHero(world, x.blastDamage, data, e.x, e.y, e.def?.name);

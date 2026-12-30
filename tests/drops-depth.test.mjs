@@ -19,6 +19,7 @@ function loadData() {
       sohrab: j('heroes/sohrab.json'),
       gordafarid: j('heroes/gordafarid.json'),
       siavash: j('heroes/siavash.json'),
+      arash: j('heroes/arash.json'),
     },
     weapons: Object.fromEntries(
       ['mace', 'bow', 'dagger', 'simorgh', 'spear', 'lanceshield', 'firebrand'].map((id) => [id, j(`weapons/${id}.json`)])
@@ -206,12 +207,12 @@ await test('canvas draws 2.5D pillars, elevated pickups, recessed decals/corpses
     );
     assert.equal(whiteFlash, undefined, 'no blinding white full-screen hurt washout');
 
-    // Confirm p.ring lineWidth <= 2.5 and alpha <= 0.38
+    // Confirm p.ring lineWidth <= 1.6 and alpha <= 0.24 (subtler explosion rings)
     const ringStrokes = ops.filter((o) => o[0] === 'stroke' && o[2] === '#fde68a');
     assert.ok(ringStrokes.length >= 1, 'soft ring drawn');
     for (const r of ringStrokes) {
-      assert.ok(r[3] <= 0.38 + 1e-6, `ring alpha too bright: ${r[3]}`);
-      assert.ok(r[4] <= 2.5 + 1e-6, `ring lineWidth too thick: ${r[4]}`);
+      assert.ok(r[3] <= 0.24 + 1e-6, `ring alpha too bright: ${r[3]}`);
+      assert.ok(r[4] <= 1.6 + 1e-6, `ring lineWidth too thick: ${r[4]}`);
     }
   } finally {
     globalThis.window = prevWin;
@@ -226,6 +227,37 @@ await test('main.js clears pointer/keys around ui.choose and passes queued count
   const lvlIdx = src.indexOf('run.world.pendingLevelUps > 0 || run.world.pendingChests > 0');
   const slice = src.slice(lvlIdx, lvlIdx + 550);
   assert.ok(lvlIdx > 0 && slice.includes('pointer.reset?.()') && slice.includes('keys.clear()'), 'clears pointer and keys when level-up/chest/arcana modal opens');
+});
+
+// 7. Regression: addWeapon dedupes, Arash + secondWeapon avoids duplicate bow, heavy kills skip full-screen shockwave
+await test('addWeapon prevents duplicate weapons and explosion halos stay compact', async () => {
+  const { addWeapon, killEnemy } = await import('../web/src/game/world.js');
+  const { updateEnemies } = await import('../web/src/game/enemies.js');
+  const data = loadData();
+  const w = createWorld({ hero: data.heroes.arash, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 7 });
+  assert.equal(addWeapon(w, 'bow', data.weapons.bow), true, 'first bow added');
+  assert.equal(addWeapon(w, 'bow', data.weapons.bow), false, 'duplicate bow rejected');
+  assert.equal(w.hero.weapons.length, 1, 'only one bow slot exists');
+
+  const mainSrc = readFileSync(new URL('../web/src/main.js', import.meta.url), 'utf8');
+  assert.ok(mainSrc.includes("hero.startWeapon === 'bow' ? 'dagger' : 'bow'"), 'arash secondWeapon grants dagger instead of duplicate bow');
+  assert.ok(!mainSrc.includes('if (ev.boss || ev.heavy) shockAtWorld'), 'heavy deaths no longer trigger full-screen postfx shockwaves');
+
+  const pfxSrc = readFileSync(new URL('../web/src/render/postfx.js', import.meta.url), 'utf8');
+  assert.ok(pfxSrc.includes('wave.z * 0.34') && !pfxSrc.includes('wave.z * 0.85'), 'postfx wave radius stays compact');
+
+  const foe = spawnEnemy(w, data.enemies.div_light, 40, 0);
+  w.particles = [];
+  killEnemy(w, foe, data);
+  const deathRing = w.particles.find((p) => p.ring);
+  assert.ok(deathRing && deathRing.r <= 8, `death ring radius should be <= 8, got ${deathRing?.r}`);
+
+  const bomber = spawnEnemy(w, data.enemies.div_bomber, 120, 0);
+  bomber.exploder.fuse = 0.01;
+  w.particles = [];
+  updateEnemies(w, 0.02, data);
+  const blastRing = w.particles.find((p) => p.ring);
+  assert.ok(blastRing && blastRing.r <= 18, `bomber blast ring should be <= 18, got ${blastRing?.r}`);
 });
 
 console.log(`\n${passed} drops-depth checks passed, ${failures.length} failed`);

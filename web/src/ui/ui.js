@@ -2,6 +2,14 @@
 // Uses DOM for menus (text-heavy) and canvas only for the game.
 
 import { writeSave, computeMetaRefund, refundMetaUpgrades } from '../core/save.js';
+import {
+  FEATHER_COST,
+  STAGE_DIFFICULTIES,
+  metaUpgradeCost,
+  isMetaUnlocked,
+  isDifficultyUnlocked,
+  buySimorghFeather,
+} from '../game/economy.js';
 import { renderRecords, renderCodex } from './records.js';
 import { questKey, questState } from '../game/quests.js';
 import { renderQuests } from './quests.js';
@@ -362,10 +370,23 @@ export function createUI({
   function metaEffect(u, lv) {
     if (u.id === 'second_weapon') return lv > 0 ? 'سلاح دوم فعال است' : 'غیرفعال';
     if (u.id === 'revival') return lv > 0 ? '۱ بازگشت با ۵۰٪ جان' : 'غیرفعال';
+    if (u.id === 'amount') return lv > 0 ? '+۱ پرتابه برای همه‌ی سلاح‌ها' : 'غیرفعال';
     if (u.id === 'armor') return `کاهش ${fmt(lv * (u.value || 1))} آسیب`;
     if (u.id === 'recovery') return `بازیابی ${fmtDecimal(lv * (u.value || 0.15))} جان/ثانیه`;
     if (u.id === 'luck') return `${fmt(Math.round(u.value * lv * 100))}٪ بخت بیشتر`;
     if (u.id === 'growth') return `${fmt(Math.round(u.value * lv * 100))}٪ تجربه‌ی بیشتر`;
+    if (u.id === 'greed') return `${fmt(Math.round(u.value * lv * 100))}٪ سکه‌ی بیشتر`;
+    if (u.id === 'magnet') return `${fmt(Math.round(u.value * lv * 100))}٪ شعاع جذب گوهر`;
+    if (u.id === 'cooldown') return `${fmt(Math.round(u.value * lv * 100))}٪ کاهش خنک‌سازی`;
+    if (u.id === 'area') return `${fmt(Math.round(u.value * lv * 100))}٪ گستره‌ی بیشتر`;
+    if (u.id === 'duration') return `${fmt(Math.round(u.value * lv * 100))}٪ ماندگاری بیشتر`;
+    if (u.id === 'proj_speed') return `${fmt(Math.round(u.value * lv * 100))}٪ شتاب تیر بیشتر`;
+    if (u.id === 'reroll') return `${fmt(lv)} بازچینی رایگان/دست`;
+    if (u.id === 'skip') return `${fmt(lv)} گذر رایگان/دست`;
+    if (u.id === 'banish') return `${fmt(lv)} تبعید رایگان/دست`;
+    if (u.id === 'curse') return `+${fmt(lv * 10)}٪ سختی و سکه/تجربه`;
+    if (u.id === 'farr_kiani') return `${fmt(Math.round(u.value * lv * 100))}٪ شانس صندوقچه/آرکانای شروع`;
+    if (u.id === 'hero_blood') return `+${fmt(Math.round(u.value * lv * 100))}٪ آسیب زیر ۳۰٪ جان`;
     if (u.id.startsWith('unlock_')) return lv > 0 ? `${u.name} باز شد` : `${u.name} قفل است`;
     return `${fmt(Math.round(u.value * lv * 100))}٪ ${u.name}`;
   }
@@ -522,17 +543,25 @@ export function createUI({
     updateMusicControls();
     const list = $('meta-list');
     list.innerHTML = '';
+    let lastFeatherMsg = '';
     const appendMetaRow = (u) => {
       const lv = metaLevel(u);
+      const unlocked = u.id.startsWith('unlock_') || isMetaUnlocked(save, u);
       const maxed = lv >= u.maxLevel;
-      const cost = Math.round(u.baseCost * Math.pow(u.costGrowth, lv));
-      const affordable = save.coins >= cost;
+      const cost = metaUpgradeCost(u, lv);
+      const affordable = unlocked && save.coins >= cost;
       const row = document.createElement('div');
-      row.className = 'meta-row' + (maxed ? ' maxed' : '');
-      const effect = lv === 0 ? 'اثر فعلی: ندارد' : `اثر فعلی: ${metaEffect(u, lv)}`;
-      const next = maxed
-        ? ''
-        : `<span class="meta-next">سطح بعد: ${metaEffect(u, lv + 1)} · <b>${fmt(cost)} ${coinSvg()}</b></span>`;
+      row.className = 'meta-row' + (maxed ? ' maxed' : '') + (!unlocked ? ' is-locked' : '');
+      const effect = !unlocked
+        ? `اثر: ${metaEffect(u, 1)}`
+        : lv === 0
+          ? 'اثر فعلی: ندارد'
+          : `اثر فعلی: ${metaEffect(u, lv)}`;
+      const next = !unlocked
+        ? `<span class="meta-lock">شرط بازگشایی: ${u.unlockDesc || 'دستاورد نبرد'} · <b>${fmt(cost)} ${coinSvg()}</b></span>`
+        : maxed
+          ? ''
+          : `<span class="meta-next">سطح بعد: ${metaEffect(u, lv + 1)} · <b>${fmt(cost)} ${coinSvg()}</b></span>`;
       row.innerHTML = `
         <div class="meta-info">
           <strong>${u.name}</strong>
@@ -540,11 +569,11 @@ export function createUI({
           ${next}
         </div>
         <div class="meta-buy">
-          <span class="meta-lv">${'●'.repeat(lv)}${'○'.repeat(u.maxLevel - lv)}</span>
-          <button type="button" class="btn small" ${maxed || !affordable ? 'disabled' : ''}>${maxed ? 'کامل' : `${fmt(cost)} سکه`}</button>
+          <span class="meta-lv">${'●'.repeat(lv)}${'○'.repeat(Math.max(0, u.maxLevel - lv))}</span>
+          <button type="button" class="btn small" ${!unlocked || maxed || !affordable ? 'disabled' : ''}>${!unlocked ? 'قفل' : maxed ? 'کامل' : `${fmt(cost)} سکه`}</button>
         </div>`;
       row.querySelector('button').onclick = () => {
-        if (maxed || save.coins < cost) return;
+        if (!unlocked || maxed || save.coins < cost) return;
         save.coins -= cost;
         save.meta[u.id] = lv + 1;
         refundConfirmOpen = false;
@@ -564,6 +593,47 @@ export function createUI({
       list.appendChild(sub);
       for (const u of unlockMeta) appendMetaRow(u);
     }
+    const featherWrap = $('meta-feather-wrap');
+    if (featherWrap) {
+      const hid = getHeroId();
+      const hName = data.heroes?.[hid]?.name || 'رستم';
+      const f = save.feathers?.[hid] || { count: 0, maxHp: 0, damage: 0, speed: 0, armor: 0, recovery: 0 };
+      const parts = [];
+      if (f.maxHp > 0) parts.push(`+${fmt(f.maxHp)} جان`);
+      if (f.damage > 0) parts.push(`+${fmt(Math.round(f.damage * 100))}٪ آسیب`);
+      if (f.speed > 0) parts.push(`+${fmt(Math.round(f.speed * 100))}٪ سرعت`);
+      if (f.armor > 0) parts.push(`+${fmtDecimal(f.armor)} زره`);
+      if (f.recovery > 0) parts.push(`+${fmtDecimal(f.recovery)} بازیابی`);
+      const summary = parts.length ? parts.join(' · ') : 'هنوز پری برای این قهرمان ثبت نشده است.';
+      const canBuy = !readOnly && save.coins >= FEATHER_COST;
+      featherWrap.innerHTML = `<div class="meta-feather-card">
+        <div class="meta-feather-info">
+          <strong>پر سیمرغ (${hName} · مجموع: ${fmt(f.count || 0)})</strong>
+          <span class="meta-feather-stats">${summary}</span>
+          ${lastFeatherMsg ? `<span class="meta-feather-note">${lastFeatherMsg}</span>` : ''}
+        </div>
+        <div class="meta-feather-buy">
+          <button type="button" id="btn-buy-feather" class="btn small primary" ${canBuy ? '' : 'disabled'}>${fmt(FEATHER_COST)} سکه</button>
+        </div>
+      </div>`;
+      const fb = $('btn-buy-feather');
+      if (fb && canBuy) {
+        fb.onclick = () => {
+          const res = buySimorghFeather(save, hid);
+          if (!res) return;
+          const msg = `ثبت شد: ${res.boost.label} برای ${hName}`;
+          writeSave(save);
+          renderHome();
+          const info = $('meta-feather-wrap')?.querySelector?.('.meta-feather-info');
+          if (info) {
+            const note = document.createElement('span');
+            note.className = 'meta-feather-note';
+            note.textContent = msg;
+            info.appendChild(note);
+          }
+        };
+      }
+    }
     const renderMetaRefund = () => {
       const wrap = $('meta-refund-wrap');
       if (!wrap) return;
@@ -571,11 +641,11 @@ export function createUI({
       const refunded = Math.max(0, Math.floor(Number(info?.refunded) || 0));
       if (refunded === 0) {
         refundConfirmOpen = false;
-        wrap.innerHTML = `<button type="button" class="btn small meta-refund-btn" disabled>${refundSvg(15)}<span>بازپرداخت ارتقاها (۰ سکه)</span></button><span class="meta-refund-note">هنوز ارتقای قابل بازپرداختی خریداری نشده است.</span>`;
+        wrap.innerHTML = `<button type="button" class="btn small meta-refund-btn" disabled>${refundSvg(15)}<span>بازنشانی ارتقاها (۰ سکه)</span></button><span class="meta-refund-note">هنوز ارتقای قابل بازپرداختی خریداری نشده است.</span>`;
         return;
       }
       if (!refundConfirmOpen) {
-        wrap.innerHTML = `<button type="button" id="btn-meta-refund" class="btn small meta-refund-btn" ${readOnly ? 'disabled' : ''}>${refundSvg(15)}<span>بازپرداخت ارتقاها (+${fmt(refunded)} سکه)</span></button>`;
+        wrap.innerHTML = `<button type="button" id="btn-meta-refund" class="btn small meta-refund-btn" ${readOnly ? 'disabled' : ''}>${refundSvg(15)}<span>بازنشانی ارتقاها (+${fmt(refunded)} سکه)</span></button>`;
         const btn = $('btn-meta-refund');
         if (btn && !readOnly) {
           btn.onclick = () => {
@@ -719,6 +789,39 @@ export function createUI({
       }
       box.appendChild(btn);
     }
+    // Stage difficulties 1..5 for currently selected stage (unlock sequentially on victory).
+    const activeDiff = isDifficultyUnlocked(save, current, save.selectedDifficulty || 1)
+      ? Math.max(1, Math.min(5, Math.floor(Number(save.selectedDifficulty) || 1)))
+      : 1;
+    const diffBar = document.createElement('div');
+    diffBar.className = 'stage-diff-bar';
+    diffBar.setAttribute('role', 'radiogroup');
+    diffBar.setAttribute('aria-label', 'درجه‌ی سختی مرحله');
+    for (const d of STAGE_DIFFICULTIES) {
+      const open = isDifficultyUnlocked(save, current, d.level);
+      const sel = d.level === activeDiff;
+      const db = document.createElement('button');
+      db.type = 'button';
+      db.className = `stage-diff-btn${sel ? ' selected' : ''}${open ? '' : ' locked'}`;
+      db.setAttribute('role', 'radio');
+      db.setAttribute('aria-checked', sel ? 'true' : 'false');
+      if (!open) db.disabled = true;
+      const subText = !open
+        ? 'قفل'
+        : d.bonusPct > 0
+          ? `+${fmt(d.bonusPct)}٪ جایزه`
+          : 'عادی';
+      db.innerHTML = `<strong>${d.label}</strong><span class="stage-diff-reward">${subText}</span>`;
+      if (open) {
+        db.onclick = () => {
+          save.selectedDifficulty = d.level;
+          writeSave(save);
+          renderStagePicker();
+        };
+      }
+      diffBar.appendChild(db);
+    }
+    box.appendChild(diffBar);
   }
 
   function renderAchievements(src = save) {
@@ -734,7 +837,8 @@ export function createUI({
       .map((a) => {
         const done = Boolean(unlockedMap[a.id]);
         const badge = done ? '<span class="ach-badge is-done">بازشده</span>' : '<span class="ach-badge">قفل</span>';
-        return `<div class="ach-row${done ? ' is-done' : ''}"><span class="ach-icon" aria-hidden="true">${trophySvg(18)}</span><div class="ach-info"><strong>${a.title || a.name || a.id}</strong><span>${a.desc || ''}</span></div>${badge}</div>`;
+        const reward = a.rewardLabel ? `<span class="ach-reward">پاداش: ${a.rewardLabel}</span>` : '';
+        return `<div class="ach-row${done ? ' is-done' : ''}"><span class="ach-icon" aria-hidden="true">${trophySvg(18)}</span><div class="ach-info"><strong>${a.title || a.name || a.id}</strong><span>${a.desc || ''}</span>${reward}</div>${badge}</div>`;
       })
       .join('');
     box.innerHTML = `<h2 class="section-title">دستاوردها</h2><div class="ach-list">${rows}</div>`;
@@ -1075,6 +1179,18 @@ export function createUI({
       rerollBtn.disabled = false;
       rerollBtn.onclick = null;
     }
+    const skipBtn = $('btn-skip');
+    if (skipBtn) {
+      skipBtn.hidden = true;
+      skipBtn.onclick = null;
+    }
+    const banishBtn = $('btn-banish');
+    if (banishBtn) {
+      banishBtn.hidden = true;
+      banishBtn.classList?.remove?.('is-active');
+      banishBtn.onclick = null;
+    }
+    modal?.classList?.remove?.('is-banish-mode');
     const resolve = choiceResolve;
     choiceResolve = null;
     prevFocusBeforeModal?.focus?.();
@@ -1090,6 +1206,8 @@ export function createUI({
     modal.classList.add('active');
     const box = $('levelup-choices');
     const rerollBtn = $('btn-reroll');
+    const skipBtn = $('btn-skip');
+    const banishBtn = $('btn-banish');
     const queueEl = $('levelup-queue');
     const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
     const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 400 : 0);
@@ -1098,6 +1216,9 @@ export function createUI({
     let openedAt = Date.now();
     let currentChoices = choices;
     let rerollsLeft = Math.max(0, Math.floor(Number(opts?.rerolls) || 0));
+    let skipsLeft = Math.max(0, Math.floor(Number(opts?.skips) || 0));
+    let banishesLeft = Math.max(0, Math.floor(Number(opts?.banishes) || 0));
+    let banishMode = false;
     const onReroll = typeof opts?.onReroll === 'function' ? opts.onReroll : null;
     let pickFns = [];
     let busyReroll = false;
@@ -1130,22 +1251,44 @@ export function createUI({
 
     const inGrace = () => graceMs > 0 && Date.now() - openedAt < graceMs;
 
-    const finishPick = (i) => {
-      if (sid !== modalSession || !modal.classList.contains('active')) return;
-      modalSession++;
-      clearLevelupKeys();
-      clearLevelupQueue();
-      modal.classList.remove('active');
+    const cleanupLevelupBtns = () => {
+      modal.classList?.remove?.('is-banish-mode');
       if (rerollBtn) {
         rerollBtn.hidden = true;
         rerollBtn.disabled = false;
         rerollBtn.onclick = null;
       }
+      if (skipBtn) {
+        skipBtn.hidden = true;
+        skipBtn.onclick = null;
+      }
+      if (banishBtn) {
+        banishBtn.hidden = true;
+        banishBtn.classList?.remove?.('is-active');
+        banishBtn.onclick = null;
+      }
+    };
+
+    const finishAction = (payload) => {
+      if (sid !== modalSession || !modal.classList.contains('active')) return;
+      modalSession++;
+      clearLevelupKeys();
+      clearLevelupQueue();
+      modal.classList.remove('active');
+      cleanupLevelupBtns();
       const resolve = choiceResolve;
       choiceResolve = null;
       prevFocusBeforeModal?.focus?.();
       prevFocusBeforeModal = null;
-      resolve?.(i, currentChoices);
+      resolve?.(payload, currentChoices);
+    };
+
+    const finishPick = (i) => {
+      if (banishMode && banishesLeft > 0) {
+        finishAction({ action: 'banish', choice: currentChoices[i] });
+        return;
+      }
+      finishAction(i);
     };
 
     const paintChoices = () => {
@@ -1248,13 +1391,44 @@ export function createUI({
     };
 
     const updateRerollBtn = () => {
-      if (!rerollBtn || sid !== modalSession) return;
-      if (onReroll && rerollsLeft > 0) {
-        rerollBtn.hidden = false;
-        rerollBtn.disabled = busyReroll;
-        rerollBtn.textContent = `تعویض انتخاب‌ها (${fmt(rerollsLeft)})`;
-      } else {
-        rerollBtn.hidden = true;
+      if (sid !== modalSession) return;
+      if (rerollBtn) {
+        if (onReroll && rerollsLeft > 0) {
+          rerollBtn.hidden = false;
+          rerollBtn.disabled = busyReroll;
+          rerollBtn.textContent = `تعویض انتخاب‌ها (${fmt(rerollsLeft)})`;
+        } else {
+          rerollBtn.hidden = true;
+        }
+      }
+      if (skipBtn) {
+        if (skipsLeft > 0) {
+          skipBtn.hidden = false;
+          skipBtn.textContent = `گذر +۲۰ سکه (${fmt(skipsLeft)})`;
+          skipBtn.onclick = () => {
+            if (sid !== modalSession || inGrace() || skipsLeft <= 0) return;
+            finishAction({ action: 'skip' });
+          };
+        } else {
+          skipBtn.hidden = true;
+          skipBtn.onclick = null;
+        }
+      }
+      if (banishBtn) {
+        if (banishesLeft > 0) {
+          banishBtn.hidden = false;
+          banishBtn.textContent = banishMode ? `لغو تبعید (${fmt(banishesLeft)})` : `تبعید (${fmt(banishesLeft)})`;
+          banishBtn.classList?.toggle?.('is-active', banishMode);
+          banishBtn.onclick = () => {
+            if (sid !== modalSession || inGrace() || banishesLeft <= 0) return;
+            banishMode = !banishMode;
+            modal.classList?.toggle?.('is-banish-mode', banishMode);
+            updateRerollBtn();
+          };
+        } else {
+          banishBtn.hidden = true;
+          banishBtn.onclick = null;
+        }
       }
     };
 
@@ -1350,9 +1524,11 @@ export function createUI({
   function choose(choices, opts = {}) {
     if (choiceResolve) cancelChoose();
     return new Promise((resolve) => {
-      // Resolve with the chosen object (or null when cancelled via cancelChoose).
-      choiceResolve = (i, latestChoices) =>
-        resolve(i === null || i === undefined ? null : (latestChoices || choices)[i] ?? null);
+      // Resolve with the chosen object, action object (skip/banish), or null when cancelled.
+      choiceResolve = (i, latestChoices) => {
+        if (i && typeof i === 'object') return resolve(i);
+        return resolve(i === null || i === undefined ? null : (latestChoices || choices)[i] ?? null);
+      };
       showLevelUp(choices, opts);
     });
   }

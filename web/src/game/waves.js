@@ -205,8 +205,9 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
     }
   }
 
-  // Regular spawns with Stage 1 pressure floor (`minEnemies`) batch refill.
-  const curseScale = 1 + 0.1 * (Number(world.modifiers?.curse) || 0);
+  // Regular spawns with Stage 1 pressure floor (`minEnemies`) batch refill + Stage 2 curse stacking.
+  const totalCurse = Math.max(0, Number(world.modifiers?.curse) || 0) + Math.max(0, Number(world.meta?.curse) || 0);
+  const curseScale = 1 + 0.1 * totalCurse;
   const hardCap = Math.ceil((Number(world.waves?.hardCap) || HARD_ENEMY_CAP) * curseScale);
   const maxRaw = Number.isFinite(Number(cfg.maxEnemies)) ? Number(cfg.maxEnemies) : 40;
   const maxEn = Math.min(hardCap, Math.ceil(maxRaw * curseScale));

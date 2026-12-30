@@ -6,6 +6,7 @@
 
 import { defaultStreak, cleanStreak, liveCurrent, dayKeyFromDate } from './time.js';
 import { emptyModifiers, normalizeModifiers } from '../game/arcana.js';
+import { metaUpgradeCost } from '../game/economy.js';
 
 const FORBIDDEN_META_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -88,6 +89,42 @@ function sanitizeRelics(raw) {
   return out;
 }
 
+function sanitizeFeathers(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_META_KEYS.has(key)) continue;
+    const f = raw[key];
+    if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
+    const count = Math.max(0, Math.min(100000, Math.floor(Number(f.count) || 0)));
+    if (count <= 0) continue;
+    const cleanNum = (v, cap) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.min(cap, Math.round(n * 1000) / 1000) : 0;
+    };
+    out[key] = {
+      count,
+      maxHp: cleanNum(f.maxHp, 100000),
+      damage: cleanNum(f.damage, 1000),
+      speed: cleanNum(f.speed, 1000),
+      armor: cleanNum(f.armor, 10000),
+      recovery: cleanNum(f.recovery, 10000),
+    };
+  }
+  return out;
+}
+
+function sanitizeStageClears(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_META_KEYS.has(key) || !KNOWN_STAGES.has(key)) continue;
+    const v = Math.floor(Number(raw[key]) || 0);
+    if (v > 0) out[key] = Math.min(5, v);
+  }
+  return out;
+}
+
 function sanitizeAchievements(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -140,6 +177,9 @@ const DEFAULT_SAVE = {
   codex: { weapons: [], evolutions: [] },
   achievements: {},
   relics: {},
+  feathers: {},
+  stageClears: {},
+  selectedDifficulty: 1,
   modifiers: emptyModifiers(),
   seenStages: [],
   settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9 },
@@ -239,6 +279,9 @@ export function migrateSave(parsed) {
     codex: cleanCodex(src.codex, cleanHistory(src.history)),
     achievements: sanitizeAchievements(src.achievements),
     relics: sanitizeRelics(src.relics),
+    feathers: sanitizeFeathers(src.feathers),
+    stageClears: sanitizeStageClears(src.stageClears),
+    selectedDifficulty: Math.max(1, Math.min(5, Math.floor(Number(src.selectedDifficulty) || 1))),
     modifiers: normalizeModifiers(src.modifiers),
     seenStages: sanitizeSeenStages(src.seenStages),
     settings: sanitizeSettings(src.settings),
@@ -286,7 +329,7 @@ export function computeMetaRefund(save, data) {
     if (lv <= 0) continue;
     let sum = 0;
     for (let k = 0; k < lv; k++) {
-      sum += Math.round((Number(u.baseCost) || 0) * Math.pow(Number(u.costGrowth) || 1, k));
+      sum += metaUpgradeCost(u, k);
     }
     refunded += sum;
     items.push(u.id);
@@ -378,6 +421,17 @@ export function loadSave() {
       relics[k] = Math.max(relics[k] || 0, v);
     }
     merged.relics = sanitizeRelics(relics);
+    const feathers = { ...b.feathers };
+    for (const [k, v] of Object.entries(a.feathers || {})) {
+      if (!feathers[k] || (v?.count || 0) >= (feathers[k]?.count || 0)) feathers[k] = v;
+    }
+    merged.feathers = sanitizeFeathers(feathers);
+    const clears = { ...b.stageClears };
+    for (const [k, v] of Object.entries(a.stageClears || {})) {
+      clears[k] = Math.max(clears[k] || 0, v);
+    }
+    merged.stageClears = sanitizeStageClears(clears);
+    merged.selectedDifficulty = Math.max(1, Math.min(5, Math.floor(Number(current?.selectedDifficulty ?? legacy?.selectedDifficulty) || 1)));
     merged.modifiers = normalizeModifiers(current?.modifiers ?? legacy?.modifiers);
     merged.seenStages = sanitizeSeenStages([...(a.seenStages || []), ...(b.seenStages || [])]);
     merged.settings = sanitizeSettings(current?.settings ?? legacy?.settings);

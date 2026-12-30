@@ -3,84 +3,127 @@
     "id": "stage_mazandaran",
     "title": "راهی مازندران",
     "desc": "دوام ۵ دقیقه در دژ سپید",
-    "rewardStage": "mazandaran"
+    "rewardStage": "mazandaran",
+    "rewardMeta": "area",
+    "rewardLabel": "مرحله‌ی مازندران و ارتقای گستره"
   },
   {
     "id": "defeat_sepid",
     "title": "دیوکش دماوند",
     "desc": "شکست دادن دیو سپید",
-    "rewardTitle": "نشان دژ سپید"
+    "rewardTitle": "نشان دژ سپید",
+    "rewardMeta": "revival",
+    "rewardLabel": "ارتقای رستاخیز و نشان دژ سپید"
   },
   {
     "id": "unlock_zal_ach",
     "title": "پند سیمرغ",
     "desc": "رسیدن به سطح ۱۰ در یک نبرد",
-    "rewardHero": "zal"
+    "rewardHero": "zal",
+    "rewardLabel": "قهرمان زال"
   },
   {
     "id": "unlock_arash_ach",
     "title": "کمانداران افق",
     "desc": "کشف تکامل کمان آرش",
-    "rewardHero": "arash"
+    "rewardHero": "arash",
+    "rewardMeta": "proj_speed",
+    "rewardLabel": "قهرمان آرش و ارتقای شتاب تیر"
   },
   {
     "id": "unlock_kaveh_ach",
     "title": "فریاد آهنگر",
     "desc": "شکست ۵۰۰ دیو در کل یا در یک نبرد",
-    "rewardHero": "kaveh"
+    "rewardHero": "kaveh",
+    "rewardMeta": "skip",
+    "rewardLabel": "قهرمان کاوه و ارتقای گذر"
   },
   {
     "id": "stage_desert",
     "title": "رهگذر کویر",
     "desc": "شکست کلاه‌خود دیو یا دوام ۵ دقیقه در مازندران",
-    "rewardStage": "desert"
+    "rewardStage": "desert",
+    "rewardMeta": "duration",
+    "rewardLabel": "مرحله‌ی کویر و ارتقای ماندگاری"
   },
   {
     "id": "stage_glacier",
     "title": "بهمن‌شکن",
     "desc": "شکست عفریت سراب یا دوام ۵ دقیقه در دشت کویر",
-    "rewardStage": "glacier"
+    "rewardStage": "glacier",
+    "rewardMeta": "farr_kiani",
+    "rewardLabel": "مرحله‌ی یخبندان و فرّ کیانی"
   },
   {
     "id": "stage_peak",
     "title": "آستانه‌ی دماوند",
     "desc": "شکست بهمن‌ساز یا دوام ۵ دقیقه در غار یخی",
-    "rewardStage": "damavand_peak"
+    "rewardStage": "damavand_peak",
+    "rewardMeta": "hero_blood",
+    "rewardLabel": "قله‌ی دماوند و خون پهلوان"
   },
   {
     "id": "defeat_zahhak",
     "title": "بندکش ضحاک",
     "desc": "شکست دادن ضحاک ماردوش بر قله‌ی دماوند",
-    "rewardTitle": "نشان قله‌ی دماوند"
+    "rewardTitle": "نشان قله‌ی دماوند",
+    "rewardMeta": "amount",
+    "rewardLabel": "ارتقای بارش تیر و نشان قله‌ی دماوند"
   },
   {
     "id": "unlock_esfandiyar_ach",
     "title": "پاسبان رویین‌تن",
     "desc": "پیروزی در یک نبرد با گردآفرید",
-    "rewardHero": "esfandiyar"
+    "rewardHero": "esfandiyar",
+    "rewardLabel": "قهرمان اسفندیار"
   },
   {
     "id": "unlock_tahmineh_ach",
     "title": "نور سمنگان",
     "desc": "شکست دیو سپید",
-    "rewardHero": "tahmineh"
+    "rewardHero": "tahmineh",
+    "rewardLabel": "قهرمان تهمینه"
   },
   {
     "id": "unlock_bijan_ach",
     "title": "چاه‌نورد",
     "desc": "شکست ۱۰۰۰ دیو در یک نبرد یا در کل",
-    "rewardHero": "bijan"
+    "rewardHero": "bijan",
+    "rewardLabel": "قهرمان بیژن"
   },
   {
     "id": "unlock_faramarz_ach",
     "title": "وارث رستم",
     "desc": "پیروزی در جنگل مازندران",
-    "rewardHero": "faramarz"
+    "rewardHero": "faramarz",
+    "rewardLabel": "قهرمان فرامرز"
   },
   {
     "id": "unlock_bahram_ach",
     "title": "پشت‌سرهم‌باز",
     "desc": "ثبت ۳ روز پیاپی نبرد",
-    "rewardHero": "bahram"
+    "rewardHero": "bahram",
+    "rewardLabel": "قهرمان بهرام گور"
+  },
+  {
+    "id": "ach_lv15",
+    "title": "تنددست",
+    "desc": "رسیدن به سطح ۱۵ در یک نبرد",
+    "rewardMeta": "cooldown",
+    "rewardLabel": "ارتقای خنک‌سازی"
+  },
+  {
+    "id": "ach_lv25",
+    "title": "فرمانده میدان",
+    "desc": "رسیدن به سطح ۲۵ در یک نبرد",
+    "rewardMeta": "banish",
+    "rewardLabel": "ارتقای تبعید"
+  },
+  {
+    "id": "ach_first_win",
+    "title": "فاتح نخستین",
+    "desc": "پیروزی در هر مرحله",
+    "rewardMeta": "curse",
+    "rewardLabel": "ارتقای نفرین دیو"
   }
 ]

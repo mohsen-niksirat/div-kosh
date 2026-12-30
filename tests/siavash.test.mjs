@@ -99,7 +99,7 @@ await test('Siavash data files, evolution, meta unlock, and daily pool are compl
   assert.equal(evo.passive, 'damage');
 
   const unlock = data.meta.upgrades.find((u) => u.id === 'unlock_siavash');
-  assert.ok(unlock && unlock.baseCost === 1000 && unlock.maxLevel === 1, 'unlock_siavash in meta.json');
+  assert.ok(unlock && unlock.baseCost === 2200 && unlock.maxLevel === 1, 'unlock_siavash in meta.json');
   assert.ok(data.daily.heroes.includes('siavash'), 'siavash included in daily.json heroes');
 });
 

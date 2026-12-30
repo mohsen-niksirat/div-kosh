@@ -39,13 +39,14 @@ export function stepWorld(world, dt, data, input) {
 
   world.time += dt * (world.modifiers?.hurry ? 2 : 1);
 
-  // Arcana milestone triggers (0s, 220s, 420s; max 3 per run) only when enabled.
+  // Arcana milestone triggers (0s, 220s, 420s; max 3, or 4 with farr_kiani bonus) only when enabled.
   if (world.arcanaEnabled) {
     world.arcanaMarks ||= {};
+    const maxA = Number(world.maxArcana) || MAX_ARCANA;
     const ownedCount = Array.isArray(world.arcana) ? world.arcana.length : 0;
     for (let i = 0; i < ARCANA_TIMES.length; i++) {
       const at = ARCANA_TIMES[i];
-      if (world.time >= at && !world.arcanaMarks[at] && ownedCount + (world.pendingArcana || 0) < MAX_ARCANA) {
+      if (world.time >= at && !world.arcanaMarks[at] && ownedCount + (world.pendingArcana || 0) < maxA) {
         world.arcanaMarks[at] = true;
         world.pendingArcana = (world.pendingArcana || 0) + 1;
       }
@@ -204,10 +205,10 @@ export function applyUnion(world, u, data) {
 function applyLimitBreak(w, stat) {
   const lb = (w.lbMods ||= { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 });
   w.limitBreak = (w.limitBreak || 0) + 1;
-  if (stat === 'damage') lb.damageMult *= 1.12;
-  else if (stat === 'range') lb.rangeMult *= 1.1;
-  else if (stat === 'cooldown') lb.cooldownMult = Math.max(0.45, lb.cooldownMult * 0.94);
-  else if (stat === 'count') lb.extraCount = (lb.extraCount || 0) + 1;
+  if (stat === 'damage') lb.damageMult = Math.min(2.2, Math.round((lb.damageMult + 0.08) * 100) / 100);
+  else if (stat === 'range') lb.rangeMult = Math.min(1.6, Math.round((lb.rangeMult + 0.06) * 100) / 100);
+  else if (stat === 'cooldown') lb.cooldownMult = Math.max(0.65, lb.cooldownMult * 0.96);
+  else if (stat === 'count') lb.extraCount = Math.min(2, (lb.extraCount || 0) + 1);
 }
 
 /**
@@ -287,8 +288,9 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     }
   }
 
+  const banished = world.banished instanceof Set ? world.banished : new Set();
   for (const w of h.weapons) {
-    if (w.union) continue;
+    if (w.union || banished.has(w.id)) continue;
     const def = weaponDefFor(data, w.id);
     if (def && w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 3 });
   }
@@ -296,7 +298,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
   const newWeapons = [];
   if (h.weapons.length < 4) {
     for (const id of Object.keys(data.weapons)) {
-      if (!owned.has(id) && !consumedSources.has(id)) {
+      if (!owned.has(id) && !consumedSources.has(id) && !banished.has(id)) {
         const wDef = data.weapons[id];
         newWeapons.push({ type: 'new-weapon', id, name: wDef.name, desc: wDef.summary || 'سلاح جدید', weight: 2 });
       }
@@ -304,6 +306,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     pool.push(...newWeapons);
   }
   for (const p of data.upgrades.passives) {
+    if (banished.has(p.id)) continue;
     const lv = h.passives[p.id] || 0;
     if (lv < p.maxLevel) pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1 });
   }
@@ -407,13 +410,41 @@ export function applyChoice(world, choice, data) {
 }
 
 /**
- * Spend one reroll token to roll fresh level-up choices via world.rng.
- * Returns null when no reroll tokens remain. Avoids returning the exact same
- * set of choice keys when alternatives exist.
+ * Spend one skip token to dismiss level-up choices for +20 consolation coins.
+ */
+export function skipChoice(world, coinBonus = 20) {
+  if (!world || !((world.skips || 0) > 0)) return false;
+  world.skips = Math.max(0, world.skips - 1);
+  world.coins = (Number(world.coins) || 0) + Math.max(0, Math.floor(Number(coinBonus) || 0));
+  world.pendingLevelUps = Math.max(0, (Number(world.pendingLevelUps) || 0) - 1);
+  emit(world, 'skip', { coins: coinBonus });
+  return true;
+}
+
+/**
+ * Spend one banish token to exclude a choice id from future level-up & chest pools this run.
+ */
+export function banishChoice(world, choice) {
+  if (!world || !choice?.id || !((world.banishes || 0) > 0)) return false;
+  world.banishes = Math.max(0, world.banishes - 1);
+  if (!(world.banished instanceof Set)) world.banished = new Set();
+  world.banished.add(choice.id);
+  world.pendingLevelUps = Math.max(0, (Number(world.pendingLevelUps) || 0) - 1);
+  emit(world, 'banish', { id: choice.id });
+  return true;
+}
+
+/**
+ * Spend one reroll token (free meta runRerolls first, then consumable save rerolls)
+ * to roll fresh level-up choices via world.rng. Returns null when none remain.
  */
 export function rerollChoices(world, data, currentChoices = [], rng = world.rng || Math.random) {
-  if (!world || !(world.rerolls > 0)) return null;
-  world.rerolls = Math.max(0, world.rerolls - 1);
+  if (!world) return null;
+  const metaLeft = Math.max(0, Number(world.runRerolls) || 0);
+  const packLeft = Math.max(0, Number(world.rerolls) || 0);
+  if (metaLeft <= 0 && packLeft <= 0) return null;
+  if (metaLeft > 0) world.runRerolls = metaLeft - 1;
+  else world.rerolls = packLeft - 1;
   const sig = (list) =>
     (Array.isArray(list) ? list : [])
       .map((c) => `${c.type}:${c.id}`)

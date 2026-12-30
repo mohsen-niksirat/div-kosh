@@ -2,6 +2,7 @@
 
 import { TAU, makeRng } from '../core/engine.js';
 import { hasArcana, normalizeModifiers } from './arcana.js';
+import { difficultyDef, emptyFeather } from './economy.js';
 
 export const ARENA_RADIUS = 720; // single source of truth for world boundary & renderer
 export const PILLAR_RADIUS = 22; // collision radius for the 4 diagonal sandstone pillars
@@ -180,21 +181,35 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0 }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
+  const rng = makeRng(numericSeed);
+  const diff = difficultyDef(difficulty);
+  const feat = feather && typeof feather === 'object' ? { ...emptyFeather(), ...feather } : emptyFeather();
+  const safeMeta = meta && typeof meta === 'object' ? meta : {};
   const startWeaponDef = weapons?.[hero.startWeapon] || null;
   const startFrontReduce = Number(startWeaponDef?.frontReduce) > 0 ? Number(startWeaponDef.frontReduce) : 0;
   const relicCount = Math.max(0, Math.min(25, Math.floor(Number(relics) || 0)));
+  const farrLv = Math.max(0, Math.floor(Number(safeMeta.farr_kiani) || 0));
+  const farrProc = farrLv > 0 && rng() < Math.min(1, farrLv * 0.25);
+  const farrBonusArcana = Boolean(farrProc && arcanaEnabled && rng() >= 0.5);
+  const farrBonusChest = Boolean(farrProc && !farrBonusArcana);
+  const startMaxHp = hero.maxHp + Math.max(0, Number(feat.maxHp) || 0);
   return {
     time: 0,
     over: false,
     won: false,
     stage: stage || null,
+    difficulty: diff,
+    feather: feat,
     defeatedBosses: [],
     relics: relicCount,
     arcanaEnabled: Boolean(arcanaEnabled),
     arcana: [],
-    pendingArcana: 0,
+    pendingArcana: farrBonusArcana ? 1 : 0,
+    maxArcana: farrBonusArcana ? 4 : 3,
+    farrBonusChest,
+    farrBonusArcana,
     arcanaMarks: {},
     pandBonuses: { damage: 0, range: 0, cooldown: 0 },
     endlessLoop: 0,
@@ -205,9 +220,9 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
       x: 0,
       y: 0,
       r: hero.radius,
-      hp: hero.maxHp,
-      maxHp: hero.maxHp,
-      baseMaxHp: hero.maxHp,
+      hp: startMaxHp,
+      maxHp: startMaxHp,
+      baseMaxHp: startMaxHp,
       speed: hero.speed,
       color: hero.color || '#d97706',
       moveX: 1,
@@ -361,7 +376,7 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
           }
         : null,
       shieldFront: startFrontReduce,
-      revivesLeft: Math.max(0, Math.floor(Number(meta?.revival) || 0)),
+      revivesLeft: Math.max(0, Math.floor(Number(safeMeta?.revival) || 0)),
       slowTimer: 0,
       slowMult: 1,
       kinTimer: 0,
@@ -395,6 +410,10 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     coins: 0,
     goldenHands: Boolean(goldenHands),
     rerolls: Math.max(0, Math.floor(Number(rerolls) || 0)),
+    runRerolls: Math.max(0, Math.floor(Number(safeMeta.reroll) || 0)),
+    skips: Math.max(0, Math.floor(Number(safeMeta.skip) || 0)),
+    banishes: Math.max(0, Math.floor(Number(safeMeta.banish) || 0)),
+    banished: new Set(),
     bossKills: 0,
     bossesSpawned: [],
     spawnTimer: 0,
@@ -405,17 +424,17 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     eventWarned: {},
     eventTriggered: {},
     pendingLevelUps: 0,
-    pendingChests: 0,
-    pendingChestQueue: [],
+    pendingChests: farrBonusChest ? 1 : 0,
+    pendingChestQueue: farrBonusChest ? [{ minCount: 1 }] : [],
     minibossesSpawned: [],
     killsSinceMagnet: 0,
     dropCooldowns: {},
     stats: { damageDealt: 0, furyUsed: 0 },
     waves,
     upgrades,
-    meta: meta || {},
+    meta: safeMeta,
     seed: numericSeed,
-    rng: makeRng(numericSeed),
+    rng,
     events: [],
   };
 }
@@ -467,25 +486,30 @@ export function heroMods(world, data) {
       : 1;
   const mods = world.modifiers || { hyper: false, hurry: false, endless: false, curse: 0 };
   const pand = world.pandBonuses || { damage: 0, range: 0, cooldown: 0 };
-  const baseSpeedMult = 1 + metaVal('swiftness') + passiveVal('speed', 0.08);
+  const feat = world.feather || emptyFeather();
+  const baseSpeedMult = 1 + metaVal('swiftness') + (Number(feat.speed) || 0) + passiveVal('speed', 0.08);
   const peykBonus = hasArcana(world, 'peyk_arash') ? Math.max(0, baseSpeedMult - 1) * 0.8 : 0;
   const kinMult = (world.hero.kinTimer || 0) > 0 ? 0.7 : 1;
   const lion = world.hero.lionRush?.active ? world.hero.lionRush : null;
   const lionSpd = lion ? Number(lion.speedMult) || 1.4 : 1;
   const lionCd = lion ? Number(lion.cooldownMult) || 0.65 : 1;
   const relicMult = 1 + 0.01 * (Number(world.relics) || 0);
+  const lowHpRatio = world.hero.hp / Math.max(1, world.hero.maxHp);
+  const bloodBonus = lowHpRatio < 0.3 ? metaVal('hero_blood') : 0;
   return {
     maxHp: (1 + metaVal('vitality') + passiveVal('max_hp', 0.15)) * relicMult,
-    damage: (1 + metaVal('might') + passiveVal('damage', 0.1) + (pand.damage || 0)) * furyMult * bannerMult * relicMult,
+    damage: (1 + metaVal('might') + (Number(feat.damage) || 0) + passiveVal('damage', 0.1) + (pand.damage || 0)) * (1 + bloodBonus) * furyMult * bannerMult * relicMult,
     speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult,
-    magnet: 1 + metaVal('greed') + passiveVal('magnet', 0.2),
-    cooldown: Math.max(0.32, (1 - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult * lionCd),
-    armor: metaVal('armor'),
-    recovery: metaVal('recovery'),
+    magnet: 1 + metaVal('magnet') + passiveVal('magnet', 0.2),
+    cooldown: Math.max(0.32, (1 - metaVal('cooldown') - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult * lionCd),
+    armor: metaVal('armor') + (Number(feat.armor) || 0),
+    recovery: metaVal('recovery') + (Number(feat.recovery) || 0),
     luck: 1 + metaVal('luck'),
     growth: 1 + metaVal('growth'),
-    rangeMult: 1 + (pand.range || 0) + peykBonus,
-    projSpeedMult: (mods.hyper ? 1.25 : 1) * (1 + peykBonus),
+    rangeMult: 1 + metaVal('area') + (pand.range || 0) + peykBonus,
+    durationMult: 1 + metaVal('duration'),
+    projSpeedMult: (mods.hyper ? 1.25 : 1) * (1 + metaVal('proj_speed') + peykBonus),
+    extraCount: Math.max(0, Math.floor(metaVal('amount'))),
   };
 }
 
@@ -502,16 +526,18 @@ export function spawnAtEdge(world, def, rng = world.rng || Math.random, radius =
 }
 
 export function spawnEnemy(world, def, x, y, opts = null) {
-  const curse = Number(world.modifiers?.curse) || 0;
+  const modCurse = Math.max(0, Number(world.modifiers?.curse) || 0);
+  const metaCurse = Math.max(0, Number(world.meta?.curse) || 0);
+  const totalCurse = modCurse + metaCurse;
+  const diff = difficultyDef(world.difficulty?.level ?? world.difficulty);
   const loop = Number(world.endlessLoop) || 0;
   const minute = Math.max(0, (Number(world.time) || 0) / 60);
   const tier = stageTierOf(world);
   const isEliteOrBoss = Boolean(def.boss || def.miniboss);
   const heroLv = Math.max(1, Number(world.hero?.level) || 1);
-  // Stage 1 HP scaling (locked at spawn):
-  // normal = base * (1 + 0.16*min + tier*0.35), elites/bosses also * (0.6 + 0.09*playerLevel)
+  // Stage 1 HP scaling (locked at spawn) stacked with Stage 2 difficulty + curse:
   const levelScale = isEliteOrBoss ? (0.6 + 0.09 * heroLv) : 1;
-  const hpScale = (1 + 0.16 * minute + tier * 0.35) * levelScale * (1 + 0.1 * curse) * (1 + 0.35 * loop);
+  const hpScale = (1 + 0.16 * minute + tier * 0.35) * levelScale * (1 + 0.1 * totalCurse) * diff.enemyMult * (1 + 0.35 * loop);
 
   // Stage 1 speed scaling: 0.82x hero early -> 0.95x min 6 -> fast types up to 1.02x late.
   const heroBaseSpd = Math.max(60, Number(world.hero?.speed) || 120);
@@ -520,17 +546,16 @@ export function spawnEnemy(world, def, x, y, opts = null) {
   const speedCap = def.flank || (Number(def.speed) || 0) >= 100 ? 1.02 : 0.95;
   const scaledTargetSpd = Math.min(heroBaseSpd * speedCap, heroBaseSpd * curveRatio * archFactor);
   const baseSpd = def.boss ? Number(def.speed) || 60 : Math.max(Number(def.speed) || 50, scaledTargetSpd);
-  const speedScale = (1 + 0.1 * curse) * (world.modifiers?.hyper ? 1.2 : 1) * (1 + 0.05 * loop);
+  const speedScale = (1 + 0.1 * totalCurse) * diff.enemyMult * (world.modifiers?.hyper ? 1.2 : 1) * (1 + 0.05 * loop);
 
-  // Stage 1 contact damage scaling (6-10 early -> 14-22 late, anchored to 100 HP baseline
-  // with a steeper late curve so Run 1 learns early and faces real lethality at 6-8 min).
+  // Stage 1 contact damage scaling stacked with Stage 2 difficulty + modifier curse:
   const prog = Math.pow(Math.min(1, minute / 9), 1.35);
   const baseFrac = 0.05 + 0.09 * prog;
   const dmgArch = Math.max(1.0, Math.min(1.55, (Number(def.damage) || 5) / 5));
   const rawDmg = def.boss
     ? (Number(def.damage) || 16) * (1 + 0.08 * tier)
     : Math.max(Number(def.damage) || 1, 100 * baseFrac * dmgArch);
-  const contactDmg = Math.max(1, Math.round(rawDmg * (1 + 0.08 * curse)));
+  const contactDmg = Math.max(1, Math.round(rawDmg * diff.enemyMult * (1 + 0.08 * modCurse)));
 
   const e = {
     id: def.id,
@@ -571,11 +596,13 @@ export function spawnEnemy(world, def, x, y, opts = null) {
 }
 
 export function addWeapon(world, id, def = null) {
+  if (!id || world.hero.weapons.some((w) => w && w.id === id)) return false;
   const rnd = world.rng || Math.random;
   world.hero.weapons.push({ id, level: 1, timer: 0, angle: rnd() * TAU, hitSet: new Set(), hitTimes: new Map() });
   if (def && Number(def.frontReduce) > 0) {
     world.hero.shieldFront = Math.max(world.hero.shieldFront || 0, Number(def.frontReduce));
   }
+  return true;
 }
 
 export function nearestEnemy(world, x, y, maxDist = Infinity) {
@@ -806,8 +833,10 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
   const baseCoins = e.boss ? 25 : e.def.xp >= 4 ? 2 : 1;
   const doubled = world.goldenHands ? baseCoins * 2 : baseCoins;
   const hyperMult = world.modifiers?.hyper ? 1.5 : 1;
-  const curseMult = 1 + 0.12 * (Number(world.modifiers?.curse) || 0);
-  const coins = Math.round(doubled * hyperMult * curseMult);
+  const modCurseMult = 1 + 0.12 * (Number(world.modifiers?.curse) || 0);
+  const metaCurseMult = 1 + 0.1 * Math.max(0, Number(world.meta?.curse) || 0);
+  const diffRewardMult = difficultyDef(world.difficulty?.level ?? world.difficulty).rewardMult;
+  const coins = Math.round(doubled * hyperMult * modCurseMult * metaCurseMult * diffRewardMult);
   world.coins += coins;
 
   const hLen = Math.hypot(hitDx, hitDy) || 1;
@@ -866,7 +895,7 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
     world.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + rnd() * 0.4, t: 0, color: e.def.color, r: 2 + rnd() * 3 });
   }
   world.floaters.push({ x: e.x, y: e.y - e.r, text: `+${e.def.score}`, t: 0, color: '#fbbf24' });
-  world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.36 : 0.22, t: 0, color: '#fde68a', r: e.boss ? Math.min(26, e.r * 0.72) : Math.min(14, e.r * 0.8), ring: true });
+  world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: e.boss ? 0.26 : 0.16, t: 0, color: '#fde68a', r: e.boss ? Math.min(15, e.r * 0.42) : Math.min(7, e.r * 0.42), ring: true });
   addXpPickup(world, e.x, e.y, e.def.xp);
   if (e.miniboss || e.boss) {
     const chestMin = e.boss ? Number(data?.chests?.bossGuaranteedTier) || 3 : 0;

@@ -117,6 +117,7 @@
         <section role="tabpanel" id="panel-meta" aria-labelledby="tab-meta" class="home-panel" hidden>
           <h2 class="section-title">ارتقای دائمی</h2>
           <div id="meta-list" class="meta-list"></div>
+          <div id="meta-feather-wrap" class="meta-feather-wrap"></div>
           <div id="meta-refund-wrap" class="meta-refund-wrap"></div>
           <section id="shop-section" class="shop-section" aria-label="فروشگاه ستاره"></section>
         </section>
@@ -187,7 +188,11 @@
           <p id="levelup-sub">یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)</p>
           <p id="levelup-queue" class="levelup-queue" role="status" aria-live="polite" hidden></p>
           <div id="levelup-choices" class="choices"></div>
-          <button type="button" id="btn-reroll" class="btn small btn-reroll" hidden>تعویض انتخاب‌ها</button>
+          <div class="levelup-actions">
+            <button type="button" id="btn-reroll" class="btn small btn-reroll" hidden>تعویض انتخاب‌ها</button>
+            <button type="button" id="btn-skip" class="btn small btn-skip" hidden>گذر (+۲۰ سکه)</button>
+            <button type="button" id="btn-banish" class="btn small btn-banish" hidden>تبعید</button>
+          </div>
         </div>
       </div>
       <div id="modal-chest" class="modal modal-chest" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden>

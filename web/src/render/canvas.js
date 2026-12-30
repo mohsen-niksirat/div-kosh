@@ -429,11 +429,11 @@ export function createRenderer(canvas) {
       const k = 1 - p.t / p.life;
       if (k <= 0) continue;
       if (p.ring) {
-        ctx.globalAlpha = k * 0.34;
+        ctx.globalAlpha = k * 0.22;
         ctx.strokeStyle = p.color;
-        ctx.lineWidth = Math.min(2.2, 0.8 + 1.4 * k);
+        ctx.lineWidth = Math.min(1.5, 0.6 + 0.9 * k);
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r + (1 - k) * 12, 0, TAU);
+        ctx.arc(p.x, p.y, p.r + (1 - k) * 5, 0, TAU);
         ctx.stroke();
         continue;
       }

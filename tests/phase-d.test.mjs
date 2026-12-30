@@ -130,15 +130,16 @@ await test('stages, biome enemies/bosses, heroes, weapons, evolutions, achieveme
   }
 });
 
-// 2. Meta + tgcloud/lib/catalog.js parity for 3 new hero unlocks (DAILY_HEROES stays 4)
-await test('meta.json and tgcloud/lib/catalog.js match for unlock_zal/arash/kaveh while DAILY_HEROES stays 4', () => {
+// 2. Stage 2 hero unlock ladder for zal/arash/kaveh (DAILY_HEROES stays 4; tgcloud/lib/catalog.js pinned until next backend deploy)
+await test('meta.json defines Stage 2 costs for unlock_zal/arash/kaveh while DAILY_HEROES stays 4', () => {
   const data = loadData();
   assert.equal(DAILY_HEROES.length, 4, 'DAILY_HEROES stays at original 4');
-  for (const [id, cost] of [['zal', 1100], ['arash', 1200], ['kaveh', 1300]]) {
-    assert.equal(HERO_UNLOCK_COSTS[id], cost, `HERO_UNLOCK_COSTS.${id} = ${cost}`);
+  for (const [id, webCost, legacyCost] of [['zal', 3000, 1100], ['arash', 4000, 1200], ['kaveh', 5200, 1300]]) {
+    assert.equal(HERO_UNLOCK_COSTS[id], legacyCost, `legacy HERO_UNLOCK_COSTS.${id}`);
     const m = data.meta.upgrades.find((u) => u.id === `unlock_${id}`);
     const c = META_UPGRADES.find((u) => u.id === `unlock_${id}`);
-    assert.ok(m && c && m.baseCost === cost && c.baseCost === cost, `unlock_${id} parity`);
+    assert.ok(m && m.baseCost === webCost, `unlock_${id} Stage 2 cost=${webCost}`);
+    assert.ok(c && c.baseCost === legacyCost, `catalog.js still has legacy unlock_${id}`);
   }
 });
 

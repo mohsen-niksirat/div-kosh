@@ -97,9 +97,11 @@ export function rollChestReward(world, data, opts = {}) {
     }
   }
 
+  const banished = world.banished instanceof Set ? world.banished : new Set();
   while (items.length < tier.count) {
     const pool = [];
     for (const [id, lv] of vWeaponLv.entries()) {
+      if (banished.has(id)) continue;
       const def = data?.weapons?.[id];
       if (def && lv < def.maxLevel) {
         pool.push({ type: 'weapon', id, name: def.name, desc: `ارتقا به سطح ${Number(lv + 1).toLocaleString('fa-IR')}`, weight: 3 });
@@ -107,12 +109,13 @@ export function rollChestReward(world, data, opts = {}) {
     }
     if (vWeaponLv.size + vUnions.size < 4) {
       for (const [id, def] of Object.entries(data?.weapons || {})) {
-        if (!vWeaponLv.has(id) && !vConsumed.has(id)) {
+        if (!vWeaponLv.has(id) && !vConsumed.has(id) && !banished.has(id)) {
           pool.push({ type: 'new-weapon', id, name: def.name, desc: def.summary || 'سلاح جدید', weight: 2 });
         }
       }
     }
     for (const p of data?.upgrades?.passives || []) {
+      if (banished.has(p.id)) continue;
       const lv = vPassiveLv[p.id] || 0;
       if (lv < p.maxLevel) {
         pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1.5 });

@@ -3,7 +3,8 @@
 import { startLoop, createPointer, keyboard } from './core/engine.js';
 import { loadSave, writeSave } from './core/save.js';
 import { createWorld, addWeapon, heroMods } from './game/world.js';
-import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.js';
+import { stepWorld, rollChoices, applyChoice, rerollChoices, skipChoice, banishChoice } from './game/step.js';
+import { isDifficultyUnlocked } from './game/economy.js';
 import { rollChestReward, applyChestReward } from './game/chests.js';
 import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner, activateRooyinBody, activateMoonGaze, activateBattleLeap, activateDoubleVolley, activateLionRush } from './game/hero.js';
 import { isHeroUnlocked as checkHeroUnlocked, isStageUnlocked as checkStageUnlocked } from './game/achievements.js';
@@ -639,6 +640,12 @@ async function main(data) {
       runMode === 'daily'
         ? data.stages?.damavand || null
         : data.stages?.[stageId] || data.stages?.damavand || null;
+    const chosenDiff =
+      runMode === 'daily'
+        ? 1
+        : isDifficultyUnlocked(save, selectedStage?.id || 'damavand', save.selectedDifficulty || 1)
+          ? Math.max(1, Math.min(5, Math.floor(Number(save.selectedDifficulty) || 1)))
+          : 1;
     const runWaves = selectedStage && Array.isArray(selectedStage.minutes) ? selectedStage : data.waves;
     const w = createWorld({
       hero,
@@ -653,6 +660,8 @@ async function main(data) {
       arcanaEnabled: runMode !== 'daily',
       modifiers: runMode === 'daily' ? emptyModifiers() : save.modifiers,
       relics: runMode === 'daily' ? 0 : (save.relics?.[hero.id] || 0),
+      difficulty: chosenDiff,
+      feather: runMode === 'daily' ? null : (save.feathers?.[hero.id] || null),
     });
     const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
     run.seed = runSeed;
@@ -674,7 +683,10 @@ async function main(data) {
     w.hero.maxHp = Math.round(hero.maxHp * mods.maxHp);
     w.hero.hp = w.hero.maxHp;
     addWeapon(w, hero.startWeapon, data.weapons?.[hero.startWeapon] || null);
-    if (runOpts.secondWeapon) addWeapon(w, 'bow', data.weapons?.bow || null);
+    if (runOpts.secondWeapon) {
+      const extraWeaponId = hero.startWeapon === 'bow' ? 'dagger' : 'bow';
+      addWeapon(w, extraWeaponId, data.weapons?.[extraWeaponId] || null);
+    }
     if (cfg) applyDaily(w, cfg);
     camera.x = w.hero.x;
     camera.y = w.hero.y;
@@ -757,20 +769,27 @@ async function main(data) {
                   if (audioOn) sfx.levelup();
                   const currentChoices = rollChoices(run.world, data);
                   const choice = await ui.choose(currentChoices, {
-                    rerolls: run.world.rerolls,
+                    rerolls: (run.world.runRerolls || 0) + (run.world.rerolls || 0),
+                    skips: run.world.skips || 0,
+                    banishes: run.world.banishes || 0,
                     queued: Math.max(0, run.world.pendingLevelUps - 1),
                     onReroll: (shown) => {
                       if (activeRun !== run || run.abandoned || run.ended) return null;
+                      const prevPack = run.world.rerolls;
                       const next = rerollChoices(run.world, data, shown);
                       if (!next) return null;
-                      save.rerolls = run.world.rerolls;
-                      writeSave(save);
-                      return { choices: next, rerolls: run.world.rerolls };
+                      if (run.world.rerolls !== prevPack) {
+                        save.rerolls = run.world.rerolls;
+                        writeSave(save);
+                      }
+                      return { choices: next, rerolls: (run.world.runRerolls || 0) + (run.world.rerolls || 0) };
                     },
                   });
                   if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
                   if (!choice) break;
-                  applyChoice(run.world, choice, data);
+                  if (choice.action === 'skip') skipChoice(run.world);
+                  else if (choice.action === 'banish') banishChoice(run.world, choice.choice);
+                  else applyChoice(run.world, choice, data);
                 } else if (run.world.pendingChests > 0) {
                   run.arcanaOpen = false;
                   run.levelingUp = false;
@@ -826,7 +845,7 @@ async function main(data) {
           if (e.boss && e.charge?.state === 'charge') {
             if (!chargingBosses.has(e)) {
               chargingBosses.add(e);
-              shockAtWorld(e.x, e.y, 0.6);
+              shockAtWorld(e.x, e.y, 0.4);
             }
           } else if (e.boss) {
             chargingBosses.delete(e);
@@ -844,31 +863,31 @@ async function main(data) {
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'ringSpawn' || ev.type === 'swarmSpawn') {
             ui.showBossWarning?.('', false);
-            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.85);
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.5);
           } else if (ev.type === 'bossEnrage') {
             ui.showBossWarning?.(`${ev.name || 'باس'} به خشم آمد!`, true);
             if (audioOn) sfx.boss?.();
           } else if (ev.type === 'bossSpawn') {
             ui.showBossWarning?.('', false);
             const boss = run.world.enemies.find((e) => e.boss && e.def?.name === ev.name);
-            shockAtWorld(boss ? boss.x : run.world.hero.x, boss ? boss.y : run.world.hero.y, 1.1);
+            shockAtWorld(boss ? boss.x : run.world.hero.x, boss ? boss.y : run.world.hero.y, 0.7);
             if (audioOn) sfx.boss();
           } else if (ev.type === 'bossKill') {
-            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 1.4);
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.9);
           } else if (ev.type === 'minibossSpawn') {
-            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.75);
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.45);
           } else if (ev.type === 'revive') {
-            shockAtWorld(run.world.hero.x, run.world.hero.y, 1.25);
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.8);
             if (audioOn) sfx.revive?.();
           } else if (ev.type === 'finisher') {
-            if (ev.boss || ev.heavy) shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, ev.boss ? 1.35 : 0.45);
+            if (ev.boss) shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.9);
             if (audioOn) sfx.finisher?.(Boolean(ev.boss));
           } else if (ev.type === 'evolution') {
-            shockAtWorld(run.world.hero.x, run.world.hero.y, 1.15);
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.75);
             if (audioOn) sfx.evolution?.();
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk' || ev.type === 'simorghCall' || ev.type === 'borderArrow' || ev.type === 'kavehBanner' || ev.type === 'rooyinBody' || ev.type === 'moonGaze' || ev.type === 'battleLeap' || ev.type === 'doubleVolley' || ev.type === 'lionRush') {
             run.world.hitstop = Math.max(run.world.hitstop || 0, 0.035);
-            shockAtWorld(run.world.hero.x, run.world.hero.y, 1.0);
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.65);
             if (audioOn) {
               if (ev.type === 'simorghCall') sfx.heal?.();
               else sfx.fury();
