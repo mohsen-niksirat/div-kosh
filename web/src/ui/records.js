@@ -273,15 +273,44 @@ export function renderCodex(save, mountEl, data = null) {
   const discW = new Set(Array.isArray(save?.codex?.weapons) ? save.codex.weapons : []);
   const discE = new Set(Array.isArray(save?.codex?.evolutions) ? save.codex.evolutions : []);
   const discU = new Set([...discE, ...(Array.isArray(save?.codex?.unions) ? save.codex.unions : [])]);
+  const hasMohre = Array.isArray(save?.worldRelics) && save.worldRelics.includes('mohre_rostam');
   const passiveList = Array.isArray(data?.upgrades?.passives) ? data.upgrades.passives : [];
   const passiveName = (id) => passiveList.find((p) => p?.id === id)?.name || id;
   const wName = (id) => data?.weapons?.[id]?.name || unions.find((u) => u.id === id)?.name || id;
+  const stageVerses = data?.landmarks?.stageVerses && typeof data.landmarks.stageVerses === 'object'
+    ? data.landmarks.stageVerses
+    : {};
+  const stageVerseIds = Object.keys(stageVerses);
+  const foundVersesMap = save?.foundVerses && typeof save.foundVerses === 'object' ? save.foundVerses : {};
+  let versesFound = 0;
+  let versesTotal = 0;
+  const verseCardsHtml = stageVerseIds
+    .map((sid) => {
+      const list = Array.isArray(stageVerses[sid]) ? stageVerses[sid] : [];
+      versesTotal += list.length;
+      const foundSet = new Set(Array.isArray(foundVersesMap[sid]) ? foundVersesMap[sid] : []);
+      const sName = (data?.stages?.[sid]?.name || sid).replace(/^خوان\s*[۰-۹\d]+:\s*/, '');
+      const items = list
+        .map((couplet, idx) => {
+          if (foundSet.has(idx)) {
+            versesFound++;
+            const lineA = escapeHtml(couplet?.[0] || '');
+            const lineB = escapeHtml(couplet?.[1] || '');
+            return `<div class="codex-card is-found"><strong>${escapeHtml(sName)} · بیت ${fa(idx + 1)}</strong><span class="nastaliq" style="font-size:15px;line-height:1.7;color:var(--text,#efe6d5)">${lineA}<br>${lineB}</span></div>`;
+          }
+          return `<div class="codex-card is-hidden"><strong>${escapeHtml(sName)} · بیت ${fa(idx + 1)}</strong><span>در سنگ‌نوشته‌های خوان کشف کن</span></div>`;
+        })
+        .join('');
+      return items;
+    })
+    .join('');
 
   const foundCount =
     weapons.filter((w) => discW.has(w.id)).length +
     evos.filter((e) => discE.has(e.id)).length +
-    unions.filter((u) => discU.has(u.id)).length;
-  const totalCount = weapons.length + evos.length + unions.length;
+    unions.filter((u) => discU.has(u.id)).length +
+    versesFound;
+  const totalCount = weapons.length + evos.length + unions.length + versesTotal;
 
   const weaponCards = weapons
     .map((w) => {
@@ -290,7 +319,9 @@ export function renderCodex(save, mountEl, data = null) {
       const evoHint = evo
         ? discE.has(evo.id)
           ? `تکامل: ${escapeHtml(evo.name)} (${escapeHtml(passiveName(evo.passive))})`
-          : `جفت تکامل: ${escapeHtml(passiveName(evo.passive))}`
+          : hasMohre || found
+            ? `جفت تکامل: ${escapeHtml(passiveName(evo.passive))}`
+            : 'جفت تکامل: پس از کشف یا با مهره‌ی رستم'
         : '';
       if (!found) {
         return `<div class="codex-card is-hidden"><strong>???</strong><span>${evoHint || 'در نبرد کشف کن'}</span></div>`;
@@ -305,7 +336,8 @@ export function renderCodex(save, mountEl, data = null) {
       const found = discE.has(e.id);
       const pair = `${wName(e.weapon)} + ${passiveName(e.passive)}`;
       if (!found) {
-        return `<div class="codex-card is-evo is-hidden"><strong>???</strong><span>دستور: ${escapeHtml(pair)}</span></div>`;
+        const hint = hasMohre || discW.has(e.weapon) ? `دستور: ${escapeHtml(pair)}` : 'با مهره‌ی رستم آشکار می‌شود';
+        return `<div class="codex-card is-evo is-hidden"><strong>???</strong><span>${hint}</span></div>`;
       }
       return `<div class="codex-card is-evo is-found"><strong>${escapeHtml(e.name || e.id)}</strong><span>${escapeHtml(pair)}</span></div>`;
     })
@@ -326,8 +358,9 @@ export function renderCodex(save, mountEl, data = null) {
     <summary class="codex-summary">${bookSvg(16)}<span>کتابچه‌ی سلاح‌ها و تکامل‌ها</span><span class="codex-count">کشف‌شده: ${fa(foundCount)} از ${fa(totalCount)}</span></summary>
     <div class="codex-body">
       ${weapons.length ? `<h4 class="codex-subhead">سلاح‌ها</h4><div class="codex-grid">${weaponCards}</div>` : ''}
-      ${evos.length ? `<h4 class="codex-subhead">تکامل‌های افسانه‌ای</h4><div class="codex-grid">${evoCards}</div>` : ''}
+      ${evos.length ? `<h4 class="codex-subhead">تکامل‌های افسانه‌ای${hasMohre ? ' (مهره‌ی رستم فعال)' : ''}</h4><div class="codex-grid">${evoCards}</div>` : ''}
       ${unions.length ? `<h4 class="codex-subhead">ترکیب‌های دو سلاحی (Union)</h4><div class="codex-grid">${unionCards}</div>` : ''}
+      ${versesTotal > 0 ? `<h4 class="codex-subhead">بیت‌های یافته‌شده (${fa(versesFound)} از ${fa(versesTotal)})</h4><div class="codex-grid">${verseCardsHtml}</div>` : ''}
     </div>
   </details>`;
 }

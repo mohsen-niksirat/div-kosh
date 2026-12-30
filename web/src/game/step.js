@@ -8,6 +8,7 @@ import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
 import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, heroMods, ARENA_RADIUS, MAX_WEAPONS, MAX_PASSIVES, resolveWorldBounds } from './world.js';
 import { wrapFarEntities } from './world-map.js';
+import { updateLandmarks, hasWorldRelic } from './landmarks.js';
 import { ARCANA_TIMES, MAX_ARCANA, hasArcana } from './arcana.js';
 import { MELEE_WEAPONS } from './weekly.js';
 
@@ -84,6 +85,7 @@ export function stepWorld(world, dt, data, input) {
   }
 
   updateWaves(world, dt, data, world.rng || Math.random);
+  updateLandmarks(world, dt, data, world._saveRef || null);
   updateEnemies(world, dt, data);
   updateWeapons(world, dt, data);
   updateBullets(world, dt, data);
@@ -255,16 +257,17 @@ export function evolutionHintForChoice(world, choice, data) {
     }
   }
   const evos = evolutionList(data);
+  const revealAll = hasWorldRelic(world, 'mohre_rostam');
   for (const evo of evos) {
     const w = h.weapons.find((it) => it.id === evo.weapon);
     if (w?.evolved || w?.union) continue;
     if ((choice.type === 'weapon' || choice.type === 'new-weapon') && choice.id === evo.weapon) {
-      if ((h.passives?.[evo.passive] || 0) >= 1) {
+      if (revealAll || (h.passives?.[evo.passive] || 0) >= 1) {
         const pDef = data?.upgrades?.passives?.find((p) => p.id === evo.passive);
         return { id: evo.id, name: evo.name, partnerName: pDef?.name || evo.passive };
       }
     } else if (choice.type === 'passive' && choice.id === evo.passive) {
-      if (w) {
+      if (revealAll || w) {
         const wDef = data?.weapons?.[evo.weapon];
         return { id: evo.id, name: evo.name, partnerName: wDef?.name || evo.weapon };
       }

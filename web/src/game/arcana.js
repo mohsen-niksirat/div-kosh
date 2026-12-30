@@ -6,7 +6,10 @@ export const MAX_ARCANA = 3;
 export function arcanaChoiceCount(world) {
   const owned = Array.isArray(world?.arcana) ? world.arcana.length : 0;
   if (owned >= MAX_ARCANA) return 0;
-  return owned === 0 ? 3 : 4;
+  if (owned === 0) {
+    return Array.isArray(world?.worldRelics) && world.worldRelics.includes('farr_kiani_bozorg') ? 4 : 3;
+  }
+  return 4;
 }
 
 export function emptyModifiers() {

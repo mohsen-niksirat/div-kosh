@@ -22,6 +22,7 @@ import { initAudio, sfx } from './core/audio.js';
 import { createMusicEngine, musicMix, MUSIC_CONFIG } from './core/music.js';
 import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
 import { getWeeklyChallenge, applyWeeklyRun } from './game/weekly.js';
+import { spawnLandmarks, hasWorldRelic } from './game/landmarks.js';
 import { canShowRewardedAd, isAdsEnabled, AD_CAPS } from './core/ads.js';
 import {
   createRunContext,
@@ -108,6 +109,7 @@ const INDEX = [
   'arcana.json',
   'verses.json',
   'music.json',
+  'landmarks.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
@@ -159,7 +161,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana' || dir === 'verses' || dir === 'music') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana' || dir === 'verses' || dir === 'music' || dir === 'landmarks') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -673,7 +675,12 @@ async function main(data) {
       difficulty: chosenDiff,
       feather: runMode === 'daily' ? null : (save.feathers?.[hero.id] || null),
       settings: save.settings,
+      worldRelics: runMode === 'daily' ? [] : (save.worldRelics || []),
     });
+    w._saveRef = save;
+    if (runMode !== 'daily' && data.landmarks) {
+      spawnLandmarks(w, selectedStage?.id || 'damavand', data, save, w.rng);
+    }
     if (weeklyCfg) {
       w.weeklyRule = weeklyCfg.rule.id;
       if (weeklyCfg.rule.id === 'fast_foes') w.modifiers.hyper = true;
@@ -955,6 +962,58 @@ async function main(data) {
               shockAtWorld(run.world.hero.x, run.world.hero.y, 0.6);
             }
             if (audioOn) sfx.evolution?.();
+          } else if (ev.type === 'landmarkDiscovered') {
+            ui.showMilestone?.(`کشف: ${ev.name}`);
+            if (audioOn) sfx.milestone?.();
+          } else if (ev.type === 'shrineComplete') {
+            ui.showMilestone?.('زیارتگاه سیمرغ: جان کامل + پر سیمرغ!');
+            if (audioOn) sfx.heal?.();
+          } else if (ev.type === 'springFound') {
+            ui.showMilestone?.('چشمه‌ی آب حیات: ۱ احیای رایگان!');
+            if (audioOn) sfx.revive?.();
+          } else if (ev.type === 'chestGuardian') {
+            ui.showMilestone?.('نگهبانان صندوق گنج پدیدار شدند!');
+            if (audioOn) sfx.bossWarn?.();
+          } else if (ev.type === 'steleFound' || ev.type === 'relicFound') {
+            const isRelic = ev.type === 'relicFound';
+            if (isRelic && ev.relicId) {
+              if (!Array.isArray(save.worldRelics)) save.worldRelics = [];
+              if (!save.worldRelics.includes(ev.relicId)) save.worldRelics = [...save.worldRelics, ev.relicId];
+              if (!run.world.worldRelics.includes(ev.relicId)) run.world.worldRelics.push(ev.relicId);
+              writeSave(save);
+            } else if (ev.stageId !== undefined && Number.isFinite(ev.verseIdx)) {
+              save.foundVerses = save.foundVerses && typeof save.foundVerses === 'object' ? save.foundVerses : {};
+              const cur = new Set(Array.isArray(save.foundVerses[ev.stageId]) ? save.foundVerses[ev.stageId] : []);
+              cur.add(ev.verseIdx);
+              save.foundVerses[ev.stageId] = [...cur].sort((a, b) => a - b);
+              writeSave(save);
+            }
+            const showCard = isRelic || save.settings?.verseCards !== false;
+            if (showCard && Array.isArray(ev.verse) && ev.verse.length === 2) {
+              run.verseOpen = true;
+              pointer.reset?.();
+              keys.clear();
+              run.loop?.pause?.();
+              sfx.setPaused?.(true);
+              music.setDucked(true);
+              showVerseCard({
+                kind: isRelic ? 'relic' : 'stele',
+                id: isRelic ? ev.relicId : ev.stageId,
+                title: isRelic ? `یادگار آزاد شد: ${ev.title}` : ev.title,
+                verse: ev.verse,
+                intro: isRelic ? ev.desc : 'این بیت در کدکس ثبت شد · +۸۰ سکه',
+                onShow: () => { if (audioOn) sfx.daf?.(); },
+              }).finally(() => {
+                run.verseOpen = false;
+                music.setDucked(false);
+                if (activeRun === run && !run.abandoned && !run.ended && !run.paused && !run.levelingUp && !run.chestOpen && !run.arcanaOpen) {
+                  sfx.setPaused?.(false);
+                  run.loop?.resume?.();
+                }
+              });
+            } else if (audioOn) {
+              sfx.pickup('gold');
+            }
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk' || ev.type === 'simorghCall' || ev.type === 'borderArrow' || ev.type === 'kavehBanner' || ev.type === 'rooyinBody' || ev.type === 'moonGaze' || ev.type === 'battleLeap' || ev.type === 'doubleVolley' || ev.type === 'lionRush') {
             if (save.settings?.screenShake !== false) {
               run.world.hitstop = Math.max(run.world.hitstop || 0, 0.025);
@@ -1063,8 +1122,8 @@ async function main(data) {
     hideBossBanner();
     ui.showBossWarning?.('', false);
 
-    // Optional 1x rewarded revive AFTER meta revival is consumed (never forced, hidden in web by default).
-    if (!run.world.won && canShowRewardedAd('revive', { save, run })) {
+    // Optional 1x rewarded revive AFTER meta revival AND free Spring of Life are consumed.
+    if (!run.world.won && (run.world.springRevives || 0) <= 0 && canShowRewardedAd('revive', { save, run })) {
       const want = await ui.showRevivePrompt?.();
       if (activeRun !== run || run.abandoned || run.ended) return;
       if (want) {
@@ -1157,6 +1216,8 @@ async function main(data) {
         hint: buildImprovementHint(save, run, data),
         challengeUrl: buildChallengeUrl(baseUrl, run),
         relicAwarded: Boolean(summary.relicAwarded),
+        landmarksFound: w.landmarksFound || 0,
+        weaponDamage: hasWorldRelic(save, 'jam_jam') || hasWorldRelic(w, 'jam_jam') ? (w.weaponDamage || {}) : null,
         onDoubleCoins: canDouble
           ? async () => {
               const adRes = await ui.showAdWithUi?.('double_coins', { save, run });

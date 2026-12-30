@@ -61,9 +61,12 @@ function addShake(world, amount) {
 export function updateWeapons(world, dt, data) {
   const h = world.hero;
   const mods = heroMods(world, data);
+  try {
   for (const w of h.weapons) {
     const def = weaponDefFor(data, w.id);
     if (!def) continue;
+    world._activeWeaponId = w.id;
+    const prevBullets = world.bullets.length;
     const lb = lbOf(w);
     const evo = evoStats(w);
     if (def.kind === 'union-phoenix' || def.kind === 'union-peyk-farrokh') {
@@ -162,7 +165,13 @@ export function updateWeapons(world, dt, data) {
     w.timer = Math.max(0, (w.timer || 0) - dt);
     if (w.timer > 0) continue;
     const fired = FIRE[def.kind]?.(world, w, def, s, data, mods);
+    for (let bi = prevBullets; bi < world.bullets.length; bi++) {
+      if (!world.bullets[bi].weaponId) world.bullets[bi].weaponId = w.id;
+    }
     w.timer = fired ? def.cooldown * mods.cooldown * (evo?.cooldownMult || 1) * (lb.cooldownMult || 1) : 0;
+  }
+  } finally {
+    world._activeWeaponId = null;
   }
 }
 

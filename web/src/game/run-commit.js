@@ -73,10 +73,37 @@ export function commitRunResult(
   recordRun(save, rec);
   applyQuestRun(
     save,
-    { ...rec, level: w.hero?.level, bossKills: w.bossKills },
+    { ...rec, level: w.hero?.level, bossKills: w.bossKills, landmarksFound: w.landmarksFound || 0 },
     questDay,
     data?.quests
   );
+  // Persist discovered stage verses, permanent world relics, and free Simorgh feathers earned at shrines.
+  if (Array.isArray(w.unlockedRelicsRun) && w.unlockedRelicsRun.length) {
+    const set = new Set(Array.isArray(save.worldRelics) ? save.worldRelics : []);
+    for (const rid of w.unlockedRelicsRun) set.add(rid);
+    save.worldRelics = [...set];
+  }
+  if (Array.isArray(w.foundVersesRun) && w.foundVersesRun.length) {
+    save.foundVerses = save.foundVerses && typeof save.foundVerses === 'object' ? save.foundVerses : {};
+    for (const item of w.foundVersesRun) {
+      if (!item?.stageId) continue;
+      const cur = new Set(Array.isArray(save.foundVerses[item.stageId]) ? save.foundVerses[item.stageId] : []);
+      cur.add(item.idx);
+      save.foundVerses[item.stageId] = [...cur].sort((a, b) => a - b);
+    }
+  }
+  if ((w.freeFeathersEarned || 0) > 0 && w.hero?.id) {
+    save.feathers = save.feathers && typeof save.feathers === 'object' ? save.feathers : {};
+    const f = save.feathers[w.hero.id] && typeof save.feathers[w.hero.id] === 'object'
+      ? save.feathers[w.hero.id]
+      : { count: 0, maxHp: 0, damage: 0, speed: 0, armor: 0, recovery: 0 };
+    const n = Math.floor(w.freeFeathersEarned);
+    save.feathers[w.hero.id] = {
+      ...f,
+      count: (Number(f.count) || 0) + n,
+      damage: Math.round(((Number(f.damage) || 0) + 0.01 * n) * 1000) / 1000,
+    };
+  }
   applyRunToStreak(save, streakDay);
   recordCodex(save, w);
   let relicAwarded = false;

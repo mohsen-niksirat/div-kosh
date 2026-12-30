@@ -157,14 +157,14 @@ export function updateBullets(world, dt, data) {
     for (const e of world.enemies) {
       if (e.dead || (b.hitSet && b.hitSet.has(e))) continue;
       if (dist2(b.x, b.y, e.x, e.y) < (b.r + e.r) ** 2) {
-        damageEnemy(world, e, b.dmg, data, b.x - b.vx, b.y - b.vy, b.kb ?? 55, { weight: b.weight ?? 0.85 });
+        damageEnemy(world, e, b.dmg, data, b.x - b.vx, b.y - b.vy, b.kb ?? 55, { weight: b.weight ?? 0.85, weaponId: b.weaponId || null });
         if (Number(b.shockRadius) > 0) {
           const sr = Number(b.shockRadius);
           world.particles.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.22, t: 0, color: '#f5c15d', r: sr * 0.42, ring: true });
           for (const other of world.enemies) {
             if (other === e || other.dead) continue;
             if (dist2(e.x, e.y, other.x, other.y) <= (sr + other.r) ** 2) {
-              damageEnemy(world, other, b.dmg * 0.45, data, e.x, e.y, 65, { weight: 0.7 });
+              damageEnemy(world, other, b.dmg * 0.45, data, e.x, e.y, 65, { weight: 0.7, weaponId: b.weaponId || null });
             }
           }
         }

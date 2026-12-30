@@ -42,6 +42,48 @@ function sanitizeSeenStages(raw) {
   return out;
 }
 
+const KNOWN_WORLD_RELICS = new Set([
+  'mohre_rostam',
+  'tir_arash',
+  'jam_jam',
+  'derafsh_kaviani',
+  'farr_kiani_bozorg',
+]);
+
+function sanitizeWorldRelics(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim();
+    if (!KNOWN_WORLD_RELICS.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+function sanitizeFoundVerses(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const key of Object.keys(raw)) {
+    if (FORBIDDEN_META_KEYS.has(key) || !KNOWN_STAGES.has(key)) continue;
+    const arr = raw[key];
+    if (!Array.isArray(arr)) continue;
+    const seen = new Set();
+    const clean = [];
+    for (const v of arr) {
+      const n = Math.floor(Number(v));
+      if (!Number.isFinite(n) || n < 0 || n >= 10 || seen.has(n)) continue;
+      seen.add(n);
+      clean.push(n);
+    }
+    if (clean.length) out[key] = clean.sort((a, b) => a - b);
+  }
+  return out;
+}
+
 const KNOWN_OWNED_ITEMS = new Set([
   'remove_ads',
   'starter_pack',
@@ -231,6 +273,8 @@ const DEFAULT_SAVE = {
   selectedDifficulty: 1,
   modifiers: emptyModifiers(),
   seenStages: [],
+  worldRelics: [],
+  foundVerses: {},
   settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, mockAds: false },
 };
 DEFAULT_SAVE.streak = defaultStreak();
@@ -339,6 +383,8 @@ export function migrateSave(parsed) {
     selectedDifficulty: Math.max(1, Math.min(5, Math.floor(Number(src.selectedDifficulty) || 1))),
     modifiers: normalizeModifiers(src.modifiers),
     seenStages: sanitizeSeenStages(src.seenStages),
+    worldRelics: sanitizeWorldRelics(src.worldRelics),
+    foundVerses: sanitizeFoundVerses(src.foundVerses),
     settings: sanitizeSettings(src.settings),
   };
   // keep legacy aggregate fields and personalBests consistent
@@ -495,6 +541,12 @@ export function loadSave() {
     merged.selectedDifficulty = Math.max(1, Math.min(5, Math.floor(Number(current?.selectedDifficulty ?? legacy?.selectedDifficulty) || 1)));
     merged.modifiers = normalizeModifiers(current?.modifiers ?? legacy?.modifiers);
     merged.seenStages = sanitizeSeenStages([...(a.seenStages || []), ...(b.seenStages || [])]);
+    merged.worldRelics = sanitizeWorldRelics([...(a.worldRelics || []), ...(b.worldRelics || [])]);
+    const fv = { ...b.foundVerses };
+    for (const [k, list] of Object.entries(a.foundVerses || {})) {
+      fv[k] = [...(fv[k] || []), ...(Array.isArray(list) ? list : [])];
+    }
+    merged.foundVerses = sanitizeFoundVerses(fv);
     merged.settings = sanitizeSettings(current?.settings ?? legacy?.settings);
     const pbA = a.personalBests;
     const pbB = b.personalBests;

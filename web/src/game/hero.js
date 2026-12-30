@@ -492,8 +492,11 @@ export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   burst(world, h.x, h.y, '#dc2626', 8, 140);
   emit(world, 'hurt');
   if (h.hp <= 0) {
-    if ((h.revivesLeft || 0) > 0) {
-      h.revivesLeft--;
+    const usedMeta = (h.revivesLeft || 0) > 0;
+    const usedSpring = !usedMeta && (world.springRevives || 0) > 0;
+    if (usedMeta || usedSpring) {
+      if (usedMeta) h.revivesLeft--;
+      else world.springRevives--;
       h.hp = Math.max(1, Math.round(h.maxHp * 0.5));
       h.invuln = 2.0;
       for (const e of world.enemies) {
@@ -507,10 +510,10 @@ export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
           e.kby = (e.kby || 0) + (dy / d) * kb;
         }
       }
-      burst(world, h.x, h.y, '#f5c15d', 20, 220);
-      world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.36, t: 0, color: '#f5c15d', r: 26, ring: true });
-      world.floaters.push({ x: h.x, y: h.y - h.r - 10, text: 'رستاخیز!', t: 0, color: '#f5c15d' });
-      emit(world, 'revive');
+      burst(world, h.x, h.y, usedSpring ? '#22d3ee' : '#f5c15d', 20, 220);
+      world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.36, t: 0, color: usedSpring ? '#22d3ee' : '#f5c15d', r: 26, ring: true });
+      world.floaters.push({ x: h.x, y: h.y - h.r - 10, text: usedSpring ? 'آب حیات!' : 'رستاخیز!', t: 0, color: usedSpring ? '#22d3ee' : '#f5c15d' });
+      emit(world, 'revive', { source: usedSpring ? 'spring' : 'meta' });
       return true;
     }
     h.hp = 0;

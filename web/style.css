@@ -2389,6 +2389,135 @@ button:disabled { cursor: not-allowed; }
   flex: 1 1 44%;
 }
 
+/* Stage 6: world relics, collectible verses & landmark result stats */
+.world-relics {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.relic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.relic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(13, 11, 16, 0.58);
+  text-align: start;
+}
+.relic-card.is-locked {
+  opacity: 0.68;
+  border-style: dashed;
+}
+.relic-card.is-unlocked {
+  border-color: var(--accent-2);
+  background: linear-gradient(180deg, rgba(229, 164, 58, 0.16), rgba(23, 19, 29, 0.94));
+}
+.relic-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.relic-card strong {
+  font-size: 0.88rem;
+  color: var(--accent-2);
+}
+.relic-card.is-locked strong {
+  color: var(--text);
+}
+.relic-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.relic-card.is-unlocked .relic-badge {
+  border-color: var(--accent-2);
+  color: #ffe09a;
+  background: rgba(245, 193, 93, 0.14);
+}
+.relic-stage {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.relic-desc {
+  font-size: 0.76rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+.res-landmarks {
+  width: 100%;
+  text-align: center;
+  font-size: 0.84rem;
+  color: #7dd3fc;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(14, 116, 144, 0.14);
+}
+.res-landmarks[hidden] { display: none; }
+.res-weapon-dmg {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-gold);
+  background: var(--panel);
+}
+.res-weapon-dmg[hidden] { display: none; }
+.res-dmg-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent-2);
+  text-align: start;
+}
+.res-dmg-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.78rem;
+}
+.res-dmg-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.res-dmg-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.res-dmg-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9f6712, #f5c15d);
+}
+#modal-verse[data-kind="relic"] .verse-card {
+  border-color: #facc15;
+  box-shadow: 0 0 36px rgba(250, 204, 21, 0.25), 0 18px 46px rgba(0, 0, 0, 0.7);
+}
+#modal-verse[data-kind="stele"] .verse-card {
+  border-color: #cbd5e1;
+}
+@media (max-width: 380px) {
+  .relic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* accessibility: honor prefers-reduced-motion (R-39) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

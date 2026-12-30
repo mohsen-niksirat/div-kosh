@@ -7,6 +7,7 @@ import { drawHeroSprite } from './heroes.js';
 import { createSpriteCache, drawCachedSprite, targetSpriteHeight } from './sprites.js';
 import { ARENA_RADIUS, PILLARS, heroVisualTier } from '../game/world.js';
 import { CHUNK_SIZE, MINIMAP_SIZE_PX, MINIMAP_RANGE_MULT, createChunkCache, projectToMinimap } from '../game/world-map.js';
+import { nearestUndiscoveredCompass, SHRINE_HOLD_SEC, FIRE_TEMPLE_MAX_SEC } from '../game/landmarks.js';
 
 const BG = '#0d0b10';
 const ARENA_R = ARENA_RADIUS;
@@ -347,6 +348,8 @@ export function createRenderer(canvas) {
     if (world.bossWarning) {
       drawBossSummonRing(ctx, world.bossWarning, world.time);
     }
+    // Landmark ground interaction zones (drawn below units so hero stands visibly inside)
+    drawLandmarkZones(ctx, world.landmarks, world.time, inView);
     // Forced-movement event telegraphs (encircling ring / linear swarm wave)
     if (Array.isArray(world.activeWarnings) && world.activeWarnings.length) {
       for (const warn of world.activeWarnings) {
@@ -496,6 +499,9 @@ export function createRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
 
+    // Landmark emblems & soft halo (above units/ground for readability, strictly below hostile bullets)
+    drawLandmarkEmblems(ctx, world.landmarks, world.time, inView);
+
     // Red line: hostile enemy projectiles ALWAYS render ABOVE player effects for crisp readability.
     for (const b of world.bullets) {
       if (b.hostile && inView(b.x, b.y, 30)) drawBullet(ctx, b);
@@ -570,6 +576,11 @@ export function createRenderer(canvas) {
       if (!e.boss || e.dead || e.hp <= 0) continue;
       const pos = interpPos(e, a);
       drawEdgeArrow(ctx, toScreenX(pos.x), toScreenY(pos.y), w, h, '#f5c15d', world.time);
+    }
+    // Optional landmark compass chevron (only moving within 2x diag, or always with Tir-e Arash relic)
+    const compassTarget = nearestUndiscoveredCompass(world, Math.hypot(viewW, viewH));
+    if (compassTarget) {
+      drawCompassChevron(ctx, toScreenX(compassTarget.x), toScreenY(compassTarget.y), w, h, compassTarget.color, world.time);
     }
 
     // hero hurt: gentle subtle crimson edge pulse only (zero blinding white washout)
@@ -760,18 +771,44 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
 
-    // Registered POI hooks (empty in this stage; ready for future secret landmarks)
+    // Registered POI hooks (discovered secret Shahnameh landmarks & world relics)
     const pois = world.minimapPois;
     if (Array.isArray(pois) && pois.length) {
       for (let i = 0; i < pois.length; i++) {
         const poi = pois[i];
         if (!poi) continue;
         projectToMinimap(poi.x, poi.y, hx, hy, rangeR, drawR, mmOut);
+        const px = mmOut.sx;
+        const py = mmOut.sy;
+        const r = poi.radius || 4.0;
         ctx.fillStyle = poi.color || '#38bdf8';
         ctx.strokeStyle = '#0d0b10';
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(mmOut.sx, mmOut.sy, poi.radius || 3.8, 0, TAU);
+        if (poi.icon === 'star') {
+          ctx.moveTo(px, py - r - 1.2);
+          ctx.lineTo(px + r * 0.45, py - r * 0.45);
+          ctx.lineTo(px + r + 1.2, py);
+          ctx.lineTo(px + r * 0.45, py + r * 0.45);
+          ctx.lineTo(px, py + r + 1.2);
+          ctx.lineTo(px - r * 0.45, py + r * 0.45);
+          ctx.lineTo(px - r - 1.2, py);
+          ctx.lineTo(px - r * 0.45, py - r * 0.45);
+          ctx.closePath();
+        } else if (poi.icon === 'chest') {
+          ctx.rect(px - r * 0.78, py - r * 0.65, r * 1.56, r * 1.3);
+        } else if (poi.icon === 'flame') {
+          ctx.moveTo(px, py - r - 0.8);
+          ctx.lineTo(px + r * 0.85, py + r * 0.85);
+          ctx.lineTo(px - r * 0.85, py + r * 0.85);
+          ctx.closePath();
+        } else {
+          ctx.moveTo(px, py - r);
+          ctx.lineTo(px + r, py);
+          ctx.lineTo(px, py + r);
+          ctx.lineTo(px - r, py);
+          ctx.closePath();
+        }
         ctx.fill();
         ctx.stroke();
       }
@@ -1789,6 +1826,204 @@ export function createRenderer(canvas) {
       ctx.stroke();
       ctx.restore();
     }
+  }
+
+  function drawLandmarkZones(ctx, landmarks, time, inView) {
+    if (!Array.isArray(landmarks) || !landmarks.length) return;
+    for (let i = 0; i < landmarks.length; i++) {
+      const lm = landmarks[i];
+      if (!lm || !inView(lm.x, lm.y, (lm.radius || 60) + 28)) continue;
+      const r = lm.radius || 60;
+      const pulse = 0.88 + 0.12 * Math.sin(time * 4.2 + i * 1.3);
+      ctx.save();
+      ctx.translate(lm.x, lm.y);
+      ctx.globalAlpha = lm.used ? 0.18 : 0.22 * pulse;
+      ctx.fillStyle = lm.color || '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fill();
+
+      ctx.globalAlpha = lm.used ? 0.35 : 0.72;
+      ctx.strokeStyle = lm.color || '#38bdf8';
+      ctx.lineWidth = lm.type === 'relic' ? 2.6 : 2;
+      ctx.setLineDash(lm.used ? [6, 8] : [10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Shrine hold progress arc
+      if (!lm.used && lm.type === 'shrine' && lm.hold > 0) {
+        const pct = clamp01(lm.hold / SHRINE_HOLD_SEC);
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = '#f5c15d';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6, -Math.PI * 0.5, -Math.PI * 0.5 + pct * TAU);
+        ctx.stroke();
+      }
+      // Fire temple remaining duration arc
+      if (!lm.used && lm.type === 'fire_temple' && lm.usedSec > 0) {
+        const rem = clamp01(1 - lm.usedSec / FIRE_TEMPLE_MAX_SEC);
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5, -Math.PI * 0.5, -Math.PI * 0.5 + rem * TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawLandmarkEmblems(ctx, landmarks, time, inView) {
+    if (!Array.isArray(landmarks) || !landmarks.length) return;
+    for (let i = 0; i < landmarks.length; i++) {
+      const lm = landmarks[i];
+      if (!lm || !inView(lm.x, lm.y, 48)) continue;
+      const bob = lm.used ? 0 : Math.sin(time * 3.6 + i * 1.9) * 3.5;
+      const col = lm.color || '#38bdf8';
+      ctx.save();
+      ctx.translate(lm.x, lm.y - 16 + bob);
+      ctx.globalAlpha = lm.used ? 0.42 : 1;
+
+      // Soft medallion backdrop + gold/tinted halo
+      if (!lm.used) {
+        ctx.save();
+        ctx.globalAlpha = 0.24 + 0.1 * Math.sin(time * 5 + i);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, 0, lm.type === 'relic' ? 24 : 19, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = 'rgba(13,11,16,0.9)';
+      ctx.strokeStyle = lm.type === 'relic' ? '#facc15' : col;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, lm.type === 'relic' ? 16 : 13.5, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp emblem glyph per landmark type
+      ctx.fillStyle = col;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (lm.type === 'shrine') {
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.quadraticCurveTo(7, -2, 2, 7);
+        ctx.quadraticCurveTo(-5, 2, -2, -5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0d0b10';
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(0, 8);
+        ctx.stroke();
+      } else if (lm.type === 'stele') {
+        ctx.strokeRect(-5.5, -7, 11, 14);
+        ctx.beginPath();
+        ctx.moveTo(-3, -3); ctx.lineTo(3, -3);
+        ctx.moveTo(-3, 0.5); ctx.lineTo(3, 0.5);
+        ctx.moveTo(-3, 4); ctx.lineTo(1.5, 4);
+        ctx.stroke();
+      } else if (lm.type === 'chest') {
+        ctx.fillStyle = '#8b4513';
+        ctx.fillRect(-7, -3, 14, 9);
+        ctx.strokeStyle = '#f5c15d';
+        ctx.strokeRect(-7, -3, 14, 9);
+        ctx.fillStyle = '#f5c15d';
+        ctx.fillRect(-2, -1, 4, 4);
+      } else if (lm.type === 'spring') {
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.quadraticCurveTo(7, 1, 0, 7.5);
+        ctx.quadraticCurveTo(-7, 1, 0, -8);
+        ctx.closePath();
+        ctx.fill();
+      } else if (lm.type === 'fire_temple') {
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.quadraticCurveTo(7, 1, 0, 6.5);
+        ctx.quadraticCurveTo(-7, 1, 0, -8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(0, -3);
+        ctx.quadraticCurveTo(3.5, 1.5, 0, 5);
+        ctx.quadraticCurveTo(-3.5, 1.5, 0, -3);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // 8-point Shahnameh shamsa star for World Relic
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * TAU + time * 0.6;
+          const rr = k % 2 === 0 ? 10 : 4.5;
+          if (k === 0) ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+          else ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Label above discovered or close landmarks
+      if (lm.discovered && !lm.used) {
+        ctx.font = 'bold 11px "Vazirmatn", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(13,11,16,0.85)';
+        ctx.fillText(lm.name, 1, -21);
+        ctx.fillStyle = '#fff4d6';
+        ctx.fillText(lm.name, 0, -22);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawCompassChevron(ctx, sx, sy, vw, vh, color, time) {
+    const margin = 38;
+    if (sx >= margin && sx <= vw - margin && sy >= margin && sy <= vh - margin) return;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const dx = sx - cx;
+    const dy = sy - cy;
+    const ang = Math.atan2(dy, dx);
+    const halfW = Math.max(20, vw * 0.5 - margin);
+    const halfH = Math.max(20, vh * 0.5 - margin);
+    const tx = dx !== 0 ? halfW / Math.abs(dx) : Infinity;
+    const ty = dy !== 0 ? halfH / Math.abs(dy) : Infinity;
+    const t = Math.min(tx, ty);
+    const ax = cx + dx * t;
+    const ay = cy + dy * t;
+    const pulse = 0.68 + 0.32 * Math.sin(time * 6.5);
+
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(ang);
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = '#0d0b10';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-6, -8); ctx.lineTo(6, 0); ctx.lineTo(-6, 8);
+    ctx.stroke();
+    ctx.strokeStyle = color || '#38bdf8';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-6, -8); ctx.lineTo(6, 0); ctx.lineTo(-6, 8);
+    ctx.stroke();
+    ctx.fillStyle = '#fff4d6';
+    ctx.beginPath();
+    ctx.arc(-8, 0, 2.5, 0, TAU);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawEdgeArrow(ctx, sx, sy, vw, vh, color, time) {

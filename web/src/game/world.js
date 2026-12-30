@@ -192,7 +192,7 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null, bounded = false }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null, bounded = false, worldRelics = [] }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const rng = makeRng(numericSeed);
   const diff = difficultyDef(difficulty);
@@ -213,6 +213,16 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     bounded: Boolean(bounded),
     viewDiag: 735,
     minimapPois: [],
+    worldRelics: Array.isArray(worldRelics) ? [...worldRelics] : [],
+    landmarks: [],
+    landmarksFound: 0,
+    freeFeathersEarned: 0,
+    springRevives: 0,
+    inFireTemple: false,
+    foundVersesRun: [],
+    unlockedRelicsRun: [],
+    weaponDamage: {},
+    _activeWeaponId: null,
     stage: stage || null,
     difficulty: diff,
     feather: feat,
@@ -427,7 +437,7 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     coins: 0,
     goldenHands: Boolean(goldenHands),
     rerolls: Math.max(0, Math.floor(Number(rerolls) || 0)),
-    runRerolls: Math.max(0, Math.floor(Number(safeMeta.reroll) || 0)),
+    runRerolls: Math.max(0, Math.floor(Number(safeMeta.reroll) || 0)) + (Array.isArray(worldRelics) && worldRelics.includes('derafsh_kaviani') ? 1 : 0),
     skips: Math.max(0, Math.floor(Number(safeMeta.skip) || 0)),
     banishes: Math.max(0, Math.floor(Number(safeMeta.banish) || 0)),
     banished: new Set(),
@@ -513,10 +523,12 @@ export function heroMods(world, data) {
   const relicMult = 1 + 0.01 * (Number(world.relics) || 0);
   const lowHpRatio = world.hero.hp / Math.max(1, world.hero.maxHp);
   const bloodBonus = lowHpRatio < 0.3 ? metaVal('hero_blood') : 0;
+  const ftDmg = world.inFireTemple ? 1.3 : 1;
+  const ftSpd = world.inFireTemple ? 1.22 : 1;
   return {
     maxHp: (1 + metaVal('vitality') + passiveVal('max_hp', 0.15)) * relicMult,
-    damage: (1 + metaVal('might') + (Number(feat.damage) || 0) + passiveVal('damage', 0.1) + (pand.damage || 0)) * (1 + bloodBonus) * furyMult * bannerMult * relicMult,
-    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult,
+    damage: (1 + metaVal('might') + (Number(feat.damage) || 0) + passiveVal('damage', 0.1) + (pand.damage || 0)) * (1 + bloodBonus) * furyMult * bannerMult * relicMult * ftDmg,
+    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult * ftSpd,
     magnet: 1 + metaVal('magnet') + passiveVal('magnet', 0.2),
     cooldown: Math.max(0.32, (1 - metaVal('cooldown') - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult * lionCd),
     armor: metaVal('armor') + (Number(feat.armor) || 0),
@@ -777,6 +789,11 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
   e.hp -= dmg;
   e.flash = 0.085;
   world.stats.damageDealt += dmg;
+  const attrW = opts?.weaponId || world._activeWeaponId;
+  if (attrW) {
+    world.weaponDamage ||= {};
+    world.weaponDamage[attrW] = (world.weaponDamage[attrW] || 0) + dmg;
+  }
 
   const hasSrc = Number.isFinite(srcX) && Number.isFinite(srcY);
   const hxRaw = hasSrc ? e.x - srcX : 1;

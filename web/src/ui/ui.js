@@ -834,8 +834,35 @@ export function createUI({
       });
     }
     renderAchievements(viewSave);
+    renderWorldRelics(viewSave);
     updateQuestsBadge(viewSave);
     setTab(activeTab);
+  }
+
+  function renderWorldRelics(src = save) {
+    const box = $('world-relics');
+    if (!box) return;
+    const list = Array.isArray(data?.landmarks?.worldRelics) ? data.landmarks.worldRelics : [];
+    if (!list.length) {
+      box.innerHTML = '';
+      return;
+    }
+    const owned = new Set(Array.isArray(src?.worldRelics) ? src.worldRelics : []);
+    const stageName = (id) => (data?.stages?.[id]?.name || id).replace(/^خوان\s*[۰-۹\d]+:\s*/, '');
+    const cards = list
+      .map((r) => {
+        const has = owned.has(r.id);
+        return `<div class="relic-card${has ? ' is-unlocked' : ' is-locked'}">
+          <div class="relic-card-head">
+            <strong>${r.name || r.id}</strong>
+            <span class="relic-badge">${has ? 'یافته‌شده' : 'قفل'}</span>
+          </div>
+          <span class="relic-stage">خوان: ${stageName(r.stage)}</span>
+          <span class="relic-desc">${r.desc || ''}</span>
+        </div>`;
+      })
+      .join('');
+    box.innerHTML = `<h2 class="section-title">یادگارهای شاهنامه (${fmt(owned.size)} از ${fmt(list.length)})</h2><div class="relic-grid">${cards}</div>`;
   }
 
   function orderedStages() {
@@ -2377,6 +2404,37 @@ export function createUI({
           return `<span class="res-weapon${w.level >= max ? ' maxed' : ''}${tierCls}">${w.evolvedName || weaponName(w.id)} <span>سطح</span> <b>${fmt(w.level)}${lb}</b></span>`;
         })
         .join('');
+    }
+    const lmEl = $('res-landmarks');
+    if (lmEl) {
+      const foundLm = Math.max(0, Math.floor(Number(opts.landmarksFound ?? world.landmarksFound) || 0));
+      lmEl.hidden = !opts.landmarksFound && foundLm === 0 && !opts.showLandmarks;
+      if (!lmEl.hidden || !isDaily) {
+        lmEl.hidden = false;
+        lmEl.textContent = `نقاط مخفی کشف‌شده: ${fmt(foundLm)}`;
+      }
+    }
+    const dmgBox = $('res-weapon-dmg');
+    if (dmgBox) {
+      const dmgMap = opts.weaponDamage && typeof opts.weaponDamage === 'object' ? opts.weaponDamage : null;
+      const entries = dmgMap
+        ? Object.entries(dmgMap)
+            .filter(([, v]) => Number(v) > 0)
+            .sort((a, b) => Number(b[1]) - Number(a[1]))
+        : [];
+      if (!entries.length) {
+        dmgBox.hidden = true;
+        dmgBox.innerHTML = '';
+      } else {
+        const maxD = Math.max(1, Number(entries[0][1]) || 1);
+        dmgBox.hidden = false;
+        dmgBox.innerHTML = `<div class="res-dmg-title">جام جم: آسیب هر سلاح</div>${entries
+          .map(([wid, val]) => {
+            const pct = Math.max(4, Math.min(100, Math.round((Number(val) / maxD) * 100)));
+            return `<div class="res-dmg-row"><div class="res-dmg-head"><span>${weaponName(wid)}</span><strong>${fmt(Math.round(Number(val)))}</strong></div><div class="res-dmg-bar"><div class="res-dmg-fill" style="width:${pct}%"></div></div></div>`;
+          })
+          .join('')}`;
+      }
     }
     renderHome({ readOnly: true });
   }

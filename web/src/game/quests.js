@@ -12,7 +12,7 @@
 import { getDailyKey, seedFor } from './daily.js';
 
 export const QUEST_COUNT = 3;
-export const QUEST_METRICS = Object.freeze(['kills', 'time', 'level', 'wins', 'bossKills', 'coins']);
+export const QUEST_METRICS = Object.freeze(['kills', 'time', 'level', 'wins', 'bossKills', 'coins', 'landmarks']);
 
 /** 'YYYY-MM-DD' (UTC) — the quest day. Same scheme as the daily challenge. */
 export function questKey(date = new Date()) {
@@ -128,6 +128,8 @@ function runMetric(run, metric) {
       return Math.floor(num(r.bossKills));
     case 'coins':
       return Math.floor(num(r.coins));
+    case 'landmarks':
+      return Math.floor(num(r.landmarksFound));
     default:
       return 0;
   }
