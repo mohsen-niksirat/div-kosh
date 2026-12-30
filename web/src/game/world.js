@@ -46,7 +46,10 @@ function massScaleFor(enemy) {
  * Push an actor/corpse smoothly out of the 4 stone pillars and inside ARENA_RADIUS.
  * Returns collision details so flung bodies can trigger wall-slam dust/decal/audio.
  */
-export function resolveWorldBounds(obj, radius = obj?.r || 12) {
+export function resolveWorldBounds(obj, radius = obj?.r || 12, world = null) {
+  if (!world || !world.bounded) {
+    return { hitPillar: null, hitWall: false, nx: 0, ny: 0 };
+  }
   let hitPillar = null;
   let hitWall = false;
   let nx = 0;
@@ -185,11 +188,11 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   if (dist > 0) {
     h.x -= Math.cos(aimAngle) * dist;
     h.y -= Math.sin(aimAngle) * dist;
-    resolveWorldBounds(h, h.r);
+    resolveWorldBounds(h, h.r, world);
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null, bounded = false }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const rng = makeRng(numericSeed);
   const diff = difficultyDef(difficulty);
@@ -207,10 +210,13 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     time: 0,
     over: false,
     won: false,
+    bounded: Boolean(bounded),
+    viewDiag: 735,
+    minimapPois: [],
     stage: stage || null,
     difficulty: diff,
     feather: feat,
-    settings: settings && typeof settings === 'object' ? { ...settings } : { damageNumbers: true, screenShake: true, lowHpFx: true },
+    settings: settings && typeof settings === 'object' ? { ...settings } : { damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true },
     magnetDropsTriggered: {},
     milestonesSeen: new Set(),
     defeatedBosses: [],

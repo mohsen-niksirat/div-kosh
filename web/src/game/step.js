@@ -7,6 +7,7 @@ import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
 import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, heroMods, ARENA_RADIUS, MAX_WEAPONS, MAX_PASSIVES, resolveWorldBounds } from './world.js';
+import { wrapFarEntities } from './world-map.js';
 import { ARCANA_TIMES, MAX_ARCANA, hasArcana } from './arcana.js';
 import { MELEE_WEAPONS } from './weekly.js';
 
@@ -18,11 +19,13 @@ function pickBossSpawnPoint(world, bossId) {
   const distFromHero = 320;
   let x = world.hero.x + Math.cos(angle) * distFromHero;
   let y = world.hero.y + Math.sin(angle) * distFromHero;
-  const d = Math.hypot(x, y);
-  const maxR = ARENA_RADIUS - 80;
-  if (d > maxR) {
-    x = (x / d) * maxR;
-    y = (y / d) * maxR;
+  if (world.bounded) {
+    const d = Math.hypot(x, y);
+    const maxR = ARENA_RADIUS - 80;
+    if (d > maxR) {
+      x = (x / d) * maxR;
+      y = (y / d) * maxR;
+    }
   }
   return { x, y };
 }
@@ -75,7 +78,7 @@ export function stepWorld(world, dt, data, input) {
   moveHero(world, dt, data, input);
   const h = world.hero;
   h.recoilKick = Math.max(0, (h.recoilKick || 0) - dt * 9.5);
-  resolveWorldBounds(h, h.r);
+  resolveWorldBounds(h, h.r, world);
   if (h.vel > 40 && Math.floor(world.time * 9) !== Math.floor((world.time - dt) * 9)) {
     addDust(world, h.x - (h.moveX || 0) * 6, h.y + 8, 1);
   }
@@ -87,6 +90,7 @@ export function stepWorld(world, dt, data, input) {
   updateFirePools(world, dt, data);
   updatePickups(world, dt, data);
   updateEffects(world, dt);
+  wrapFarEntities(world, world.viewDiag || 735, world.rng || Math.random);
 
   world.shake = Math.max(0, world.shake - dt * 2.2);
   world.camKickX = (world.camKickX || 0) * Math.exp(-18 * dt);

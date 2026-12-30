@@ -101,7 +101,7 @@ function updateScriptedEvents(world, dt, data, rng) {
         for (let k = 0; k < count; k++) {
           const a = (k / count) * TAU;
           const pt = { x: world.hero.x + Math.cos(a) * rad, y: world.hero.y + Math.sin(a) * rad };
-          resolveWorldBounds(pt, def.radius || 11);
+          resolveWorldBounds(pt, def.radius || 11, world);
           spawnEnemy(world, dailySpawnHook(world, def), pt.x, pt.y);
         }
         emit(world, 'ringSpawn', { count, radius: rad });
@@ -177,7 +177,7 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
       world.magnetDropsTriggered[at] = true;
       const ang = rng() * TAU;
       const pt = { x: world.hero.x + Math.cos(ang) * 110, y: world.hero.y + Math.sin(ang) * 110 };
-      resolveWorldBounds(pt, 12);
+      resolveWorldBounds(pt, 12, world);
       addDropPickup(world, 'magnet', pt.x, pt.y, 0, data?.drops?.magnet?.radius || 10);
       (world.floaters ||= []).push({ x: pt.x, y: pt.y - 12, text: 'آهنربا!', t: 0, color: '#38bdf8' });
       emit(world, 'magnetSpawn', { x: pt.x, y: pt.y, at });

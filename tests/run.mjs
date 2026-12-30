@@ -337,11 +337,11 @@ function run(seconds, { useFury = true } = {}) {
   assert(w3.particles.some((p) => p.spark), 'hits emit directional spark particles');
   assert(w3.events.some((e) => e.type === 'shieldHit'), 'div_shield frontal block emits shieldHit event');
 
-  // Pillar 4 & 6: Pillar/wall collision, projectile catch + embedded decal, MAX_DECALS ring cap, debris settles
-  const w4 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, seed: 11 });
+  // Pillar 4 & 6: Bounded-arena opt-in collision, projectile catch + embedded decal, MAX_DECALS ring cap, debris settles
+  const w4 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, seed: 11, bounded: true });
   const pil = PILLARS[0];
   const actor = { x: pil.x + 2, y: pil.y, r: 14 };
-  const bRes = resolveWorldBounds(actor, actor.r);
+  const bRes = resolveWorldBounds(actor, actor.r, w4);
   assert(bRes.hitPillar !== null && Math.hypot(actor.x - pil.x, actor.y - pil.y) >= PILLAR_RADIUS + 14 - 1e-6, 'actor pushed cleanly outside stone pillar');
 
   w4.bullets.push({ x: pil.x - PILLAR_RADIUS - 4, y: pil.y, vx: 500, vy: 0, r: 4, dmg: 10, life: 1, pierce: 1, hostile: false, shape: 'arrow', angle: 0, trail: [] });
@@ -368,8 +368,8 @@ function run(seconds, { useFury = true } = {}) {
   }
   assert(true, 'all 4 combat audio channels + finisher execute safely without AudioContext');
 
-  // Pillar 8: Lethal finisher spawns flung corpse sliding & slamming into pillar/wall
-  const w8 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, seed: 21 });
+  // Pillar 8: Lethal finisher spawns flung corpse sliding & slamming into pillar/wall (bounded opt-in)
+  const w8 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, seed: 21, bounded: true });
   const victim = spawnEnemy(w8, data.enemies.div_light, ARENA_RADIUS - 12, 0);
   killEnemy(w8, victim, data, 1, 0, 1.4);
   assert(w8.corpses.length === 1 && w8.events.some((e) => e.type === 'finisher'), 'killEnemy spawns flung corpse and finisher event');

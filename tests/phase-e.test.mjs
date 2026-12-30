@@ -136,8 +136,8 @@ await test('all 8 Arcana cards apply real deterministic gameplay effects', async
   const data = loadData();
   const { applyArcana } = await import('../web/src/game/arcana.js');
 
-  // band_simorgh: bounce once off pillar or arena wall
-  const w1 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 1, arcanaEnabled: true });
+  // band_simorgh: bounce once off pillar or arena wall in bounded mode, and off enemies in infinite mode
+  const w1 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 1, arcanaEnabled: true, bounded: true });
   applyArcana(w1, 'band_simorgh');
   w1.bullets.push({ x: ARENA_RADIUS - 3, y: 0, vx: 300, vy: 0, r: 4, dmg: 10, hostile: false, life: 2, pierce: 1, color: '#fbbf24', shape: 'arrow', angle: 0 });
   updateBullets(w1, 0.02, data);

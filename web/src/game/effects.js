@@ -75,20 +75,52 @@ export function updateBullets(world, dt, data) {
     }
     if (b.life <= 0) continue;
 
-    // Catch bullets on the 4 diagonal sandstone pillars.
+    // Bounded courtyard pillars & wall apply only when world.bounded === true.
     let hitSolid = false;
-    for (let i = 0; i < PILLARS.length; i++) {
-      const p = PILLARS[i];
-      const hitR = p.r + (b.r || 4) * 0.4;
-      const dx = b.x - p.x;
-      const dy = b.y - p.y;
-      if (dx * dx + dy * dy <= hitR * hitR) {
-        const d = Math.hypot(dx, dy) || 1;
-        const hx = p.x + (dx / d) * p.r;
-        const hy = p.y + (dy / d) * p.r;
+    if (world.bounded) {
+      for (let i = 0; i < PILLARS.length; i++) {
+        const p = PILLARS[i];
+        const hitR = p.r + (b.r || 4) * 0.4;
+        const dx = b.x - p.x;
+        const dy = b.y - p.y;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          const d = Math.hypot(dx, dy) || 1;
+          const hx = p.x + (dx / d) * p.r;
+          const hy = p.y + (dy / d) * p.r;
+          if (!b.hostile && hasArcana(world, 'band_simorgh') && (b.bouncesLeft ?? 1) > 0) {
+            const nx = dx / d;
+            const ny = dy / d;
+            const dot = b.vx * nx + b.vy * ny;
+            if (dot < 0) {
+              b.vx -= 2 * dot * nx;
+              b.vy -= 2 * dot * ny;
+            } else {
+              b.vx = -b.vx;
+              b.vy = -b.vy;
+            }
+            b.angle = Math.atan2(b.vy, b.vx);
+            b.x = p.x + nx * (hitR + 1.5);
+            b.y = p.y + ny * (hitR + 1.5);
+            b.bouncesLeft = 0;
+            b.hitSet?.clear?.();
+            addSparks(world, hx, hy, Math.atan2(ny, nx), 4, '#bae6fd', 0.85, 145);
+            emit(world, 'wallHit', { x: hx, y: hy, surface: 'pillar' });
+          } else {
+            handleWorldBulletHit(world, b, 'pillar', hx, hy, Math.atan2(dy, dx));
+            hitSolid = true;
+          }
+          break;
+        }
+      }
+      if (hitSolid) continue;
+
+      const distOrigin = Math.hypot(b.x, b.y);
+      if (distOrigin >= ARENA_RADIUS) {
+        const ux = b.x / distOrigin;
+        const uy = b.y / distOrigin;
         if (!b.hostile && hasArcana(world, 'band_simorgh') && (b.bouncesLeft ?? 1) > 0) {
-          const nx = dx / d;
-          const ny = dy / d;
+          const nx = -ux;
+          const ny = -uy;
           const dot = b.vx * nx + b.vy * ny;
           if (dot < 0) {
             b.vx -= 2 * dot * nx;
@@ -98,48 +130,17 @@ export function updateBullets(world, dt, data) {
             b.vy = -b.vy;
           }
           b.angle = Math.atan2(b.vy, b.vx);
-          b.x = p.x + nx * (hitR + 1.5);
-          b.y = p.y + ny * (hitR + 1.5);
+          b.x = ux * (ARENA_RADIUS - 2.5);
+          b.y = uy * (ARENA_RADIUS - 2.5);
           b.bouncesLeft = 0;
           b.hitSet?.clear?.();
-          addSparks(world, hx, hy, Math.atan2(ny, nx), 4, '#bae6fd', 0.85, 145);
-          emit(world, 'wallHit', { x: hx, y: hy, surface: 'pillar' });
-        } else {
-          handleWorldBulletHit(world, b, 'pillar', hx, hy, Math.atan2(dy, dx));
-          hitSolid = true;
+          addSparks(world, ux * ARENA_RADIUS, uy * ARENA_RADIUS, Math.atan2(ny, nx), 4, '#bae6fd', 0.85, 145);
+          emit(world, 'wallHit', { x: ux * ARENA_RADIUS, y: uy * ARENA_RADIUS, surface: 'wall' });
+          continue;
         }
-        break;
-      }
-    }
-    if (hitSolid) continue;
-
-    // Catch bullets on the arena perimeter stone wall.
-    const distOrigin = Math.hypot(b.x, b.y);
-    if (distOrigin >= ARENA_RADIUS) {
-      const ux = b.x / distOrigin;
-      const uy = b.y / distOrigin;
-      if (!b.hostile && hasArcana(world, 'band_simorgh') && (b.bouncesLeft ?? 1) > 0) {
-        const nx = -ux;
-        const ny = -uy;
-        const dot = b.vx * nx + b.vy * ny;
-        if (dot < 0) {
-          b.vx -= 2 * dot * nx;
-          b.vy -= 2 * dot * ny;
-        } else {
-          b.vx = -b.vx;
-          b.vy = -b.vy;
-        }
-        b.angle = Math.atan2(b.vy, b.vx);
-        b.x = ux * (ARENA_RADIUS - 2.5);
-        b.y = uy * (ARENA_RADIUS - 2.5);
-        b.bouncesLeft = 0;
-        b.hitSet?.clear?.();
-        addSparks(world, ux * ARENA_RADIUS, uy * ARENA_RADIUS, Math.atan2(ny, nx), 4, '#bae6fd', 0.85, 145);
-        emit(world, 'wallHit', { x: ux * ARENA_RADIUS, y: uy * ARENA_RADIUS, surface: 'wall' });
+        handleWorldBulletHit(world, b, 'wall', ux * ARENA_RADIUS, uy * ARENA_RADIUS, Math.atan2(-uy, -ux));
         continue;
       }
-      handleWorldBulletHit(world, b, 'wall', ux * ARENA_RADIUS, uy * ARENA_RADIUS, Math.atan2(-uy, -ux));
-      continue;
     }
 
     if (b.hostile) {
@@ -170,6 +171,31 @@ export function updateBullets(world, dt, data) {
         (b.hitSet ||= new Set()).add(e);
         b.pierce--;
         if (b.pierce <= 0) {
+          if (!world.bounded && hasArcana(world, 'band_simorgh') && (b.bouncesLeft ?? 1) > 0) {
+            b.bouncesLeft = 0;
+            b.pierce = 1;
+            const sp = Math.hypot(b.vx, b.vy) || 320;
+            let best = null;
+            let bestD2 = 360 * 360;
+            for (const o of world.enemies) {
+              if (o === e || o.dead || b.hitSet.has(o)) continue;
+              const dd = dist2(b.x, b.y, o.x, o.y);
+              if (dd < bestD2) { bestD2 = dd; best = o; }
+            }
+            if (best) {
+              const ang = Math.atan2(best.y - b.y, best.x - b.x);
+              b.vx = Math.cos(ang) * sp;
+              b.vy = Math.sin(ang) * sp;
+              b.angle = ang;
+            } else {
+              b.vx = -b.vx;
+              b.vy = -b.vy;
+              b.angle = Math.atan2(b.vy, b.vx);
+            }
+            b.life = Math.max(b.life, 0.5);
+            addSparks(world, b.x, b.y, b.angle, 4, '#bae6fd', 0.85, 145);
+            break;
+          }
           if (b.shape === 'arrow' || b.shape === 'knife') {
             addDebris(world, b.x, b.y, Math.atan2(b.vy, b.vx) + Math.PI, 'shaft', 1, b.shape === 'arrow' ? '#9a6b38' : '#cbd5e1');
           }
@@ -179,7 +205,8 @@ export function updateBullets(world, dt, data) {
       }
     }
   }
-  compactInPlace(world.bullets, (b) => b.life > 0 && Math.abs(b.x) < BULLET_BOUND && Math.abs(b.y) < BULLET_BOUND);
+  const bound2 = BULLET_BOUND * BULLET_BOUND;
+  compactInPlace(world.bullets, (b) => b.life > 0 && dist2(b.x, b.y, h.x, h.y) < bound2);
 }
 
 export function updatePickups(world, dt, data) {
@@ -419,7 +446,7 @@ export function updateEffects(world, dt) {
         c.smeared = true;
         addDecal(world, { kind: 'smear', x: c.x, y: c.y, r: c.r * 1.1, rot: Math.atan2(c.vy, c.vx), color: c.splatColor, alpha: 0.36 });
       }
-      const hit = resolveWorldBounds(c, c.r * 0.7);
+      const hit = resolveWorldBounds(c, c.r * 0.7, world);
       if ((hit.hitPillar || hit.hitWall) && !c.slammed && speed > 70) {
         c.slammed = true;
         c.vx = 0;

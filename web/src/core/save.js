@@ -100,6 +100,7 @@ function sanitizeSettings(raw) {
     damageNumbers: typeof src.damageNumbers === 'boolean' ? src.damageNumbers : true,
     screenShake: typeof src.screenShake === 'boolean' ? src.screenShake : true,
     lowHpFx: typeof src.lowHpFx === 'boolean' ? src.lowHpFx : true,
+    minimap: typeof src.minimap === 'boolean' ? src.minimap : true,
     mockAds: typeof src.mockAds === 'boolean' ? src.mockAds : false,
   };
 }
@@ -230,7 +231,7 @@ const DEFAULT_SAVE = {
   selectedDifficulty: 1,
   modifiers: emptyModifiers(),
   seenStages: [],
-  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, mockAds: false },
+  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, mockAds: false },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 

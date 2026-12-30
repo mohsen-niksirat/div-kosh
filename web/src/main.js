@@ -735,6 +735,7 @@ async function main(data) {
       run.loop = startLoop({
       update(dt) {
         if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) return;
+        run.world.viewDiag = Math.hypot(canvas.clientWidth || 360, canvas.clientHeight || 640);
         stepWorld(run.world, dt, data, input());
         updateCamera(camera, run.world.hero, dt, { maxSpeed: run.world.hero.speed });
         const bossAlive = run.world.enemies.some((e) => e.boss);

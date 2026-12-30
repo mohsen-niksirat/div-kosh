@@ -64,8 +64,8 @@ export function updateEnemies(world, dt, data) {
     else moveTowards(e, h.x, h.y, e.speed, dt);
     e.speed = baseSpeed;
 
-    // Keep every enemy outside the 4 sandstone pillars and inside the arena rim (sweeps cross freely).
-    if (!e.sweep) resolveWorldBounds(e, e.r);
+    // Keep enemies inside optional bounded arena only; infinite mode lets them roam freely.
+    if (!e.sweep) resolveWorldBounds(e, e.r, world);
 
     // Boss summons + shockwave (phase-2 <50% HP accelerates by 35%, finalBoss enrage by 60%)
     const phaseDt = e.enraged ? dt * 1.6 : e.boss && e.hp > 0 && e.hp < e.maxHp * 0.5 ? dt * 1.35 : dt;

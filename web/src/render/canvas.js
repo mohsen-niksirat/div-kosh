@@ -6,6 +6,7 @@ import { drawDemon } from './demons.js';
 import { drawHeroSprite } from './heroes.js';
 import { createSpriteCache, drawCachedSprite, targetSpriteHeight } from './sprites.js';
 import { ARENA_RADIUS, PILLARS, heroVisualTier } from '../game/world.js';
+import { CHUNK_SIZE, MINIMAP_SIZE_PX, MINIMAP_RANGE_MULT, createChunkCache, projectToMinimap } from '../game/world-map.js';
 
 const BG = '#0d0b10';
 const ARENA_R = ARENA_RADIUS;
@@ -216,6 +217,11 @@ export function createRenderer(canvas) {
   }
   const shadowSprite = buildShadowSprite();
   const sprites = createSpriteCache({ preload: false });
+  const chunkCache = createChunkCache();
+  const mmOut = { sx: 0, sy: 0, clamped: false, dist: 0 };
+  const drawablesBuf = [];
+  let lastPruneCx = 1e9;
+  let lastPruneCy = 1e9;
   let preloadedForHero = null;
   let heroFacing = 1;
 
@@ -320,13 +326,22 @@ export function createRenderer(canvas) {
     ctx.scale(zoom, zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    // Shahnameh stone/moss arena ground -> recessed battle decals -> fire pools -> Kaveh banner -> corpses -> arena rim
-    drawArenaGround(ctx, camera, w / zoom, h / zoom, world.stage, Boolean(world._hasStageBackdrop));
-    drawDecals(ctx, world.decals || []);
-    drawFirePools(ctx, world.firePools || [], world.time);
+    const viewW = w / zoom;
+    const viewH = h / zoom;
+    const vMinX = camera.x - viewW * 0.5 - 120;
+    const vMaxX = camera.x + viewW * 0.5 + 120;
+    const vMinY = camera.y - viewH * 0.5 - 120;
+    const vMaxY = camera.y + viewH * 0.5 + 120;
+    const inView = (px, py, pad = 0) => px >= vMinX - pad && px <= vMaxX + pad && py >= vMinY - pad && py <= vMaxY + pad;
+
+    // Seamless tiled ground -> sparse chunk props -> recessed battle decals -> fire pools -> Kaveh banner -> corpses
+    drawArenaGround(ctx, camera, viewW, viewH, world.stage, Boolean(world._hasStageBackdrop), Boolean(world.bounded));
+    if (!world.bounded) drawChunkProps(ctx, camera, viewW, viewH, world.stage, world.seed || 0);
+    drawDecals(ctx, world.decals || [], inView);
+    drawFirePools(ctx, world.firePools || [], world.time, inView);
     drawKavehBanner(ctx, world.hero.kavehBanner, world.time);
-    drawCorpses(ctx, world.corpses || []);
-    drawArenaEdge(ctx, world.time, world.stage);
+    drawCorpses(ctx, world.corpses || [], inView);
+    if (world.bounded) drawArenaEdge(ctx, world.time, world.stage);
 
     // Pre-spawn boss summoning telegraph (shamseh rune ring at saved spawn point)
     if (world.bossWarning) {
@@ -363,11 +378,12 @@ export function createRenderer(canvas) {
       }
     }
 
-    // Elevated floating pickups with floor shadow + crisp ink outlines
-    drawPickups(ctx, world.pickups || [], world.time);
+    // Elevated floating pickups with floor shadow + crisp ink outlines (viewport-culled)
+    drawPickups(ctx, world.pickups || [], world.time, inView);
 
     // soft footstep dust puffs
     for (const d of world.dust || []) {
+      if (!inView(d.x, d.y, 20)) continue;
       const k = 1 - d.t / d.life;
       if (k <= 0) continue;
       ctx.globalAlpha = k * 0.4;
@@ -379,29 +395,36 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
 
     // Tumbling spent debris (arrow shafts, shards, stone chips)
-    drawDebris(ctx, world.debris || []);
+    drawDebris(ctx, world.debris || [], inView);
 
     // swings (tapered Shahnameh golden slash ribbon arcs)
-    for (const s of [...(world.swings || []), ...(world.slashArcs || [])]) {
-      drawSlashRibbon(ctx, s);
+    for (const s of world.swings || []) {
+      if (inView(s.x, s.y, s.range || 60)) drawSlashRibbon(ctx, s);
+    }
+    for (const s of world.slashArcs || []) {
+      if (inView(s.x, s.y, s.range || 60)) drawSlashRibbon(ctx, s);
     }
 
-    // 2.5D Y-sorted layer: extruded sandstone pillars + enemies + hero (with Simorgh birds)
+    // 2.5D Y-sorted layer: (bounded pillars only) + culled enemies + hero (with Simorgh birds)
     const hPos = interpPos(world.hero, a);
-    const drawables = [];
-    for (let i = 0; i < PILLARS.length; i++) {
-      const p = PILLARS[i];
-      drawables.push({ sortY: p.y + p.r * 0.5, kind: 'pillar', p, i });
+    drawablesBuf.length = 0;
+    if (world.bounded) {
+      for (let i = 0; i < PILLARS.length; i++) {
+        const p = PILLARS[i];
+        drawablesBuf.push({ sortY: p.y + p.r * 0.5, kind: 'pillar', p, i });
+      }
     }
-    for (const e of world.enemies) {
+    for (let i = 0; i < world.enemies.length; i++) {
+      const e = world.enemies[i];
       const pos = interpPos(e, a);
-      drawables.push({ sortY: pos.y + e.r * 0.5, kind: 'enemy', e, pos });
+      if (!e.boss && !inView(pos.x, pos.y, e.r * 2 + 40)) continue;
+      drawablesBuf.push({ sortY: pos.y + e.r * 0.5, kind: 'enemy', e, pos });
     }
-    drawables.push({ sortY: hPos.y + world.hero.r * 0.5, kind: 'hero', pos: hPos });
-    drawables.sort((u, v) => u.sortY - v.sortY);
+    drawablesBuf.push({ sortY: hPos.y + world.hero.r * 0.5, kind: 'hero', pos: hPos });
+    drawablesBuf.sort((u, v) => u.sortY - v.sortY);
 
-    for (let i = 0; i < drawables.length; i++) {
-      const item = drawables[i];
+    for (let i = 0; i < drawablesBuf.length; i++) {
+      const item = drawablesBuf[i];
       if (item.kind === 'pillar') {
         const obs = world.stage?.obstacleKind || 'pillar';
         if (obs === 'tree') drawCypressTree25D(ctx, item.p, item.i, world.time);
@@ -434,7 +457,7 @@ export function createRenderer(canvas) {
 
     // friendly bullets beneath effects so hostile projectiles always stay readable above player VFX
     for (const b of world.bullets) {
-      if (!b.hostile) drawBullet(ctx, b);
+      if (!b.hostile && inView(b.x, b.y, 40)) drawBullet(ctx, b);
     }
 
     // Crisp weapon release / muzzle flashes
@@ -442,6 +465,7 @@ export function createRenderer(canvas) {
 
     // particles (directional spark streaks + dots + softened subtle rings)
     for (const p of world.particles) {
+      if (!inView(p.x, p.y, 40)) continue;
       const k = 1 - p.t / p.life;
       if (k <= 0) continue;
       if (p.ring) {
@@ -474,7 +498,7 @@ export function createRenderer(canvas) {
 
     // Red line: hostile enemy projectiles ALWAYS render ABOVE player effects for crisp readability.
     for (const b of world.bullets) {
-      if (b.hostile) drawBullet(ctx, b);
+      if (b.hostile && inView(b.x, b.y, 30)) drawBullet(ctx, b);
     }
 
     // floaters (Persian digits; toggleable damage numbers, larger golden crits)
@@ -482,6 +506,7 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'center';
     for (const f of world.floaters) {
       if (f.dmg && !showDmgNums) continue;
+      if (!inView(f.x, f.y, 40)) continue;
       ctx.globalAlpha = Math.min(1, 2 - f.t / 0.45);
       ctx.font = f.crit
         ? 'bold 17px "Vazirmatn", system-ui, sans-serif'
@@ -526,10 +551,13 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
 
-    // Braziers soft additive warm light pools (low alpha so zero glare washout).
-    drawBrazierLights(ctx, world.time);
+    // Braziers soft additive warm light pools (bounded arena only).
+    if (world.bounded) drawBrazierLights(ctx, world.time);
 
     ctx.restore();
+
+    // Subtle scrolling parallax atmosphere (fireflies / sand / snow / volcanic embers)
+    if (!reduced) drawParallaxAtmosphere(ctx, w, h, camera, world.stage, world.time);
 
     // Screen-space atmospheric miniature vignette
     drawVignette(ctx, w, h, !!world.hero.fury?.active, world.time);
@@ -568,9 +596,218 @@ export function createRenderer(canvas) {
       ctx.arc(kx, ky, 22, 0, TAU);
       ctx.fill();
     }
+
+    // Circular bottom-left minimap (toggleable in pause settings; zero per-frame allocations)
+    if (world.settings?.minimap !== false && w >= 220 && h >= 220) {
+      drawMinimap(ctx, world, w, h);
+    }
   }
 
-  function drawArenaGround(ctx, camera, viewW, viewH, stage, translucent = false) {
+  function drawChunkProps(ctx, camera, viewW, viewH, stage, seed) {
+    const sid = stage?.id || 'damavand';
+    const pad = 90;
+    const cMinX = Math.floor((camera.x - viewW * 0.5 - pad) / CHUNK_SIZE);
+    const cMaxX = Math.floor((camera.x + viewW * 0.5 + pad) / CHUNK_SIZE);
+    const cMinY = Math.floor((camera.y - viewH * 0.5 - pad) / CHUNK_SIZE);
+    const cMaxY = Math.floor((camera.y + viewH * 0.5 + pad) / CHUNK_SIZE);
+    const centerCx = Math.floor(camera.x / CHUNK_SIZE);
+    const centerCy = Math.floor(camera.y / CHUNK_SIZE);
+    if (centerCx !== lastPruneCx || centerCy !== lastPruneCy) {
+      lastPruneCx = centerCx;
+      lastPruneCy = centerCy;
+      chunkCache.prune(centerCx, centerCy, 4);
+    }
+
+    ctx.save();
+    for (let cy = cMinY; cy <= cMaxY; cy++) {
+      for (let cx = cMinX; cx <= cMaxX; cx++) {
+        const list = chunkCache.get(sid, cx, cy, seed);
+        for (let i = 0; i < list.length; i++) {
+          const pr = list[i];
+          ctx.save();
+          ctx.translate(pr.x, pr.y);
+          ctx.scale(pr.flip * pr.scale, pr.scale);
+          ctx.globalAlpha = 0.58;
+          if (pr.kind === 'tree') {
+            ctx.fillStyle = 'rgba(0,0,0,0.28)';
+            ctx.beginPath(); ctx.ellipse(2, 16, 16, 6, 0, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#3b2418'; ctx.fillRect(-3.5, 2, 7, 15);
+            ctx.fillStyle = '#183a27';
+            ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(15, 6); ctx.lineTo(-15, 6); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#225238';
+            ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(11, 2); ctx.lineTo(-10, 2); ctx.closePath(); ctx.fill();
+          } else if (pr.kind === 'rock' || pr.kind === 'basalt' || pr.kind === 'crag') {
+            ctx.fillStyle = pr.kind === 'crag' ? '#2c4152' : pr.kind === 'basalt' ? '#251c29' : '#2a332b';
+            ctx.strokeStyle = pr.kind === 'crag' ? 'rgba(186,230,253,0.28)' : 'rgba(229,180,112,0.12)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(-14, 7); ctx.lineTo(-10, -7); ctx.lineTo(2, -10); ctx.lineTo(14, -2); ctx.lineTo(11, 8);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          } else if (pr.kind === 'bones') {
+            ctx.strokeStyle = 'rgba(218,200,168,0.52)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(-12, 4); ctx.lineTo(10, -4); ctx.stroke();
+            ctx.beginPath(); ctx.arc(-6, 0, 4, 0, Math.PI, true); ctx.stroke();
+            ctx.beginPath(); ctx.arc(0, -2, 4, 0, Math.PI, true); ctx.stroke();
+            ctx.beginPath(); ctx.arc(6, -3, 3.5, 0, Math.PI, true); ctx.stroke();
+          } else if (pr.kind === 'cactus') {
+            ctx.fillStyle = '#2e5d3b';
+            ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-4, -18, 8, 28, 4) : ctx.rect(-4, -18, 8, 28); ctx.fill();
+            ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-12, -10, 9, 5, 2) : ctx.rect(-12, -10, 9, 5); ctx.fill();
+            ctx.beginPath(); ctx.roundRect ? ctx.roundRect(3, -13, 9, 5, 2) : ctx.rect(3, -13, 9, 5); ctx.fill();
+          } else if (pr.kind === 'ruin' || pr.kind === 'broken_pillar') {
+            ctx.fillStyle = pr.kind === 'ruin' ? '#4a3525' : '#312636';
+            ctx.strokeStyle = 'rgba(229,164,58,0.22)';
+            ctx.lineWidth = 1.2;
+            ctx.fillRect(-10, -8, 20, 16); ctx.strokeRect(-10, -8, 20, 16);
+            ctx.fillRect(-14, 5, 28, 6);
+          } else if (pr.kind === 'ice') {
+            ctx.fillStyle = 'rgba(125,211,252,0.42)';
+            ctx.strokeStyle = 'rgba(224,242,254,0.48)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(-10, 8); ctx.lineTo(-4, -18); ctx.lineTo(3, -10); ctx.lineTo(10, 8); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+          } else if (pr.kind === 'banner') {
+            ctx.strokeStyle = '#9a6b38'; ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(-2, 12); ctx.lineTo(-2, -20); ctx.stroke();
+            ctx.fillStyle = 'rgba(185,28,28,0.56)';
+            ctx.beginPath(); ctx.moveTo(-2, -20); ctx.lineTo(15, -15); ctx.lineTo(10, -9); ctx.lineTo(16, -4); ctx.lineTo(-2, -6); ctx.closePath();
+            ctx.fill();
+          } else {
+            // cairn
+            ctx.fillStyle = '#3c3144';
+            ctx.beginPath(); ctx.ellipse(0, 7, 13, 5, 0, 0, TAU); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(0, 1, 9, 4, 0, 0, TAU); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(0, -4, 5, 3, 0, 0, TAU); ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawParallaxAtmosphere(ctx, vw, vh, camera, stage, time) {
+    const sid = stage?.id || 'damavand';
+    const factor = sid === 'desert' ? 0.32 : sid === 'damavand_peak' ? 0.35 : 0.28;
+    const count = 18;
+    const col = sid === 'mazandaran'
+      ? 'rgba(167,243,208,0.32)'
+      : sid === 'desert'
+        ? 'rgba(245,193,93,0.22)'
+        : sid === 'glacier'
+          ? 'rgba(224,242,254,0.32)'
+          : 'rgba(251,146,60,0.26)';
+    ctx.save();
+    ctx.fillStyle = col;
+    const driftX = sid === 'desert' ? time * 26 : Math.sin(time * 0.4) * 14;
+    const driftY = sid === 'glacier' ? time * 24 : -time * 12;
+    for (let i = 0; i < count; i++) {
+      const bx = (i * 197 + 43) % vw;
+      const by = (i * 131 + 29) % vh;
+      const sx = (((bx - camera.x * factor + driftX) % vw) + vw) % vw;
+      const sy = (((by - camera.y * factor + driftY) % vh) + vh) % vh;
+      const r = sid === 'glacier' ? 1.8 + (i % 3) * 0.6 : 1.5 + (i % 2) * 0.8;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawMinimap(ctx, world, vw, vh) {
+    const size = MINIMAP_SIZE_PX;
+    const mmR = size * 0.5;
+    const cx = 14 + mmR;
+    const cy = vh - 14 - mmR;
+    const rangeR = Math.hypot(vw, vh) * (MINIMAP_RANGE_MULT * 0.5);
+    const hx = world.hero.x;
+    const hy = world.hero.y;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = 'rgba(13, 11, 16, 0.78)';
+    ctx.strokeStyle = 'rgba(229, 164, 58, 0.58)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, mmR, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle range guide ring & crosshairs
+    ctx.strokeStyle = 'rgba(229, 164, 58, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, mmR * 0.5, 0, TAU);
+    ctx.moveTo(-mmR + 6, 0); ctx.lineTo(mmR - 6, 0);
+    ctx.moveTo(0, -mmR + 6); ctx.lineTo(0, mmR - 6);
+    ctx.stroke();
+
+    const drawR = mmR - 5;
+
+    // Ground chests (gold dot)
+    const pickups = world.pickups || [];
+    for (let i = 0; i < pickups.length; i++) {
+      const p = pickups[i];
+      if (!p || p.taken || p.kind !== 'chest') continue;
+      projectToMinimap(p.x, p.y, hx, hy, rangeR, drawR, mmOut);
+      ctx.fillStyle = '#f5c15d';
+      ctx.strokeStyle = '#0d0b10';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(mmOut.sx, mmOut.sy, mmOut.clamped ? 3.2 : 3.6, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Registered POI hooks (empty in this stage; ready for future secret landmarks)
+    const pois = world.minimapPois;
+    if (Array.isArray(pois) && pois.length) {
+      for (let i = 0; i < pois.length; i++) {
+        const poi = pois[i];
+        if (!poi) continue;
+        projectToMinimap(poi.x, poi.y, hx, hy, rangeR, drawR, mmOut);
+        ctx.fillStyle = poi.color || '#38bdf8';
+        ctx.strokeStyle = '#0d0b10';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(mmOut.sx, mmOut.sy, poi.radius || 3.8, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Elites (orange) & Bosses/Minibosses (large red); regular enemies intentionally omitted
+    const enemies = world.enemies || [];
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.dead || (!e.boss && !e.miniboss)) continue;
+      projectToMinimap(e.x, e.y, hx, hy, rangeR, drawR, mmOut);
+      ctx.fillStyle = e.boss ? '#ef4444' : '#f97316';
+      ctx.strokeStyle = '#0d0b10';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(mmOut.sx, mmOut.sy, e.boss ? 5.2 : 4.1, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Hero centered (crisp ivory-gold diamond)
+    ctx.fillStyle = '#fff4d6';
+    ctx.strokeStyle = '#7d4f0a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -4.5);
+    ctx.lineTo(4.2, 0);
+    ctx.lineTo(0, 4.5);
+    ctx.lineTo(-4.2, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawArenaGround(ctx, camera, viewW, viewH, stage, translucent = false, bounded = false) {
     const x0 = camera.x - viewW / 2 - 60;
     const y0 = camera.y - viewH / 2 - 60;
     const gw = viewW + 120;
@@ -580,7 +817,7 @@ export function createRenderer(canvas) {
 
     if (translucent) {
       ctx.save();
-      ctx.globalAlpha = 0.56;
+      ctx.globalAlpha = bounded ? 0.56 : 0.84;
     }
     if (pat) {
       ctx.fillStyle = pat;
@@ -606,16 +843,18 @@ export function createRenderer(canvas) {
     }
     if (translucent) ctx.restore();
 
-    // Subtle concentric sanctuary carpet/clearing medallion at arena center (0,0)
-    ctx.strokeStyle = isForest ? 'rgba(46,160,107,0.16)' : 'rgba(229,164,58,0.12)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 120, 0, TAU);
-    ctx.stroke();
-    ctx.strokeStyle = isForest ? 'rgba(46,160,107,0.09)' : 'rgba(229,164,58,0.07)';
-    ctx.beginPath();
-    ctx.arc(0, 0, 260, 0, TAU);
-    ctx.stroke();
+    if (bounded) {
+      // Subtle concentric sanctuary carpet/clearing medallion at bounded arena center (0,0)
+      ctx.strokeStyle = isForest ? 'rgba(46,160,107,0.16)' : 'rgba(229,164,58,0.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 120, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = isForest ? 'rgba(46,160,107,0.09)' : 'rgba(229,164,58,0.07)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 260, 0, TAU);
+      ctx.stroke();
+    }
   }
 
   function drawArenaEdge(ctx, time, stage) {
@@ -747,12 +986,13 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawFirePools(ctx, pools, time) {
+  function drawFirePools(ctx, pools, time, inView = null) {
     if (!pools.length) return;
     ctx.save();
     for (let i = 0; i < pools.length; i++) {
       const p = pools[i];
       if (!p || p.life <= 0) continue;
+      if (inView && !inView(p.x, p.y, p.r || 40)) continue;
       const fade = clamp01(p.life / Math.max(0.2, p.maxLife || 2));
       const pulse = 0.88 + 0.12 * Math.sin(time * 9 + i * 1.4);
       const r = Math.max(4, p.r * (0.94 + 0.06 * pulse));
@@ -792,12 +1032,13 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawDecals(ctx, decals) {
+  function drawDecals(ctx, decals, inView = null) {
     if (!decals.length) return;
     ctx.save();
     for (let i = 0; i < decals.length; i++) {
       const d = decals[i];
       if (!d) continue;
+      if (inView && !inView(d.x, d.y, d.r || 24)) continue;
       const rawA = clamp01(d.alpha ?? 0.32);
       ctx.globalAlpha =
         d.kind === 'splatter' || d.kind === 'droplet'
@@ -864,10 +1105,11 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawDebris(ctx, debris) {
+  function drawDebris(ctx, debris, inView = null) {
     if (!debris.length) return;
     for (let i = 0; i < debris.length; i++) {
       const db = debris[i];
+      if (inView && !inView(db.x, db.y, 16)) continue;
       ctx.save();
       ctx.translate(db.x, db.y - (db.z || 0) * 0.6);
       ctx.rotate(db.rot || 0);
@@ -889,10 +1131,11 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawCorpses(ctx, corpses) {
+  function drawCorpses(ctx, corpses, inView = null) {
     if (!corpses.length) return;
     for (let i = 0; i < corpses.length; i++) {
       const c = corpses[i];
+      if (inView && !inView(c.x, c.y, c.r || 24)) continue;
       const lifeRatio = c.t / (c.life || 2.6);
       // Recessed into the basalt floor so corpses never compete with pickups or live enemies.
       const alpha = lifeRatio > 0.6 ? Math.max(0, (1 - lifeRatio) / 0.4) * 0.24 : 0.24;
@@ -913,12 +1156,13 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  function drawPickups(ctx, pickups, time) {
+  function drawPickups(ctx, pickups, time, inView = null) {
     if (!pickups.length) return;
     const INK = '#0d0b10';
     for (let i = 0; i < pickups.length; i++) {
       const p = pickups[i];
       if (!p || p.taken) continue;
+      if (inView && !inView(p.x, p.y, 24)) continue;
       const bob = Math.sin(time * 4.5 + (p.x || 0) * 0.1) * 3;
       const fx = p.x;
       const fy = p.y - 7 - bob;
