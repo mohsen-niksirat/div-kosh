@@ -22,7 +22,7 @@ import { computePatrol, initPatrolIfMissing, claimPatrol } from '../game/patrol.
 import { isAdsEnabled, canShowRewardedAd, showRewardedAd } from '../core/ads.js';
 import { selectEndingVerse, cancelVerseCard, hideBossBanner } from './verse-card.js';
 import { resolveArtSrc } from './art.js';
-import { clearedKhansOf, isKhanUnlocked, isFreeHeroUnlocked } from '../game/dastan.js';
+import { clearedKhansOf, isKhanUnlocked, isFreeHeroUnlocked, hasCampaignReward } from '../game/dastan.js';
 import {
   coinSvg,
   soundSvg,
@@ -578,6 +578,8 @@ export function createUI({
     $('coins').textContent = fmt(save.coins);
     const ghBadge = $('golden-hands-badge');
     if (ghBadge) ghBadge.hidden = !save?.goldenHands;
+    const derafshBanner = $('home-derafsh-banner');
+    if (derafshBanner) derafshBanner.hidden = !hasCampaignReward(viewSave, 'derafsh_home_banner');
     $('best').textContent = fmt(save.bestScore);
     if ($('runs')) $('runs').textContent = fmt(save.runs || 0);
     if ($('wins')) {
@@ -848,7 +850,7 @@ export function createUI({
     setTab(activeTab);
   }
 
-  let dastanFreeHero = '';
+  const dastanFreeHeroByStory = {};
 
   function renderDastan(src = save, { readOnly = false } = {}) {
     const box = $('dastan-list');
@@ -877,12 +879,13 @@ export function createUI({
         const khans = Array.isArray(st.khans) ? st.khans : [];
         const cleared = new Set(clearedKhansOf(src, st.id));
         const freeOpen = isFreeHeroUnlocked(src, data.dastan, st.id);
+        const curFree = dastanFreeHeroByStory[st.id] || '';
         const freeBar = freeOpen
           ? `<div class="dastan-free-bar">
               <span>حالت آزاد باز است · قهرمان:</span>
-              <select id="dastan-free-hero-${st.id}" class="dastan-free-select" aria-label="انتخاب قهرمان حالت آزاد">
+              <select id="dastan-free-hero-${st.id}" data-story-id="${st.id}" class="dastan-free-select" aria-label="انتخاب قهرمان حالت آزاد">
                 <option value="">قهرمان اصلی (${data.heroes?.[st.hero]?.name || st.hero})</option>
-                ${unlockedHeroes.map((h) => `<option value="${h.id}"${dastanFreeHero === h.id ? ' selected' : ''}>${h.name}</option>`).join('')}
+                ${unlockedHeroes.map((h) => `<option value="${h.id}"${curFree === h.id ? ' selected' : ''}>${h.name}</option>`).join('')}
               </select>
             </div>`
           : '';
@@ -918,7 +921,8 @@ export function createUI({
     });
     box.querySelectorAll?.('.dastan-free-select').forEach((sel) => {
       sel.addEventListener('change', () => {
-        dastanFreeHero = sel.value || '';
+        const sid = sel.getAttribute('data-story-id') || '';
+        if (sid) dastanFreeHeroByStory[sid] = sel.value || '';
       });
     });
     if (!readOnly && typeof onStartCampaign === 'function') {
@@ -929,7 +933,7 @@ export function createUI({
           const kIdx = Number(btn.getAttribute('data-khan-idx'));
           if (!sid || !Number.isFinite(kIdx)) return;
           lastMode = 'campaign';
-          onStartCampaign(sid, kIdx, dastanFreeHero || null);
+          onStartCampaign(sid, kIdx, dastanFreeHeroByStory[sid] || null);
         });
       });
     }
@@ -958,7 +962,28 @@ export function createUI({
         </div>`;
       })
       .join('');
-    box.innerHTML = `<h2 class="section-title">یادگارهای شاهنامه (${fmt(owned.size)} از ${fmt(list.length)})</h2><div class="relic-grid">${cards}</div>`;
+    const hasArashBow = hasCampaignReward(src, 'kaman_arash_relic');
+    const hasDerafsh = hasCampaignReward(src, 'derafsh_home_banner');
+    const campRelicCards = [
+      `<div class="relic-card${hasDerafsh ? ' is-unlocked' : ' is-locked'}">
+        <div class="relic-card-head">
+          <strong>درفش کاویانی (داستانی)</strong>
+          <span class="relic-badge">${hasDerafsh ? 'یافته‌شده' : 'قفل'}</span>
+        </div>
+        <span class="relic-stage">داستان: قیام کاوه</span>
+        <span class="relic-desc">برافراشته‌شدن نشان درفش کاویانی در منوی اصلی</span>
+      </div>`,
+      `<div class="relic-card${hasArashBow ? ' is-unlocked' : ' is-locked'}">
+        <div class="relic-card-head">
+          <strong>کمان آرش</strong>
+          <span class="relic-badge">${hasArashBow ? 'یافته‌شده' : 'قفل'}</span>
+        </div>
+        <span class="relic-stage">داستان: آرش کمانگیر</span>
+        <span class="relic-desc">جلوه‌ی تیر نهایی هنگام شکست باس‌ها در بازی آزاد</span>
+      </div>`,
+    ].join('');
+    const totalOwned = owned.size + (hasDerafsh ? 1 : 0) + (hasArashBow ? 1 : 0);
+    box.innerHTML = `<h2 class="section-title">یادگارهای شاهنامه (${fmt(totalOwned)} از ${fmt(list.length + 2)})</h2><div class="relic-grid">${cards}${campRelicCards}</div>`;
   }
 
   function orderedStages() {

@@ -6,6 +6,7 @@ import { registerMinimapPoi, removeMinimapPoi } from './world-map.js';
 import { spawnEnemy, damageEnemy, emit, burst } from './world.js';
 import { hurtHero } from './hero.js';
 import { applyAffixesToEnemy } from './affixes.js';
+import { startHazard } from './hazards.js';
 
 export const GOAL_TYPES = Object.freeze([
   'kill_boss_timed',
@@ -13,6 +14,12 @@ export const GOAL_TYPES = Object.freeze([
   'escort',
   'survive_timer',
   'kill_target',
+  'protect_forge',
+  'reach_point',
+  'chain_boss',
+  'hold_position',
+  'climb_summit',
+  'charge_shot',
 ]);
 
 export const CAMPAIGN_META_RANK_CAP = 2;
@@ -26,7 +33,8 @@ const KNOWN_STORIES = new Set([
   'arash_archer',
 ]);
 
-const KNOWN_CAMPAIGN_ARCANA = new Set(['gorz_sam']);
+const KNOWN_CAMPAIGN_ARCANA = new Set(['gorz_sam', 'atash_kaveh']);
+const KNOWN_CAMPAIGN_REWARDS = new Set(['derafsh_home_banner', 'kaman_arash_relic']);
 
 /** Default clean save slice for campaign progress. */
 export function defaultCampaignSave() {
@@ -34,7 +42,8 @@ export function defaultCampaignSave() {
     clearedKhans: {}, // storyId -> array of khan ids cleared
     completedStories: [], // story ids with all khans cleared
     freeHeroStories: [], // story ids with free-hero replay unlocked
-    unlockedArcana: [], // e.g. ['gorz_sam']
+    unlockedArcana: [], // e.g. ['gorz_sam', 'atash_kaveh']
+    unlockedRewards: [], // e.g. ['derafsh_home_banner', 'kaman_arash_relic']
     verses: {}, // khanId -> { title, startVerse, endVerse }
     rakhshAbsentNext: false, // Khan 3 Rakhsh KO carries into Khan 4 narrative flag
   };
@@ -82,6 +91,16 @@ export function sanitizeCampaignSave(raw) {
       if (typeof id === 'string' && KNOWN_CAMPAIGN_ARCANA.has(id) && !seen.has(id)) {
         seen.add(id);
         base.unlockedArcana.push(id);
+      }
+    }
+  }
+
+  if (Array.isArray(raw.unlockedRewards)) {
+    const seen = new Set();
+    for (const id of raw.unlockedRewards) {
+      if (typeof id === 'string' && KNOWN_CAMPAIGN_REWARDS.has(id) && !seen.has(id)) {
+        seen.add(id);
+        base.unlockedRewards.push(id);
       }
     }
   }
@@ -168,6 +187,17 @@ export function getUnlockedCampaignArcana(save) {
   return Array.isArray(save?.campaign?.unlockedArcana) ? [...save.campaign.unlockedArcana] : [];
 }
 
+export function getUnlockedCampaignRewards(save) {
+  return Array.isArray(save?.campaign?.unlockedRewards) ? [...save.campaign.unlockedRewards] : [];
+}
+
+export function hasCampaignReward(saveOrWorld, rewardId) {
+  if (!rewardId || !saveOrWorld) return false;
+  if (Array.isArray(saveOrWorld.campaignRelics) && saveOrWorld.campaignRelics.includes(rewardId)) return true;
+  if (Array.isArray(saveOrWorld?.campaign?.unlockedRewards) && saveOrWorld.campaign.unlockedRewards.includes(rewardId)) return true;
+  return false;
+}
+
 /** Build a dedicated wave table for one Khan without mutating free-play waves.json. */
 export function buildCampaignWaves(khan) {
   const dur = Math.max(120, Number(khan?.durationSec) || 300);
@@ -216,11 +246,25 @@ export function initCampaignWorld(world, story, khan, data) {
     commanderWaveTimer: 32,
     // Khan 2: desert spring reach + defend
     spring: null,
-    // Khan 3: Rakhsh companion
+    // Khan 3: Rakhsh companion (Haft Khan) / generic companion (Fereydun in Kaveh Khan 3)
     rakhsh: null,
-    // Khan 5: Olad escort
+    companion: null,
+    // Khan 5 / Kaveh Khan 2: escort NPC + destination camp
     escort: null,
     camp: null,
+    // Kaveh Khan 1: forge protection
+    forge: null,
+    // Kaveh Khan 4: Zahhak chaining circle
+    chainPhase: null,
+    // Arash Khan 1: border position defense + directional wave angle
+    post: null,
+    waveAngle: Number.isFinite(Number(rules.waveAngle)) ? Number(rules.waveAngle) : 0,
+    waveSpread: Number.isFinite(Number(rules.waveSpread)) ? Number(rules.waveSpread) : 0.75,
+    // Arash Khan 2: rest sanctuaries + mountain sandstorm cadence
+    restPoints: [],
+    sandstormTimer: rules.periodicSandstorm ? 18 : Infinity,
+    // Arash Khan 3: summit arrow charge circle
+    chargeCircle: null,
     // Live HUD summary string & minimap waypoint
     hudText: khan.goalLabel || khan.title,
     compassTarget: null,
@@ -258,10 +302,30 @@ export function initCampaignWorld(world, story, khan, data) {
     };
   }
 
+  if (rules.companion && typeof rules.companion === 'object') {
+    const c = rules.companion;
+    state.companion = {
+      id: c.id || 'companion',
+      name: c.name || 'همراه',
+      x: world.hero.x + 46,
+      y: world.hero.y,
+      r: 16,
+      hp: Number(c.hp) || 280,
+      maxHp: Number(c.hp) || 280,
+      damage: Number(c.damage) || 32,
+      color: c.color || '#38bdf8',
+      hitCooldown: 0,
+      hurtCooldown: 0,
+      down: false,
+      facing: 1,
+    };
+  }
+
   if (state.goalType === 'escort') {
     const ang = rng() * TAU;
     const dist = Number(rules.campDist) || 1650;
-    state.camp = { x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, r: 95 };
+    const campLabel = rules.campLabel || 'اردوگاه';
+    state.camp = { x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, r: 95, label: campLabel };
     state.escort = {
       name: rules.escortName || 'اولاد',
       x: world.hero.x + Math.cos(ang) * 42,
@@ -272,9 +336,93 @@ export function initCampaignWorld(world, story, khan, data) {
       speed: Number(rules.escortSpeed) || 94,
       hurtCooldown: 0,
       facing: Math.cos(ang) >= 0 ? 1 : -1,
+      bannerAura: Boolean(rules.bannerAura),
+      bannerRadius: Number(rules.bannerRadius) || 160,
+      bannerSlowMult: Number(rules.bannerSlowMult) || 0.65,
     };
-    state.compassTarget = { x: state.camp.x, y: state.camp.y, color: '#4ade80', label: 'اردوگاه' };
-    registerMinimapPoi(world, { id: 'camp_goal', x: state.camp.x, y: state.camp.y, kind: 'relic', color: '#4ade80', icon: 'star', radius: 5.2 });
+    state.compassTarget = { x: state.camp.x, y: state.camp.y, color: rules.bannerAura ? '#f5c15d' : '#4ade80', label: campLabel };
+    registerMinimapPoi(world, { id: 'camp_goal', x: state.camp.x, y: state.camp.y, kind: 'relic', color: rules.bannerAura ? '#f5c15d' : '#4ade80', icon: 'star', radius: 5.2 });
+  }
+
+  if (state.goalType === 'protect_forge') {
+    const fHp = Number(rules.forgeHp) || 440;
+    state.forge = {
+      name: rules.forgeName || 'کوره‌ی آهنگری',
+      x: 0,
+      y: -95,
+      r: Number(rules.forgeRadius) || 34,
+      hp: fHp,
+      maxHp: fHp,
+      aggroRadius: Number(rules.forgeAggroRadius) || 290,
+      hurtCooldown: 0,
+    };
+    state.compassTarget = { x: state.forge.x, y: state.forge.y, color: '#f97316', label: state.forge.name };
+    registerMinimapPoi(world, { id: 'camp_forge', x: state.forge.x, y: state.forge.y, kind: 'fire_temple', color: '#f97316', icon: 'flame', radius: 5.4 });
+  }
+
+  if (state.goalType === 'reach_point' || state.goalType === 'climb_summit') {
+    const ang = rng() * TAU;
+    const dist = Number(rules.campDist) || 1950;
+    const label = rules.campLabel || (state.goalType === 'climb_summit' ? 'قله‌ی دماوند' : 'مقصد');
+    state.camp = {
+      x: Math.cos(ang) * dist,
+      y: Math.sin(ang) * dist,
+      r: Number(rules.campRadius) || 105,
+      label,
+    };
+    state.compassTarget = { x: state.camp.x, y: state.camp.y, color: '#f5c15d', label };
+    registerMinimapPoi(world, { id: 'camp_goal', x: state.camp.x, y: state.camp.y, kind: 'relic', color: '#f5c15d', icon: 'star', radius: 5.4 });
+
+    const restCount = Math.max(0, Math.floor(Number(rules.restCount) || 0));
+    const px = -Math.sin(ang);
+    const py = Math.cos(ang);
+    for (let i = 0; i < restCount; i++) {
+      const frac = (i + 1) / (restCount + 1);
+      const lat = (i % 2 === 0 ? 1 : -1) * 95;
+      const rx = state.camp.x * frac + px * lat;
+      const ry = state.camp.y * frac + py * lat;
+      const rp = {
+        id: `camp_rest_${i}`,
+        x: rx,
+        y: ry,
+        r: Number(rules.restRadius) || 85,
+        holdTimer: 0,
+        holdGoal: Number(rules.restHoldSec) || 2.2,
+        healFraction: Number(rules.restHealFraction) || 0.35,
+        used: false,
+      };
+      state.restPoints.push(rp);
+      registerMinimapPoi(world, { id: rp.id, x: rx, y: ry, kind: 'spring', color: '#22d3ee', icon: 'drop', radius: 4.4 });
+    }
+  }
+
+  if (state.goalType === 'hold_position') {
+    state.post = {
+      name: rules.postName || 'موضع مرزی',
+      x: 0,
+      y: 0,
+      r: Number(rules.postRadius) || 165,
+      defendTimer: 0,
+      defendGoal: Number(rules.defendSec) || 110,
+      outTimer: 0,
+      outGraceSec: Number(rules.outGraceSec) || 2.0,
+      paused: false,
+    };
+    registerMinimapPoi(world, { id: 'camp_post', x: 0, y: 0, kind: 'spring', color: '#38bdf8', icon: 'star', radius: 5.2 });
+  }
+
+  if (state.goalType === 'charge_shot') {
+    state.chargeCircle = {
+      name: rules.circleName || 'دایره‌ی قله',
+      x: 0,
+      y: 0,
+      r: Number(rules.circleRadius) || 155,
+      chargeTimer: 0,
+      chargeGoal: Number(rules.chargeSec) || 80,
+      paused: false,
+      fired: false,
+    };
+    registerMinimapPoi(world, { id: 'camp_charge', x: 0, y: 0, kind: 'relic', color: '#38bdf8', icon: 'star', radius: 5.4 });
   }
 
   if (rules.permanentFog) {
@@ -316,6 +464,17 @@ function spawnCampaignBoss(world, cp, data) {
   e.hp = Math.round(def.hp * cp.difficultyScale);
   e.maxHp = e.hp;
   e.damage = Math.max(8, Math.round(def.damage * cp.difficultyScale));
+  if (cp.goalType === 'chain_boss') {
+    const ratio = Math.max(0.05, Math.min(0.5, Number(cp.rules?.chainHpRatio) || 0.2));
+    e.chainable = true;
+    e.chainHpFloor = Math.max(1, Math.ceil(e.maxHp * ratio));
+    e.summon = {
+      enemy: 'snake_mage',
+      cooldown: Number(cp.rules?.summonCooldown) || 9.5,
+      count: 2,
+      timer: 4.5,
+    };
+  }
   cp.bossSpawned = true;
   cp.bossEntity = e;
   cp.compassTarget = { x: e.x, y: e.y, color: '#ef4444', label: def.name };
@@ -380,9 +539,12 @@ export function updateCampaign(world, dt, data) {
     }
   }
 
-  // Khan 3 Rakhsh companion (fights nearby foes; retreats on 0 HP without failing Khan)
-  if (cp.rakhsh && !cp.rakhsh.down) {
-    const rk = cp.rakhsh;
+  // Companion helper (Rakhsh in Haft Khan 3 or Fereydun in Kaveh Khan 3)
+  const companions = [];
+  if (cp.rakhsh && !cp.rakhsh.down) companions.push({ ref: cp.rakhsh, isRakhsh: true, label: 'رخش' });
+  if (cp.companion && !cp.companion.down) companions.push({ ref: cp.companion, isRakhsh: false, label: cp.companion.name || 'همراه' });
+  for (let ci = 0; ci < companions.length; ci++) {
+    const { ref: rk, isRakhsh, label } = companions[ci];
     rk.hitCooldown = Math.max(0, rk.hitCooldown - dt);
     rk.hurtCooldown = Math.max(0, rk.hurtCooldown - dt);
     let tgt = null;
@@ -393,8 +555,8 @@ export function updateCampaign(world, dt, data) {
       const d = Math.hypot(e.x - h.x, e.y - h.y);
       if (d < bestD) { bestD = d; tgt = e; }
     }
-    const tx = tgt ? tgt.x : h.x + Math.cos(world.time * 1.4) * 58;
-    const ty = tgt ? tgt.y : h.y + Math.sin(world.time * 1.4) * 58;
+    const tx = tgt ? tgt.x : h.x + Math.cos(world.time * 1.4 + ci * 2.1) * 58;
+    const ty = tgt ? tgt.y : h.y + Math.sin(world.time * 1.4 + ci * 2.1) * 58;
     const dx = tx - rk.x;
     const dy = ty - rk.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -418,8 +580,8 @@ export function updateCampaign(world, dt, data) {
           rk.hp = Math.max(0, rk.hp - Math.max(4, Math.round((e.damage || 10) * 0.65)));
           if (rk.hp <= 0) {
             rk.down = true;
-            world.floaters?.push?.({ x: rk.x, y: rk.y - 20, text: 'رخش زخمی شد و عقب کشید!', t: 0, color: '#fb923c' });
-            emit(world, 'rakhshDown', {});
+            world.floaters?.push?.({ x: rk.x, y: rk.y - 20, text: `${label} زخمی شد و عقب کشید!`, t: 0, color: '#fb923c' });
+            emit(world, isRakhsh ? 'rakhshDown' : 'companionDown', { name: label });
             break;
           }
         }
@@ -427,7 +589,44 @@ export function updateCampaign(world, dt, data) {
     }
   }
 
-  // Khan 5 Olad escort NPC (walks toward camp; waits if hero is far; foes can attack him)
+  // Kaveh Khan 1: protect the blacksmith forge until timer ends
+  if (cp.goalType === 'protect_forge' && cp.forge) {
+    const fg = cp.forge;
+    fg.hurtCooldown = Math.max(0, fg.hurtCooldown - dt);
+    for (let i = 0; i < world.enemies.length; i++) {
+      const e = world.enemies[i];
+      if (!e || e.dead) continue;
+      const de = Math.hypot(e.x - fg.x, e.y - fg.y);
+      if (de < fg.aggroRadius && de > fg.r + e.r) {
+        const pull = Math.min(e.speed * 0.42 * dt, de - (fg.r + e.r));
+        e.x += ((fg.x - e.x) / de) * pull;
+        e.y += ((fg.y - e.y) / de) * pull;
+      }
+      if (de <= fg.r + e.r + 4 && fg.hurtCooldown <= 0) {
+        fg.hurtCooldown = 1.05;
+        fg.hp = Math.max(0, fg.hp - Math.max(3, Math.round((e.damage || 8) * 0.55)));
+        burst(world, fg.x, fg.y, '#f97316', 5, 95);
+        if (fg.hp <= 0) {
+          world.lastAttacker = `ویرانی ${fg.name}`;
+          world.over = true;
+          world.won = false;
+          emit(world, 'death', { attacker: world.lastAttacker });
+          return;
+        }
+      }
+    }
+    const remSec = Math.max(0, Math.ceil(cp.durationSec - world.time));
+    const hpPct = Math.round((fg.hp / Math.max(1, fg.maxHp)) * 100);
+    cp.hudText = `${fg.name}: جان ${hpPct.toLocaleString('fa-IR')}٪ · ${Math.floor(remSec / 60)}:${String(remSec % 60).padStart(2, '0')}`;
+    if (world.time >= cp.durationSec) {
+      world.over = true;
+      world.won = true;
+      emit(world, 'victory', { campaign: true, khanId: cp.khanId });
+      return;
+    }
+  }
+
+  // Escort NPC (Haft Khan 5 Olad & Kaveh Khan 2 Derafsh Kaviani banner-bearer)
   if (cp.goalType === 'escort' && cp.escort && cp.camp) {
     const esc = cp.escort;
     const camp = cp.camp;
@@ -436,20 +635,32 @@ export function updateCampaign(world, dt, data) {
     const dx = camp.x - esc.x;
     const dy = camp.y - esc.y;
     const remDist = Math.hypot(dx, dy);
-    if (heroDist <= 240 && remDist > 12) {
+    if (heroDist <= 250 && remDist > 12) {
       const step = Math.min(remDist, esc.speed * dt);
       esc.x += (dx / remDist) * step;
       esc.y += (dy / remDist) * step;
       if (Math.abs(dx) > 1) esc.facing = dx >= 0 ? 1 : -1;
     }
-    registerMinimapPoi(world, { id: 'camp_escort', x: esc.x, y: esc.y, kind: 'escort', color: '#a3e635', icon: 'diamond', radius: 4.5 });
+    registerMinimapPoi(world, {
+      id: 'camp_escort',
+      x: esc.x,
+      y: esc.y,
+      kind: esc.bannerAura ? 'relic' : 'escort',
+      color: esc.bannerAura ? '#f5c15d' : '#a3e635',
+      icon: esc.bannerAura ? 'star' : 'diamond',
+      radius: esc.bannerAura ? 5.2 : 4.5,
+    });
     for (let i = 0; i < world.enemies.length; i++) {
       const e = world.enemies[i];
       if (!e || e.dead) continue;
       const de = Math.hypot(e.x - esc.x, e.y - esc.y);
-      // Nearby enemies pressure Olad directly
+      // Derafsh Kaviani golden aura slows nearby demons
+      if (esc.bannerAura && de <= (esc.bannerRadius || 160)) {
+        e.slowTimer = Math.max(e.slowTimer || 0, 0.3);
+      }
+      // Nearby enemies pressure escort directly
       if (de < 155 && de > esc.r + e.r) {
-        const pull = Math.min(e.speed * 0.55 * dt, de - (esc.r + e.r));
+        const pull = Math.min(e.speed * (esc.bannerAura ? 0.42 : 0.55) * dt, de - (esc.r + e.r));
         e.x += ((esc.x - e.x) / de) * pull;
         e.y += ((esc.y - e.y) / de) * pull;
       }
@@ -477,18 +688,185 @@ export function updateCampaign(world, dt, data) {
     }
   }
 
-  // Khan 6 commander/affix elite waves
+  // Reach point / Climb summit (Kaveh Khan 3 & Arash Khan 2 with periodic sandstorm + rest sanctuaries)
+  if ((cp.goalType === 'reach_point' || cp.goalType === 'climb_summit') && cp.camp) {
+    if (r.periodicSandstorm) {
+      cp.sandstormTimer -= dt;
+      if (cp.sandstormTimer <= 0 && !world.hazard) {
+        cp.sandstormTimer = Number(r.sandstormInterval) || 34;
+        const hz = startHazard(world, 'desert', rng);
+        if (hz) hz.name = 'طوفان شن دماوند';
+      }
+    }
+    if (Array.isArray(cp.restPoints)) {
+      for (let i = 0; i < cp.restPoints.length; i++) {
+        const rp = cp.restPoints[i];
+        if (rp.used) continue;
+        if (Math.hypot(h.x - rp.x, h.y - rp.y) <= rp.r) {
+          rp.holdTimer += dt;
+          if (rp.holdTimer >= rp.holdGoal) {
+            rp.used = true;
+            const healAmt = Math.max(1, Math.round(h.maxHp * (rp.healFraction || 0.35)));
+            h.hp = Math.min(h.maxHp, h.hp + healAmt);
+            removeMinimapPoi(world, rp.id);
+            world.floaters?.push?.({ x: h.x, y: h.y - 18, text: `پناهگاه: +${healAmt.toLocaleString('fa-IR')} جان`, t: 0, color: '#4ade80' });
+            emit(world, 'heal', { amount: healAmt, restPoint: rp.id });
+          }
+        } else {
+          rp.holdTimer = Math.max(0, rp.holdTimer - dt * 0.5);
+        }
+      }
+    }
+    const dist = Math.hypot(h.x - cp.camp.x, h.y - cp.camp.y);
+    cp.hudText = `تا ${cp.camp.label || 'مقصد'}: ${Math.max(0, Math.round(dist / 10)).toLocaleString('fa-IR')} قدم`;
+    if (dist <= cp.camp.r) {
+      world.over = true;
+      world.won = true;
+      emit(world, 'victory', { campaign: true, khanId: cp.khanId });
+      return;
+    }
+  }
+
+  // Arash Khan 1: hold border position (leaving circle > outGraceSec pauses defense timer)
+  if (cp.goalType === 'hold_position' && cp.post) {
+    const post = cp.post;
+    const dist = Math.hypot(h.x - post.x, h.y - post.y);
+    if (dist <= post.r) {
+      post.outTimer = 0;
+      post.paused = false;
+      post.defendTimer += dt;
+      cp.compassTarget = null;
+      const rem = Math.max(0, Math.ceil(post.defendGoal - post.defendTimer));
+      cp.hudText = `پاسداری از ${post.name}: ${rem.toLocaleString('fa-IR')} ثانیه مانده`;
+      if (post.defendTimer >= post.defendGoal) {
+        world.over = true;
+        world.won = true;
+        emit(world, 'victory', { campaign: true, khanId: cp.khanId });
+        return;
+      }
+    } else {
+      post.outTimer += dt;
+      if (post.outTimer > post.outGraceSec) {
+        post.paused = true;
+      } else {
+        post.defendTimer += dt;
+      }
+      cp.compassTarget = { x: post.x, y: post.y, color: '#38bdf8', label: post.name };
+      const rem = Math.max(0, Math.ceil(post.defendGoal - post.defendTimer));
+      cp.hudText = post.paused
+        ? `توقف دفاع! به ${post.name} برگرد (${rem.toLocaleString('fa-IR')} ثانیه)`
+        : `بازگشت به ${post.name} (${rem.toLocaleString('fa-IR')} ثانیه)`;
+    }
+  }
+
+  // Arash Khan 3: summit arrow charge (pauses outside circle, never resets; fires final shot at 100%)
+  if (cp.goalType === 'charge_shot' && cp.chargeCircle) {
+    const cc = cp.chargeCircle;
+    const dist = Math.hypot(h.x - cc.x, h.y - cc.y);
+    if (dist <= cc.r) {
+      cc.paused = false;
+      cc.chargeTimer += dt;
+      cp.compassTarget = null;
+    } else {
+      cc.paused = true;
+      cp.compassTarget = { x: cc.x, y: cc.y, color: '#38bdf8', label: cc.name };
+    }
+    const pct = Math.min(100, Math.round((cc.chargeTimer / Math.max(1, cc.chargeGoal)) * 100));
+    cp.hudText = cc.paused
+      ? `شارژ تیر متوقف شد (${pct.toLocaleString('fa-IR')}٪) · به ${cc.name} برگرد`
+      : `شارژ تیر نهایی: ${pct.toLocaleString('fa-IR')}٪`;
+    if (cc.chargeTimer >= cc.chargeGoal && !cc.fired) {
+      cc.fired = true;
+      (world.arashBeams ||= []).push({
+        x1: h.x,
+        y1: h.y,
+        x2: h.x + 900,
+        y2: h.y - 180,
+        t: 0,
+        dur: 1.2,
+      });
+      burst(world, h.x, h.y, '#38bdf8', 28, 280);
+      emit(world, 'arashFinalShot', { x: h.x, y: h.y });
+      world.over = true;
+      world.won = true;
+      emit(world, 'victory', { campaign: true, khanId: cp.khanId });
+      return;
+    }
+  }
+
+  // Commander / affix elite waves (Haft Khan 6, Kaveh Khan 3, Arash Khan 3)
   if (r.commanderWaves) {
     cp.commanderWaveTimer -= dt;
     if (cp.commanderWaveTimer <= 0) {
       cp.commanderWaveTimer = 38;
-      const baseDef = data?.enemies?.div_heavy || data?.enemies?.div_light;
+      const baseDef = data?.enemies?.chain_guard || data?.enemies?.div_heavy || data?.enemies?.div_light;
       if (baseDef) {
         const ang = rng() * TAU;
-        const eliteDef = { ...baseDef, id: baseDef.id, name: 'سرکرده‌ی مازندران', miniboss: true, boss: false, hp: 190, radius: 22, score: 160, xp: 12 };
+        const eliteDef = { ...baseDef, id: baseDef.id, name: r.commanderLabel || 'سرکرده‌ی مازندران', miniboss: true, boss: false, hp: 190, radius: 22, score: 160, xp: 12 };
         const el = spawnEnemy(world, eliteDef, h.x + Math.cos(ang) * 420, h.y + Math.sin(ang) * 420, { noAffix: true });
         applyAffixesToEnemy(el, ['commander', rng() < 0.5 ? 'swift' : 'armored']);
       }
+    }
+  }
+
+  // Kaveh Khan 4: Zahhak chaining boss (reach 20% HP -> defend chain circle for 20s)
+  if (cp.goalType === 'chain_boss' && cp.bossDef) {
+    const spawnAt = Number(cp.bossDef.spawnAt) || 80;
+    if (!cp.bossSpawned && world.time >= spawnAt) {
+      spawnCampaignBoss(world, cp, data);
+    }
+    if (cp.bossSpawned && cp.bossEntity) {
+      const b = cp.bossEntity;
+      const chainFloor = b.chainHpFloor || Math.max(1, Math.ceil(b.maxHp * (Number(r.chainHpRatio) || 0.2)));
+      if (!cp.chainPhase && (b.hp <= chainFloor || b.dead)) {
+        b.dead = false;
+        b.hp = chainFloor;
+        b.stun = 9999;
+        b.speed = 0;
+        b.chainLocked = true;
+        cp.chainPhase = {
+          active: true,
+          x: b.x,
+          y: b.y,
+          r: Number(r.chainRadius) || 150,
+          timer: 0,
+          goal: Number(r.chainDefendSec) || 20,
+        };
+        registerMinimapPoi(world, { id: 'camp_chain', x: b.x, y: b.y, kind: 'relic', color: '#f5c15d', icon: 'star', radius: 5.5 });
+        cp.compassTarget = { x: b.x, y: b.y, color: '#f5c15d', label: 'بند ضحاک' };
+        burst(world, b.x, b.y, '#f5c15d', 26, 230);
+        emit(world, 'zahhakChainStart', { x: b.x, y: b.y });
+      }
+      if (cp.chainPhase && cp.chainPhase.active) {
+        const ch = cp.chainPhase;
+        b.stun = 9999;
+        b.hp = chainFloor;
+        const dist = Math.hypot(h.x - ch.x, h.y - ch.y);
+        if (dist <= ch.r) {
+          ch.timer += dt;
+          const rem = Math.max(0, Math.ceil(ch.goal - ch.timer));
+          cp.hudText = `زنجیرکردن ضحاک در دماوند: ${rem.toLocaleString('fa-IR')} ثانیه`;
+          if (ch.timer >= ch.goal) {
+            removeMinimapPoi(world, 'camp_chain');
+            burst(world, ch.x, ch.y, '#f5c15d', 30, 260);
+            emit(world, 'zahhakChained', { x: ch.x, y: ch.y });
+            world.over = true;
+            world.won = true;
+            emit(world, 'victory', { campaign: true, khanId: cp.khanId });
+            return;
+          }
+        } else {
+          const rem = Math.max(0, Math.ceil(ch.goal - ch.timer));
+          cp.hudText = `به دایره‌ی بند ضحاک برگرد! (${rem.toLocaleString('fa-IR')} ثانیه)`;
+        }
+      } else {
+        cp.compassTarget = { x: b.x, y: b.y, color: '#ef4444', label: b.def?.name || 'ضحاک' };
+        const hpPct = Math.max(20, Math.round((b.hp / Math.max(1, b.maxHp)) * 100));
+        cp.hudText = `ضحاک را تا ۲۰٪ جان بزن (فعلی: ${hpPct.toLocaleString('fa-IR')}٪)`;
+      }
+    } else {
+      const waitSec = Math.max(0, Math.ceil(spawnAt - world.time));
+      cp.hudText = `ظهور ${cp.bossDef.name} تا ${waitSec.toLocaleString('fa-IR')} ثانیه`;
     }
   }
 
@@ -614,6 +992,7 @@ export function recordCampaignOutcome(save, world, dastanData) {
   let storyCompletedNow = false;
   let bonusCoins = 0;
   let arcanaUnlocked = null;
+  let rewardUnlocked = null;
   if (story && Array.isArray(story.khans) && story.khans.every((k) => list.includes(k.id))) {
     if (!save.campaign.completedStories.includes(story.id)) {
       storyCompletedNow = true;
@@ -625,10 +1004,14 @@ export function recordCampaignOutcome(save, world, dastanData) {
         save.campaign.unlockedArcana.push(story.reward.arcanaId);
         arcanaUnlocked = story.reward.arcanaId;
       }
+      if (story.reward?.rewardId && KNOWN_CAMPAIGN_REWARDS.has(story.reward.rewardId) && !save.campaign.unlockedRewards.includes(story.reward.rewardId)) {
+        save.campaign.unlockedRewards.push(story.reward.rewardId);
+        rewardUnlocked = story.reward.rewardId;
+      }
       bonusCoins = Math.max(0, Math.floor(Number(story.reward?.coins) || 0));
       if (bonusCoins > 0) save.coins = (Number(save.coins) || 0) + bonusCoins;
     }
   }
 
-  return { won: true, storyCompletedNow, bonusCoins, arcanaUnlocked };
+  return { won: true, storyCompletedNow, bonusCoins, arcanaUnlocked, rewardUnlocked, rewardDesc: story?.reward?.desc || '' };
 }

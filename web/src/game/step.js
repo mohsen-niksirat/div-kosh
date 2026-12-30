@@ -6,7 +6,7 @@ import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
-import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, heroMods, ARENA_RADIUS, MAX_WEAPONS, MAX_PASSIVES, resolveWorldBounds } from './world.js';
+import { emit, addWeapon, burst, damageEnemy, addFirePool, unionDefFor, weaponDefFor, heroMods, ARENA_RADIUS, MAX_WEAPONS, MAX_PASSIVES, resolveWorldBounds } from './world.js';
 import { wrapFarEntities } from './world-map.js';
 import { updateLandmarks, hasWorldRelic } from './landmarks.js';
 import { updateProps } from './props.js';
@@ -87,6 +87,14 @@ export function stepWorld(world, dt, data, input) {
   resolveWorldBounds(h, h.r, world);
   if (h.vel > 40 && Math.floor(world.time * 9) !== Math.floor((world.time - dt) * 9)) {
     addDust(world, h.x - (h.moveX || 0) * 6, h.y + 8, 1);
+  }
+  // Arcana «آتش کاوه»: moving leaves burning forge embers behind the hero.
+  if (hasArcana(world, 'atash_kaveh')) {
+    h._kavehFireTimer = Math.max(0, (h._kavehFireTimer || 0) - dt);
+    if (h.vel > 35 && h._kavehFireTimer <= 0) {
+      h._kavehFireTimer = 0.45;
+      addFirePool(world, h.x - (h.moveX || 0) * 14, h.y - (h.moveY || 0) * 14, 26, 14, 2.0, false);
+    }
   }
 
   updateWaves(world, dt, data, world.rng || Math.random);

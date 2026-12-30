@@ -85,7 +85,7 @@ function makeCampWorld(khanIndex, opts = {}) {
   return { w, story, khan };
 }
 
-test('dastan.json has 6 stories (haft_khan enabled with 7 khans, 5 coming soon) and valid verses', () => {
+test('dastan.json has 6 stories (haft_khan enabled with 7 khans, remaining coming soon) and valid verses', () => {
   const stories = data.dastan.stories;
   assert.equal(stories.length, 6);
   const hk = getStory(data.dastan, 'haft_khan');
@@ -93,7 +93,7 @@ test('dastan.json has 6 stories (haft_khan enabled with 7 khans, 5 coming soon) 
   assert.equal(hk.hero, 'rostam');
   assert.equal(hk.stage, 'mazandaran');
   assert.equal(hk.khans.length, 7);
-  assert.equal(stories.filter((s) => !s.enabled && s.comingSoon).length, 5);
+  assert.equal(stories.filter((s) => !s.enabled && s.comingSoon).length, 3);
   const rawTxt = readFileSync(new URL('dastan.json', root), 'utf8');
   assert.ok(!rawTxt.includes('منم آرش'), 'must not misattribute Siavash Kasraei verse to Ferdowsi');
   for (const k of hk.khans) {

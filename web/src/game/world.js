@@ -193,7 +193,7 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null, bounded = false, worldRelics = [], unlockedCampaignArcana = [] }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null, bounded = false, worldRelics = [], unlockedCampaignArcana = [], campaignRelics = [] }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const rng = makeRng(numericSeed);
   const diff = difficultyDef(difficulty);
@@ -216,6 +216,8 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     minimapPois: [],
     worldRelics: Array.isArray(worldRelics) ? [...worldRelics] : [],
     unlockedCampaignArcana: Array.isArray(unlockedCampaignArcana) ? [...unlockedCampaignArcana] : [],
+    campaignRelics: Array.isArray(campaignRelics) ? [...campaignRelics] : [],
+    arashBeams: [],
     campaign: null,
     landmarks: [],
     landmarksFound: 0,
@@ -884,7 +886,11 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
     e.kby = e.kby * 0.35 + hy * scaled;
   }
 
-  if (e.hp <= 0 && !e.dead) killEnemy(world, e, data, hx, hy, weight);
+  if (e.chainable) {
+    const floor = Math.max(1, Number(e.chainHpFloor) || 1);
+    if (e.hp <= floor) e.hp = floor;
+  }
+  if (e.hp <= 0 && !e.dead && !e.chainable) killEnemy(world, e, data, hx, hy, weight);
   else if (e.boss && !e.dead && shakeOn(world) && world.time - (world.lastBossHitstop ?? -99) > 1.4) {
     world.lastBossHitstop = world.time;
     world.hitstop = Math.max(world.hitstop || 0, 0.025);
@@ -986,6 +992,18 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
       world.hitstop = Math.max(world.hitstop || 0, 0.04);
     }
     emit(world, 'bossKill', { name: e.def.name, x: e.x, y: e.y });
+    if (!world.campaign && Array.isArray(world.campaignRelics) && world.campaignRelics.includes('kaman_arash_relic')) {
+      (world.arashBeams ||= []).push({
+        x1: world.hero.x,
+        y1: world.hero.y,
+        x2: e.x + dx * 280,
+        y2: e.y + dy * 280,
+        t: 0,
+        dur: 0.95,
+      });
+      burst(world, e.x, e.y, '#38bdf8', 20, 240);
+      emit(world, 'arashFinisher', { x: e.x, y: e.y, boss: e.def.name });
+    }
     emit(world, 'finisher', { x: e.x, y: e.y, boss: true, heavy: true });
   } else {
     if (isHeavy && shakeOn(world)) {

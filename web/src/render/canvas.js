@@ -508,6 +508,7 @@ export function createRenderer(canvas) {
     // Landmark emblems & soft halo (above units/ground for readability, strictly below hostile bullets)
     drawLandmarkEmblems(ctx, world.landmarks, world.time, inView);
     if (world.campaign) drawCampaignActors(ctx, world.campaign, world.time, inView);
+    if (Array.isArray(world.arashBeams) && world.arashBeams.length) drawArashBeams(ctx, world.arashBeams);
 
     // Red line: hostile enemy projectiles ALWAYS render ABOVE player effects for crisp readability.
     for (const b of world.bullets) {
@@ -575,6 +576,9 @@ export function createRenderer(canvas) {
     // Screen-space atmospheric miniature vignette
     drawVignette(ctx, w, h, !!world.hero.fury?.active, world.time);
     drawHazardOverlay(ctx, world, w, h, world.time);
+    if (world.campaign?.rules?.directionalWave) {
+      drawDirectionalWaveBanner(ctx, world.campaign.waveAngle || 0, w, world.time);
+    }
 
     // Off-screen boss / pre-spawn warning directional arrows
     if (world.bossWarning) {
@@ -2482,15 +2486,17 @@ export function createRenderer(canvas) {
     }
     if (cp.camp && inView(cp.camp.x, cp.camp.y, cp.camp.r + 24)) {
       const c = cp.camp;
+      const isGold = cp.escort?.bannerAura || cp.goalType === 'reach_point' || cp.goalType === 'climb_summit';
+      const fillCol = isGold ? '#f5c15d' : '#4ade80';
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.globalAlpha = 0.22;
-      ctx.fillStyle = '#4ade80';
+      ctx.fillStyle = fillCol;
       ctx.beginPath();
       ctx.arc(0, 0, c.r, 0, TAU);
       ctx.fill();
       ctx.globalAlpha = 0.85;
-      ctx.strokeStyle = '#4ade80';
+      ctx.strokeStyle = fillCol;
       ctx.lineWidth = 2.4;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
@@ -2499,8 +2505,188 @@ export function createRenderer(canvas) {
       ctx.setLineDash([]);
       ctx.font = 'bold 12px "Vazirmatn", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#dcfce7';
-      ctx.fillText('اردوگاه', 0, -c.r - 10);
+      ctx.fillStyle = isGold ? '#fef3c7' : '#dcfce7';
+      ctx.fillText(c.label || 'اردوگاه', 0, -c.r - 10);
+      ctx.restore();
+    }
+    // Kaveh Khan 1: Blacksmith Forge
+    if (cp.forge && cp.forge.hp > 0 && inView(cp.forge.x, cp.forge.y, cp.forge.r + 48)) {
+      const fg = cp.forge;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 7);
+      ctx.save();
+      ctx.translate(fg.x, fg.y);
+      ctx.globalAlpha = 0.16 + 0.08 * pulse;
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(0, 0, fg.r + 28, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#291a14';
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, fg.r, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.arc(0, 2, fg.r * (0.42 + 0.08 * pulse), 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(0, 0, fg.r * 0.22, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      drawMiniActorBar(ctx, fg.x, fg.y - 16, fg.hp, fg.maxHp, fg.name || 'کوره‌ی آهنگری', '#fb923c');
+    }
+    // Arash Khan 2: Rest Sanctuaries
+    if (Array.isArray(cp.restPoints)) {
+      for (let i = 0; i < cp.restPoints.length; i++) {
+        const rp = cp.restPoints[i];
+        if (!inView(rp.x, rp.y, rp.r + 20)) continue;
+        ctx.save();
+        ctx.translate(rp.x, rp.y);
+        ctx.globalAlpha = rp.used ? 0.08 : 0.22;
+        ctx.fillStyle = '#22d3ee';
+        ctx.beginPath();
+        ctx.arc(0, 0, rp.r, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = rp.used ? 0.28 : 0.85;
+        ctx.strokeStyle = rp.used ? '#64748b' : '#4ade80';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, rp.r, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (!rp.used && rp.holdTimer > 0) {
+          const pct = clamp01(rp.holdTimer / Math.max(0.1, rp.holdGoal));
+          ctx.strokeStyle = '#f5c15d';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, rp.r + 5, -Math.PI * 0.5, -Math.PI * 0.5 + pct * TAU);
+          ctx.stroke();
+        }
+        ctx.font = 'bold 11.5px "Vazirmatn", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = rp.used ? '#94a3b8' : '#bbf7d0';
+        ctx.fillText(rp.used ? 'پناهگاه (استفاده‌شده)' : 'پناهگاه استراحت', 0, -rp.r - 8);
+        ctx.restore();
+      }
+    }
+    // Arash Khan 1: Border Post Defense Circle
+    if (cp.post && inView(cp.post.x, cp.post.y, cp.post.r + 30)) {
+      const ps = cp.post;
+      const pct = clamp01(ps.defendTimer / Math.max(1, ps.defendGoal));
+      ctx.save();
+      ctx.translate(ps.x, ps.y);
+      ctx.globalAlpha = ps.paused ? 0.14 : 0.2;
+      ctx.fillStyle = ps.paused ? '#f59e0b' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, ps.r, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.88;
+      ctx.strokeStyle = ps.paused ? '#fbbf24' : '#38bdf8';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, ps.r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (pct > 0) {
+        ctx.strokeStyle = '#f5c15d';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, ps.r + 7, -Math.PI * 0.5, -Math.PI * 0.5 + pct * TAU);
+        ctx.stroke();
+      }
+      ctx.font = 'bold 12px "Vazirmatn", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ps.paused ? '#fde68a' : '#e0f2fe';
+      ctx.fillText(ps.paused ? 'به موضع مرزی برگرد!' : ps.name || 'موضع مرزی', 0, -ps.r - 12);
+      ctx.restore();
+    }
+    // Arash Khan 3: Summit Arrow Charge Circle
+    if (cp.chargeCircle && inView(cp.chargeCircle.x, cp.chargeCircle.y, cp.chargeCircle.r + 36)) {
+      const cc = cp.chargeCircle;
+      const pct = clamp01(cc.chargeTimer / Math.max(1, cc.chargeGoal));
+      const pulse = 0.5 + 0.5 * Math.sin(time * 9);
+      ctx.save();
+      ctx.translate(cc.x, cc.y);
+      ctx.globalAlpha = cc.paused ? 0.14 : 0.22 + 0.1 * pct;
+      ctx.fillStyle = cc.paused ? '#f59e0b' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, cc.r, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = cc.paused ? '#fbbf24' : '#7dd3fc';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, cc.r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Glowing golden-cyan charge arc around summit circle
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, cc.r + 8, -Math.PI * 0.5, -Math.PI * 0.5 + pct * TAU);
+      ctx.stroke();
+      // Central celestial bow glow rising with charge
+      ctx.globalAlpha = 0.28 + 0.45 * pct * (0.75 + 0.25 * pulse);
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 + 18 * pct, -0.9, 0.9);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.font = 'bold 12.5px "Vazirmatn", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fef08a';
+      const pctTxt = Math.round(pct * 100).toLocaleString('fa-IR');
+      ctx.fillText(cc.paused ? `توقف شارژ (${pctTxt}٪)` : `شارژ تیر نهایی: ${pctTxt}٪`, 0, -cc.r - 14);
+      ctx.restore();
+    }
+    // Kaveh Khan 4: Zahhak Chaining Circle
+    if (cp.chainPhase && cp.chainPhase.active && inView(cp.chainPhase.x, cp.chainPhase.y, cp.chainPhase.r + 36)) {
+      const ch = cp.chainPhase;
+      const pct = clamp01(ch.timer / Math.max(1, ch.goal));
+      const pulse = 0.5 + 0.5 * Math.sin(time * 10);
+      ctx.save();
+      ctx.translate(ch.x, ch.y);
+      ctx.globalAlpha = 0.18 + 0.08 * pulse;
+      ctx.fillStyle = '#f5c15d';
+      ctx.beginPath();
+      ctx.arc(0, 0, ch.r, 0, TAU);
+      ctx.fill();
+      // Four radial iron-gold chains binding Zahhak to the mountain ring
+      ctx.globalAlpha = 0.88;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([8, 5]);
+      for (let k = 0; k < 4; k++) {
+        const a = k * (Math.PI * 0.5) + Math.PI * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 28, Math.sin(a) * 28);
+        ctx.lineTo(Math.cos(a) * ch.r, Math.sin(a) * ch.r);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, ch.r, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ch.r + 8, -Math.PI * 0.5, -Math.PI * 0.5 + pct * TAU);
+      ctx.stroke();
+      ctx.font = 'bold 12.5px "Vazirmatn", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fef08a';
+      const rem = Math.max(0, Math.ceil(ch.goal - ch.timer)).toLocaleString('fa-IR');
+      ctx.fillText(`بند ضحاک · ${rem} ثانیه در دایره بمان`, 0, ch.r + 26);
       ctx.restore();
     }
     if (cp.dragonBreathTelegraph) {
@@ -2548,21 +2734,67 @@ export function createRenderer(canvas) {
       ctx.restore();
       drawMiniActorBar(ctx, rk.x, rk.y, rk.hp, rk.maxHp, 'رخش', '#f5c15d');
     }
-    // Olad escort NPC (Khan 5)
-    if (cp.escort && cp.escort.hp > 0 && inView(cp.escort.x, cp.escort.y, 40)) {
+    // Generic campaign companion (Fereydun in Kaveh Khan 3)
+    if (cp.companion && !cp.companion.down && inView(cp.companion.x, cp.companion.y, 44)) {
+      const fm = cp.companion;
+      const bob = Math.sin(time * 9.5) * 2;
+      const col = fm.color || '#38bdf8';
+      drawShadow(fm.x, fm.y + 12, 18, 7, 0.72);
+      ctx.save();
+      ctx.translate(fm.x, fm.y + bob);
+      ctx.fillStyle = 'rgba(13,11,16,0.92)';
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15.5, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(0, -3, 5, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(6 * (fm.facing || 1), 6);
+      ctx.lineTo(10 * (fm.facing || 1), -8);
+      ctx.stroke();
+      ctx.restore();
+      drawMiniActorBar(ctx, fm.x, fm.y, fm.hp, fm.maxHp, fm.name || 'فریدون', col);
+    }
+    // Escort NPC (Haft Khan 5 Olad & Kaveh Khan 2 Derafsh Kaviani banner-bearer)
+    if (cp.escort && cp.escort.hp > 0 && inView(cp.escort.x, cp.escort.y, (cp.escort.bannerRadius || 40) + 24)) {
       const esc = cp.escort;
       const bob = Math.sin(time * 8.5) * 1.8;
+      if (esc.bannerAura) {
+        ctx.save();
+        ctx.translate(esc.x, esc.y);
+        ctx.globalAlpha = 0.14 + 0.05 * Math.sin(time * 6);
+        ctx.fillStyle = '#f5c15d';
+        ctx.beginPath();
+        ctx.arc(0, 0, esc.bannerRadius || 160, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 0.72;
+        ctx.strokeStyle = '#f5c15d';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, esc.bannerRadius || 160, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       drawShadow(esc.x, esc.y + 12, 16, 6.5, 0.72);
       ctx.save();
       ctx.translate(esc.x, esc.y + bob);
       ctx.globalAlpha = 0.24;
-      ctx.fillStyle = '#4ade80';
+      ctx.fillStyle = esc.bannerAura ? '#f5c15d' : '#4ade80';
       ctx.beginPath();
       ctx.arc(0, 0, 22, 0, TAU);
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#14532d';
-      ctx.strokeStyle = '#86efac';
+      ctx.fillStyle = esc.bannerAura ? '#451a03' : '#14532d';
+      ctx.strokeStyle = esc.bannerAura ? '#f5c15d' : '#86efac';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(0, 0, 14, 0, TAU);
@@ -2572,13 +2804,87 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(0, -3.5, 4.5, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#86efac';
+      ctx.fillStyle = esc.bannerAura ? '#f5c15d' : '#86efac';
       ctx.beginPath();
       ctx.arc(0, 7, 7, Math.PI, 0);
       ctx.fill();
+      if (esc.bannerAura) {
+        // Derafsh Kaviani spear & crimson-gold pennon
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(8, 10);
+        ctx.lineTo(8, -22);
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(8, -21);
+        ctx.lineTo(22, -16);
+        ctx.lineTo(8, -10);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
-      drawMiniActorBar(ctx, esc.x, esc.y, esc.hp, esc.maxHp, esc.name || 'اولاد', '#4ade80');
+      drawMiniActorBar(ctx, esc.x, esc.y, esc.hp, esc.maxHp, esc.name || 'اولاد', esc.bannerAura ? '#f5c15d' : '#4ade80');
     }
+  }
+
+  function drawArashBeams(ctx, beams) {
+    for (let i = 0; i < beams.length; i++) {
+      const bm = beams[i];
+      const frac = clamp01(1 - bm.t / Math.max(0.1, bm.dur || 1));
+      ctx.save();
+      ctx.globalAlpha = frac * 0.45;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 18 * frac;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bm.x1, bm.y1);
+      ctx.lineTo(bm.x2, bm.y2);
+      ctx.stroke();
+      ctx.globalAlpha = frac * 0.95;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 5 * frac;
+      ctx.beginPath();
+      ctx.moveTo(bm.x1, bm.y1);
+      ctx.lineTo(bm.x2, bm.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawDirectionalWaveBanner(ctx, angle, w, time) {
+    const cx = w * 0.5;
+    const cy = 152;
+    const pulse = 0.72 + 0.28 * Math.sin(time * 7);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = 'rgba(13, 11, 16, 0.84)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+    ctx.lineWidth = 1.4;
+    roundRectPath(ctx, -78, -16, 156, 32, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(-52, 0);
+    // Arrow points inward from the incoming enemy direction
+    ctx.rotate(angle + Math.PI);
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-7, -6);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-7, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.font = 'bold 11.5px "Vazirmatn", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillText('جهت هجوم دشمن', 14, 4);
+    ctx.restore();
   }
 
   function drawMiniActorBar(ctx, x, y, hp, maxHp, label, color) {

@@ -273,9 +273,151 @@
       "subtitle": "درفش کاویانی و به بند کشیدن ضحاک در دماوند",
       "hero": "kaveh",
       "stage": "damavand",
-      "enabled": false,
-      "comingSoon": true,
-      "khans": []
+      "enabled": true,
+      "reward": {
+        "arcanaId": "atash_kaveh",
+        "arcanaName": "آتشِ کاوه",
+        "rewardId": "derafsh_home_banner",
+        "rewardName": "درفش کاویانی در منوی اصلی",
+        "coins": 1500,
+        "desc": "نشان «درفش کاویانی» در خانه، آرکانای «آتش کاوه»، ۱۵۰۰ سکه و حالت آزاد"
+      },
+      "khans": [
+        {
+          "id": "ku_1",
+          "index": 1,
+          "title": "خوان نخست: آهنگری",
+          "goalType": "protect_forge",
+          "goalLabel": "تا پایان زمان از کوره‌ی آهنگری و مردم شهر محافظت کن",
+          "durationSec": 180,
+          "difficultyScale": 0.62,
+          "waveFloor": 7,
+          "waveCap": 20,
+          "mix": { "div_light": 6, "chain_guard": 2, "div_stalker": 2 },
+          "rules": {
+            "forgeName": "کوره‌ی آهنگری",
+            "forgeHp": 900,
+            "forgeRadius": 34,
+            "forgeAggroRadius": 210
+          },
+          "startVerse": [
+            "خروشید و برجست لرزان ز جای",
+            "بدراند پیراهن از تن به پای"
+          ],
+          "endVerse": [
+            "چو کاوه برون شد ز درگاه شاه",
+            "بر او انجمن گشت بازارگاه"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "ku_2",
+          "index": 2,
+          "title": "خوان دوم: درفش کاویانی",
+          "goalType": "escort",
+          "goalLabel": "پرچم‌دار درفش را با هاله‌ی زرین تا میدان شهر اسکورت کن",
+          "durationSec": 330,
+          "difficultyScale": 0.92,
+          "waveFloor": 16,
+          "waveCap": 42,
+          "mix": { "div_light": 4, "chain_guard": 3, "div_archer": 2, "div_heavy": 1 },
+          "rules": {
+            "escortName": "پرچم‌دار درفش",
+            "campLabel": "میدان شهر",
+            "escortHp": 320,
+            "escortSpeed": 94,
+            "campDist": 1850,
+            "bannerAura": true,
+            "bannerRadius": 160,
+            "bannerSlowMult": 0.65
+          },
+          "startVerse": [
+            "همان چرم کآهنگران پشت پای",
+            "بپوشند هنگام زخم درای"
+          ],
+          "endVerse": [
+            "همی رفت پیش اندرون مرد گرد",
+            "سپاهی بر او انجمن شد سترد"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "ku_3",
+          "index": 3,
+          "title": "خوان سوم: فریدون",
+          "goalType": "reach_point",
+          "goalLabel": "همراه با فریدون از کوهستان تا دامنه‌ی دماوند بگذر",
+          "durationSec": 360,
+          "difficultyScale": 1.05,
+          "waveFloor": 20,
+          "waveCap": 52,
+          "mix": { "chain_guard": 4, "div_heavy": 3, "div_shield": 2, "snake_mage": 2 },
+          "rules": {
+            "companion": {
+              "id": "fereydun",
+              "name": "فریدون",
+              "hp": 300,
+              "damage": 34,
+              "color": "#38bdf8"
+            },
+            "campLabel": "دامنه‌ی دماوند",
+            "campDist": 2150,
+            "campRadius": 105,
+            "commanderWaves": true,
+            "commanderLabel": "سرکرده‌ی ضحاک"
+          },
+          "startVerse": [
+            "فریدون فرخ فرشته نبود",
+            "ز مشک و ز عنبر سرشته نبود"
+          ],
+          "endVerse": [
+            "سوی کوه البرز بنهاد روی",
+            "سپاه از پس اندر شده پوی‌پوی"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "ku_4",
+          "index": 4,
+          "title": "خوان چهارم: بند ضحاک",
+          "goalType": "chain_boss",
+          "goalLabel": "ضحاک را تا ۲۰٪ جان بزن و ۲۰ ثانیه در دایره‌ی زنجیر نگه‌دار",
+          "durationSec": 420,
+          "difficultyScale": 1.04,
+          "waveFloor": 22,
+          "waveCap": 56,
+          "mix": { "snake_mage": 3, "chain_guard": 4, "div_heavy": 3, "div_shield": 2 },
+          "boss": {
+            "id": "zahhak",
+            "spriteId": "zahhak",
+            "name": "ضحاک ماردوش",
+            "spawnAt": 80,
+            "hp": 2050,
+            "speed": 60,
+            "damage": 23,
+            "radius": 46,
+            "score": 2000,
+            "xp": 180,
+            "color": "#991b1b",
+            "stroke": "#f5c15d"
+          },
+          "rules": {
+            "chainHpRatio": 0.20,
+            "chainDefendSec": 20,
+            "chainRadius": 150,
+            "summonCooldown": 9.5
+          },
+          "startVerse": [
+            "چو ضحاک شد بر جهان شهریار",
+            "بر او سالیان انجمن شد هزار"
+          ],
+          "endVerse": [
+            "بیاورد ضحاک را چون نوند",
+            "به کوه دماوند کردش به بند"
+          ],
+          "verseVerify": true
+        }
+      ]
     },
     {
       "id": "siavash_fire",
@@ -313,9 +455,106 @@
       "subtitle": "صعود به دماوند و تیر مرزگشای ایران",
       "hero": "arash",
       "stage": "damavand_peak",
-      "enabled": false,
-      "comingSoon": true,
-      "khans": []
+      "enabled": true,
+      "reward": {
+        "rewardId": "kaman_arash_relic",
+        "rewardName": "یادگار کمان آرش",
+        "coins": 1500,
+        "desc": "یادگار «کمان آرش» (جلوه‌ی تیر نهایی روی باس‌ها)، ۱۵۰۰ سکه و حالت آزاد"
+      },
+      "khans": [
+        {
+          "id": "ar_1",
+          "index": 1,
+          "title": "خوان نخست: پاسداری مرز",
+          "goalType": "hold_position",
+          "goalLabel": "موضع مرزی را برابر موج یک‌جهته‌ی دشمن ۹۵ ثانیه نگه دار",
+          "durationSec": 220,
+          "difficultyScale": 0.42,
+          "waveFloor": 8,
+          "waveCap": 20,
+          "mix": { "div_light": 7, "div_stalker": 2, "div_archer": 1 },
+          "rules": {
+            "postName": "موضع مرزی",
+            "postRadius": 165,
+            "defendSec": 95,
+            "outGraceSec": 2.0,
+            "directionalWave": true,
+            "waveAngle": 0,
+            "waveSpread": 0.75
+          },
+          "startVerse": [
+            "چو آرش که بردی به فرسنگ تیر",
+            "ز ایران به توران شد آن مرزگیر"
+          ],
+          "endVerse": [
+            "نگه داشت مرز و بر و بوم را",
+            "ببست آن ره دشمن شوم را"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "ar_2",
+          "index": 2,
+          "title": "خوان دوم: صعود دماوند",
+          "goalType": "climb_summit",
+          "goalLabel": "زیر طوفان شن با قطب‌نما و پناهگاه‌ها به قله‌ی دماوند برس",
+          "durationSec": 360,
+          "difficultyScale": 0.56,
+          "waveFloor": 14,
+          "waveCap": 36,
+          "mix": { "chain_guard": 4, "snake_mage": 2, "div_stalker": 3, "div_heavy": 2 },
+          "rules": {
+            "campLabel": "قله‌ی دماوند",
+            "campDist": 2300,
+            "campRadius": 110,
+            "periodicSandstorm": true,
+            "sandstormInterval": 34,
+            "restCount": 3,
+            "restRadius": 85,
+            "restHoldSec": 2.2,
+            "restHealFraction": 0.35
+          },
+          "startVerse": [
+            "دماوند کوه است و جای بلند",
+            "که بر ابر ساید سرش بی‌گزند"
+          ],
+          "endVerse": [
+            "برآمد به بالای کوه بلند",
+            "نگه کرد بر مرز ایران‌پسند"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "ar_3",
+          "index": 3,
+          "title": "خوان سوم: تیر نهایی",
+          "goalType": "charge_shot",
+          "goalLabel": "در دایره‌ی قله بمان تا تیر مرزگشا ۱۰۰٪ شارژ و رها شود",
+          "durationSec": 360,
+          "difficultyScale": 0.50,
+          "waveFloor": 13,
+          "waveCap": 34,
+          "mix": { "div_light": 4, "chain_guard": 3, "div_stalker": 2, "div_heavy": 2, "snake_mage": 1 },
+          "rules": {
+            "circleName": "دایره‌ی قله",
+            "circleRadius": 155,
+            "chargeSec": 70,
+            "commanderWaves": true,
+            "commanderLabel": "سرکرده‌ی توران"
+          },
+          "startVerse": [
+            "بمالید بازو و بگشاد شست",
+            "به نام خداوند یزدان ببست"
+          ],
+          "endVerse": [
+            "بشد تیر از آن کوه تا رود جیحون",
+            "بماند از فداکاریش نام میمون"
+          ],
+          "verseVerify": true,
+          "verseSourceNote": "ابیات آرش نیازمند تطبیق نهایی متن؛ از سروده‌ی سیاوش کسرایی استفاده نشده است"
+        }
+      ]
     }
   ]
 }

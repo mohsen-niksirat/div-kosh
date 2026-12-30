@@ -32,6 +32,7 @@ import {
   buildCampaignWaves,
   initCampaignWorld,
   getUnlockedCampaignArcana,
+  getUnlockedCampaignRewards,
 } from './game/dastan.js';
 import { canShowRewardedAd, isAdsEnabled, AD_CAPS } from './core/ads.js';
 import {
@@ -717,6 +718,7 @@ async function main(data) {
       settings: save.settings,
       worldRelics: runMode === 'daily' ? [] : (save.worldRelics || []),
       unlockedCampaignArcana: getUnlockedCampaignArcana(save),
+      campaignRelics: runMode === 'daily' ? [] : getUnlockedCampaignRewards(save),
     });
     w._saveRef = save;
     if (runMode === 'campaign' && campStory && campKhan) {
@@ -1017,6 +1019,24 @@ async function main(data) {
           } else if (ev.type === 'rakhshDown') {
             ui.showMilestone?.('رخش زخمی شد و عقب کشید!');
             if (audioOn) sfx.hit?.();
+          } else if (ev.type === 'companionDown') {
+            ui.showMilestone?.(`${ev.name || 'همراه'} زخمی شد و عقب کشید!`);
+            if (audioOn) sfx.hit?.();
+          } else if (ev.type === 'zahhakChainStart') {
+            ui.showBossWarning?.('ضحاک آماده زنجیرشدن است! ۲۰ ثانیه در دایره بمان', true);
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.7);
+            if (audioOn) sfx.evolution?.();
+          } else if (ev.type === 'zahhakChained') {
+            ui.showBossWarning?.('', false);
+            ui.showMilestone?.('ضحاک در دماوند به بند کشیده شد!');
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.9);
+            if (audioOn) sfx.evolution?.();
+          } else if (ev.type === 'arashFinalShot') {
+            ui.showMilestone?.('تیر مرزگشای آرش رها شد!');
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.9);
+            if (audioOn) sfx.evolution?.();
+          } else if (ev.type === 'arashFinisher') {
+            shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.65);
           } else if (ev.type === 'propBreak') {
             if (audioOn) sfx.propBreak?.(ev.sfx || 'clay');
           } else if (ev.type === 'hazardWarning') {
@@ -1288,7 +1308,7 @@ async function main(data) {
             title: `${w.campaign.khanTitle} (پیروزی)`,
             verse: w.campaign.endVerse,
             intro: summary.campaignOutcome?.storyCompletedNow
-              ? 'داستان به پایان رسید! آرکانای «گرز سام» و حالت آزاد باز شد.'
+              ? `داستان به پایان رسید! پاداش: ${summary.campaignOutcome.rewardDesc || 'حالت آزاد باز شد.'}`
               : 'خوان با پیروزی پشت سر گذاشته شد.',
             onShow: () => { if (audioOn) sfx.daf?.(); },
           });

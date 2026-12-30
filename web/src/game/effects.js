@@ -475,4 +475,8 @@ export function updateEffects(world, dt) {
   const arcs = world.slashArcs || (world.slashArcs = []);
   for (const a of arcs) a.t += dt;
   compactInPlace(arcs, (a) => a.t < a.dur);
+
+  const beams = world.arashBeams || (world.arashBeams = []);
+  for (const bm of beams) bm.t += dt;
+  compactInPlace(beams, (bm) => bm.t < bm.dur);
 }

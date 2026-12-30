@@ -228,6 +228,15 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
   const minRaw = Number.isFinite(Number(cfg.minEnemies)) ? Number(cfg.minEnemies) : 0;
   const minEn = Math.min(maxEn, Math.ceil(minRaw * curseScale));
   const edgeRadius = 540;
+  const dirCamp = world.campaign?.rules?.directionalWave ? world.campaign : null;
+  const spawnOne = (def) => {
+    if (dirCamp && rng() < 0.82) {
+      const spread = Number(dirCamp.waveSpread) || 0.75;
+      const a = (Number(dirCamp.waveAngle) || 0) + (rng() * 2 - 1) * spread;
+      return spawnEnemy(world, def, world.hero.x + Math.cos(a) * edgeRadius, world.hero.y + Math.sin(a) * edgeRadius);
+    }
+    return spawnAtEdge(world, def, rng, edgeRadius);
+  };
 
   // Relentlessly refill in off-screen batches when alive count falls below floor.
   world.refillTimer = Math.max(0, (world.refillTimer || 0) - dt);
@@ -238,7 +247,7 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
       const id = pickWeighted(cfg.mix, rng);
       const def = id ? data.enemies[id] : null;
       if (!def) continue;
-      spawnAtEdge(world, dailySpawnHook(world, def), rng, edgeRadius);
+      spawnOne(dailySpawnHook(world, def));
     }
     world.refillTimer = 0.15;
   }
@@ -249,6 +258,6 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
     world.spawnTimer = Number(cfg.spawnEvery) || 0.5;
     const id = pickWeighted(cfg.mix, rng);
     const def = id ? data.enemies[id] : null;
-    if (def) spawnAtEdge(world, dailySpawnHook(world, def), rng, edgeRadius);
+    if (def) spawnOne(dailySpawnHook(world, def));
   }
 }

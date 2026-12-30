@@ -2771,6 +2771,21 @@ button:disabled { cursor: not-allowed; }
   text-align: center;
 }
 .hud-campaign[hidden] { display: none; }
+.home-derafsh-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 193, 93, 0.65);
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.24), rgba(229, 164, 58, 0.18));
+  color: #ffe09a;
+  font-size: 12px;
+  font-weight: 800;
+}
+.home-derafsh-banner[hidden] { display: none; }
 @media (max-width: 380px) {
   .relic-grid {
     grid-template-columns: minmax(0, 1fr);
