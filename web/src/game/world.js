@@ -2,7 +2,7 @@
 
 import { TAU, makeRng } from '../core/engine.js';
 import { hasArcana, normalizeModifiers } from './arcana.js';
-import { difficultyDef, emptyFeather } from './economy.js';
+import { difficultyDef, difficultyEnemyMultAt, emptyFeather } from './economy.js';
 
 export const ARENA_RADIUS = 720; // single source of truth for world boundary & renderer
 export const PILLAR_RADIUS = 22; // collision radius for the 4 diagonal sandstone pillars
@@ -535,14 +535,15 @@ export function spawnEnemy(world, def, x, y, opts = null) {
   const metaCurse = Math.max(0, Number(world.meta?.curse) || 0);
   const totalCurse = modCurse + metaCurse;
   const diff = difficultyDef(world.difficulty?.level ?? world.difficulty);
+  const diffEnemyMult = difficultyEnemyMultAt(diff, world.time);
   const loop = Number(world.endlessLoop) || 0;
   const minute = Math.max(0, (Number(world.time) || 0) / 60);
   const tier = stageTierOf(world);
   const isEliteOrBoss = Boolean(def.boss || def.miniboss);
   const heroLv = Math.max(1, Number(world.hero?.level) || 1);
-  // Stage 1 HP scaling (locked at spawn) stacked with Stage 2 difficulty + curse:
+  // Stage 1 HP scaling (locked at spawn) stacked with Stage 2/4 ramped difficulty + curse:
   const levelScale = isEliteOrBoss ? (0.6 + 0.09 * heroLv) : 1;
-  const hpScale = (1 + 0.16 * minute + tier * 0.35) * levelScale * (1 + 0.1 * totalCurse) * diff.enemyMult * (1 + 0.35 * loop);
+  const hpScale = (1 + 0.16 * minute + tier * 0.35) * levelScale * (1 + 0.1 * totalCurse) * diffEnemyMult * (1 + 0.35 * loop);
 
   // Stage 1 speed scaling: 0.82x hero early -> 0.95x min 6 -> fast types up to 1.02x late.
   const heroBaseSpd = Math.max(60, Number(world.hero?.speed) || 120);
@@ -551,16 +552,16 @@ export function spawnEnemy(world, def, x, y, opts = null) {
   const speedCap = def.flank || (Number(def.speed) || 0) >= 100 ? 1.02 : 0.95;
   const scaledTargetSpd = Math.min(heroBaseSpd * speedCap, heroBaseSpd * curveRatio * archFactor);
   const baseSpd = def.boss ? Number(def.speed) || 60 : Math.max(Number(def.speed) || 50, scaledTargetSpd);
-  const speedScale = (1 + 0.1 * totalCurse) * diff.enemyMult * (world.modifiers?.hyper ? 1.2 : 1) * (1 + 0.05 * loop);
+  const speedScale = (1 + 0.1 * totalCurse) * diffEnemyMult * (world.modifiers?.hyper ? 1.2 : 1) * (1 + 0.05 * loop);
 
-  // Stage 1 contact damage scaling stacked with Stage 2 difficulty + modifier curse:
+  // Stage 1 contact damage scaling stacked with Stage 2/4 ramped difficulty + modifier curse:
   const prog = Math.pow(Math.min(1, minute / 9), 1.35);
   const baseFrac = 0.05 + 0.09 * prog;
   const dmgArch = Math.max(1.0, Math.min(1.55, (Number(def.damage) || 5) / 5));
   const rawDmg = def.boss
     ? (Number(def.damage) || 16) * (1 + 0.08 * tier)
     : Math.max(Number(def.damage) || 1, 100 * baseFrac * dmgArch);
-  const contactDmg = Math.max(1, Math.round(rawDmg * diff.enemyMult * (1 + 0.08 * modCurse)));
+  const contactDmg = Math.max(1, Math.round(rawDmg * diffEnemyMult * (1 + 0.08 * modCurse)));
 
   const e = {
     id: def.id,

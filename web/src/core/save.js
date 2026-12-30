@@ -42,6 +42,44 @@ function sanitizeSeenStages(raw) {
   return out;
 }
 
+const KNOWN_OWNED_ITEMS = new Set([
+  'remove_ads',
+  'starter_pack',
+  'skin_rostam_royal',
+  'golden_hands',
+]);
+
+function sanitizeOwnedItems(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim();
+    if (!KNOWN_OWNED_ITEMS.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+function sanitizeWeekly(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (typeof raw.weekKey !== 'string' || !raw.weekKey) return null;
+  return {
+    weekKey: raw.weekKey,
+    bestTime: Math.max(0, Math.floor(Number(raw.bestTime) || 0)),
+    bestKills: Math.max(0, Math.floor(Number(raw.bestKills) || 0)),
+    cleared: Boolean(raw.cleared),
+    rewardClaimed: Boolean(raw.rewardClaimed),
+  };
+}
+
+function sanitizePatrol(raw) {
+  const last = Number(raw?.lastClaimAt);
+  return { lastClaimAt: Number.isFinite(last) && last > 0 ? Math.floor(last) : 0 };
+}
+
 function sanitizeSettings(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const rawVol = src.musicVolume;
@@ -62,6 +100,7 @@ function sanitizeSettings(raw) {
     damageNumbers: typeof src.damageNumbers === 'boolean' ? src.damageNumbers : true,
     screenShake: typeof src.screenShake === 'boolean' ? src.screenShake : true,
     lowHpFx: typeof src.lowHpFx === 'boolean' ? src.lowHpFx : true,
+    mockAds: typeof src.mockAds === 'boolean' ? src.mockAds : false,
   };
 }
 
@@ -182,11 +221,16 @@ const DEFAULT_SAVE = {
   relics: {},
   feathers: {},
   chestsSeen: 0,
+  bonusChests: 0,
+  dailyChestDay: '',
+  ownedItems: [],
+  weekly: null,
+  patrol: { lastClaimAt: 0 },
   stageClears: {},
   selectedDifficulty: 1,
   modifiers: emptyModifiers(),
   seenStages: [],
-  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true },
+  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, mockAds: false },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -285,6 +329,11 @@ export function migrateSave(parsed) {
     relics: sanitizeRelics(src.relics),
     feathers: sanitizeFeathers(src.feathers),
     chestsSeen: Math.min(100000, Math.floor(num(src.chestsSeen))),
+    bonusChests: Math.min(100, Math.floor(num(src.bonusChests))),
+    dailyChestDay: typeof src.dailyChestDay === 'string' ? src.dailyChestDay.slice(0, 16) : '',
+    ownedItems: sanitizeOwnedItems(src.ownedItems),
+    weekly: sanitizeWeekly(src.weekly),
+    patrol: sanitizePatrol(src.patrol),
     stageClears: sanitizeStageClears(src.stageClears),
     selectedDifficulty: Math.max(1, Math.min(5, Math.floor(Number(src.selectedDifficulty) || 1))),
     modifiers: normalizeModifiers(src.modifiers),
@@ -432,6 +481,11 @@ export function loadSave() {
     }
     merged.feathers = sanitizeFeathers(feathers);
     merged.chestsSeen = Math.min(100000, Math.max(a.chestsSeen || 0, b.chestsSeen || 0));
+    merged.bonusChests = Math.min(100, Math.max(a.bonusChests || 0, b.bonusChests || 0));
+    merged.dailyChestDay = (a.dailyChestDay || '') >= (b.dailyChestDay || '') ? (a.dailyChestDay || '') : (b.dailyChestDay || '');
+    merged.ownedItems = sanitizeOwnedItems([...(a.ownedItems || []), ...(b.ownedItems || [])]);
+    merged.weekly = a.weekly || b.weekly || null;
+    merged.patrol = { lastClaimAt: Math.max(a.patrol?.lastClaimAt || 0, b.patrol?.lastClaimAt || 0) };
     const clears = { ...b.stageClears };
     for (const [k, v] of Object.entries(a.stageClears || {})) {
       clears[k] = Math.max(clears[k] || 0, v);

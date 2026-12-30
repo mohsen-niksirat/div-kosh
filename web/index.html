@@ -100,6 +100,9 @@
             <button type="button" id="btn-daily" class="btn big daily-btn">چالش روزانه</button>
             <p id="daily-hero-note" class="daily-hero-note" hidden></p>
           </div>
+          <div id="weekly-box" class="retention-box weekly-box"></div>
+          <div id="patrol-box" class="retention-box patrol-box"></div>
+          <button type="button" id="btn-daily-chest" class="btn small daily-chest-btn" hidden>صندوق روزانه (تبلیغ اختیاری)</button>
           <div class="stats stats-compact" role="group" aria-label="خلاصه آمار">
             <div><span class="label">بهترین امتیاز</span><strong id="best">۰</strong></div>
             <div><span class="label">دست‌ها</span><strong id="runs">۰</strong></div>
@@ -192,6 +195,7 @@
           <div id="levelup-choices" class="choices"></div>
           <div class="levelup-actions">
             <button type="button" id="btn-reroll" class="btn small btn-reroll" hidden>تعویض انتخاب‌ها</button>
+            <button type="button" id="btn-ad-reroll" class="btn small btn-ad-reroll" hidden>بازچینی با تبلیغ</button>
             <button type="button" id="btn-skip" class="btn small btn-skip" hidden>گذر (+۲۰ سکه)</button>
             <button type="button" id="btn-banish" class="btn small btn-banish" hidden>تبعید</button>
           </div>
@@ -249,6 +253,7 @@
               <button type="button" id="btn-pause-dmgnums" class="btn small" aria-pressed="true">عدد آسیب</button>
               <button type="button" id="btn-pause-shake" class="btn small" aria-pressed="true">لرزش صفحه</button>
               <button type="button" id="btn-pause-lowhp" class="btn small" aria-pressed="true">هشدار خطر</button>
+              <button type="button" id="btn-pause-mockads" class="btn small" aria-pressed="false">تبلیغ آزمایشی</button>
             </div>
             <div class="music-volume-row">
               <label for="pause-music-volume" class="music-volume-label">حجم موسیقی</label>
@@ -270,6 +275,23 @@
           </div>
         </div>
       </div>
+      <div id="modal-revive" class="overlay modal-revive hidden" role="dialog" aria-modal="true" aria-labelledby="revive-title" hidden>
+        <div class="pause-card revive-card">
+          <h2 id="revive-title">در آستانه‌ی سقوط!</h2>
+          <p class="pause-sub">یک بار در هر دست: با ۵۰٪ جان و موج عقب‌زنی برگرد.</p>
+          <div class="pause-actions">
+            <button type="button" id="btn-revive-ad" class="btn primary big">احیا با ۵۰٪ جان (تبلیغ اختیاری)</button>
+            <button type="button" id="btn-revive-skip" class="btn big">پایان نبرد</button>
+          </div>
+        </div>
+      </div>
+      <div id="modal-ad-countdown" class="overlay modal-ad hidden" role="dialog" aria-modal="true" aria-labelledby="ad-title" hidden>
+        <div class="pause-card ad-card">
+          <h2 id="ad-title">تبلیغ اختیاری (شبیه‌سازی وب)</h2>
+          <p id="ad-countdown-text" class="ad-countdown-text">دریافت جایزه تا ۵ ثانیه دیگر...</p>
+          <button type="button" id="btn-ad-cancel" class="btn big">انصراف</button>
+        </div>
+      </div>
     </section>
 
     <!-- RESULT -->
@@ -287,6 +309,7 @@
           <div><span class="label">زمان</span><strong id="res-time">۰:۰۰</strong></div>
           <div><span class="label">سکه</span><strong id="res-coins" dir="ltr">۰</strong></div>
         </div>
+        <button type="button" id="btn-double-coins" class="btn secondary big" hidden>دوبرابر کردن سکه (تبلیغ اختیاری)</button>
         <button type="button" id="btn-again" class="btn primary big">دوباره</button>
         <button type="button" id="btn-share" class="btn secondary big">دعوت دوست به همین نبرد</button>
         <p id="res-share-status" class="res-share-status" role="status" aria-live="polite" hidden></p>

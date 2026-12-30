@@ -156,10 +156,12 @@ export function applyRun(save, run, key, data) {
   return newly;
 }
 
+export const DAILY_BONUS_COINS = 300;
+
 /**
  * Claim a completed, unclaimed quest: adds its reward to save.coins and marks it
- * claimed. Returns the reward, or 0 when there is nothing to claim (incomplete,
- * already claimed, unknown id, wrong day).
+ * claimed. When all quests of the day are claimed, also awards a bonus chest +
+ * coins once per day. Returns the reward (including bonus when triggered), or 0.
  */
 export function claim(save, id, key, data) {
   const st = questState(save, key, data);
@@ -167,8 +169,15 @@ export function claim(save, id, key, data) {
   if (!q || q.claimed || q.progress < q.goal) return 0;
   q.claimed = true;
   st.claimedToday = (Number(st.claimedToday) || 0) + 1;
-  save.coins = Math.floor((Number(save.coins) || 0) + q.reward);
-  return q.reward;
+  let total = q.reward;
+  if (st.claimedToday >= st.list.length && !st.bonusClaimed) {
+    st.bonusClaimed = true;
+    const bonus = Math.max(0, Math.floor(Number(data?.allClearBonusCoins) || DAILY_BONUS_COINS));
+    total += bonus;
+    save.bonusChests = Math.min(100, Math.floor(Number(save.bonusChests) || 0) + 1);
+  }
+  save.coins = Math.floor((Number(save.coins) || 0) + total);
+  return total;
 }
 
 /** Read-only helpers for renderers. */

@@ -8,6 +8,7 @@ import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
 import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, heroMods, ARENA_RADIUS, MAX_WEAPONS, MAX_PASSIVES, resolveWorldBounds } from './world.js';
 import { ARCANA_TIMES, MAX_ARCANA, hasArcana } from './arcana.js';
+import { MELEE_WEAPONS } from './weekly.js';
 
 export { ARENA_RADIUS };
 
@@ -296,9 +297,12 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     if (def && w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 4 });
   }
   const owned = new Set(h.weapons.map((w) => w.id));
+  const meleeOnly = world.weeklyRule === 'melee_only';
+  const meleeSet = meleeOnly ? new Set(MELEE_WEAPONS) : null;
   const newWeapons = [];
   if (h.weapons.length < MAX_WEAPONS) {
     for (const id of Object.keys(data.weapons)) {
+      if (meleeSet && !meleeSet.has(id)) continue;
       if (!owned.has(id) && !consumedSources.has(id) && !banished.has(id)) {
         const wDef = data.weapons[id];
         newWeapons.push({ type: 'new-weapon', id, name: wDef.name, desc: wDef.summary || 'سلاح جدید', weight: 2.5 });

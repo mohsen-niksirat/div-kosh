@@ -208,6 +208,9 @@ test('stage difficulties 2-5 unlock sequentially, multiply enemy/rewards, and st
 
   const w1 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, difficulty: 1, seed: 7 });
   const w5 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: { curse: 5 }, weapons: data.weapons, difficulty: 5, seed: 7 });
+  // Stage 4 ramps difficulty enemy multiplier linearly from 50% at t=0 to full at minute 5 (300s).
+  w1.time = 300;
+  w5.time = 300;
   const e1 = spawnEnemy(w1, data.enemies.div_light, 200, 0);
   const e5 = spawnEnemy(w5, data.enemies.div_light, 200, 0);
   assert.ok(Math.abs(e5.hp / e1.hp - STAGE_DIFFICULTIES[4].enemyMult * 1.5) < 0.02, 'difficulty 5 and curse 5 stack multiplicatively');

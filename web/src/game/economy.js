@@ -96,6 +96,20 @@ export function difficultyDef(level = 1) {
   return STAGE_DIFFICULTIES[n - 1];
 }
 
+/**
+ * Stage 4 linear difficulty ramp: D1 stays 1.0. D2..D5 start at max(1.0, 0.5 * enemyMult)
+ * at t=0 and ramp linearly to full enemyMult at minute 5 (300s), then remain flat.
+ * Rewards always stay full from t=0.
+ */
+export function difficultyEnemyMultAt(diffOrLevel = 1, timeSec = 0) {
+  const diff = typeof diffOrLevel === 'object' && diffOrLevel ? diffOrLevel : difficultyDef(diffOrLevel);
+  const full = Math.max(1, Number(diff.enemyMult) || 1);
+  if (full <= 1) return 1;
+  const start = Math.max(1, full * 0.5);
+  const ramp = Math.min(1, Math.max(0, (Number(timeSec) || 0) / 300));
+  return start + (full - start) * ramp;
+}
+
 /** Pure: difficulty 1 is always open; d >= 2 opens after clearing d - 1 on that stage. */
 export function isDifficultyUnlocked(save, stageId, level = 1) {
   const n = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));

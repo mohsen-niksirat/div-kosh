@@ -2296,6 +2296,80 @@ button:disabled { cursor: not-allowed; }
   margin-top: 6px;
 }
 
+/* Stage 4: weekly challenge, offline patrol, APK-ready shop, optional ad modals */
+.retention-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 193, 93, 0.28);
+  background: rgba(20, 16, 28, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.retention-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.retention-head strong {
+  color: var(--accent-2);
+  font-size: 0.94rem;
+}
+.retention-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.retention-reward {
+  font-size: 0.78rem;
+  color: #4ade80;
+}
+.retention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.daily-chest-btn {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 44px;
+  border-color: var(--accent-2);
+}
+.shop-card.is-coming-soon {
+  opacity: 0.84;
+  border-style: dashed;
+}
+.shop-badge-soon {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 0.74rem;
+  color: var(--accent-2);
+}
+.shop-price-tag {
+  font-size: 0.8rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+.ad-countdown-text {
+  text-align: center;
+  font-size: 1rem;
+  color: var(--accent-2);
+  margin: 10px 0 14px;
+}
+.btn-ad-reroll {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+.pause-juice-toggles {
+  flex-wrap: wrap;
+}
+.pause-juice-toggles .btn {
+  flex: 1 1 44%;
+}
+
 /* accessibility: honor prefers-reduced-motion (R-39) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -1,9 +1,13 @@
 {
-  "currency": "XTR",
+  "currency": "IRR",
+  "platformNote": "به‌زودی در نسخه‌ی اندروید",
   "items": [
-    { "id": "golden_hands", "title": "دست طلایی", "desc": "۲ برابر سکه در تمام دست‌ها", "stars": 50, "kind": "golden_hands", "value": 1 },
-    { "id": "rerolls_pack", "title": "بسته‌ی بازچینی", "desc": "۵ بار بازچینی انتخاب ارتقا", "stars": 30, "kind": "rerolls", "value": 5 },
-    { "id": "coin_pouch_small", "title": "کیسه‌ی سکه کوچک", "desc": "۲۵۰ سکه‌ی بازی برای ارتقای دائمی", "stars": 20, "kind": "coins", "value": 250 },
-    { "id": "coin_pouch_big", "title": "کیسه‌ی سکه بزرگ", "desc": "۸۰۰ سکه‌ی بازی برای ارتقای دائمی", "stars": 55, "kind": "coins", "value": 800 }
+    { "id": "remove_ads", "title": "حذف تبلیغات", "desc": "دریافت فوری همه‌ی جایزه‌های اختیاری بدون تماشای تبلیغ", "priceToman": 99000, "stars": 0, "kind": "remove_ads", "value": 1, "apkOnly": true },
+    { "id": "starter_pack", "title": "بسته‌ی شروع", "desc": "۲٬۵۰۰ سکه‌ی بازی + بازکردن سریع سهراب (با سکه هم قابل بازگشایی است)", "priceToman": 79000, "stars": 0, "kind": "starter_pack", "value": 2500, "heroId": "sohrab", "apkOnly": true },
+    { "id": "coin_pouch_small", "title": "کیسه‌ی سکه کوچک", "desc": "۱٬۵۰۰ سکه‌ی بازی برای ارتقای دائمی", "priceToman": 39000, "stars": 20, "kind": "coins", "value": 1500, "apkOnly": true },
+    { "id": "coin_pouch_medium", "title": "کیسه‌ی سکه متوسط", "desc": "۴٬۵۰۰ سکه‌ی بازی برای ارتقای دائمی", "priceToman": 89000, "stars": 0, "kind": "coins", "value": 4500, "apkOnly": true },
+    { "id": "coin_pouch_large", "title": "کیسه‌ی سکه بزرگ", "desc": "۱۲٬۰۰۰ سکه‌ی بازی برای ارتقای دائمی", "priceToman": 179000, "stars": 55, "kind": "coins", "value": 12000, "apkOnly": true },
+    { "id": "skin_rostam_royal", "title": "پوشش شاهانه‌ی رستم", "desc": "پرتره‌ی نگارگری جایگزین رستم (فقط ظاهری، بدون اثر بر قدرت)", "priceToman": 59000, "stars": 0, "kind": "skin", "heroId": "rostam", "cosmeticOnly": true, "apkOnly": true },
+    { "id": "golden_hands", "title": "دست طلایی", "desc": "۲ برابر سکه در تمام دست‌ها", "priceToman": 129000, "stars": 50, "kind": "golden_hands", "value": 1, "apkOnly": true }
   ]
 }

@@ -17,6 +17,9 @@ import { renderQuests } from './quests.js';
 import { streakKey, streakClaimable, weeklyClaimable } from '../game/streak.js';
 import { renderStreak } from './streak.js';
 import { getDailyKey, getDailyConfig } from '../game/daily.js';
+import { getWeeklyChallenge, ensureWeeklyState } from '../game/weekly.js';
+import { computePatrol, initPatrolIfMissing, claimPatrol } from '../game/patrol.js';
+import { isAdsEnabled, canShowRewardedAd, showRewardedAd } from '../core/ads.js';
 import { selectEndingVerse, cancelVerseCard, hideBossBanner } from './verse-card.js';
 import { resolveArtSrc } from './art.js';
 import {
@@ -243,31 +246,51 @@ export function createUI({
   function renderShop() {
     const el = $('shop-section');
     if (!el) return;
-    const items = Array.isArray(shop) && shop.length ? shop : Array.isArray(data?.shop) ? data.shop : [];
-    if (!tgAvailable || typeof onShopBuy !== 'function' || !items.length) {
-      el.innerHTML = '<h2 class="section-title">فروشگاه ستاره</h2><p class="shop-note">فروشگاه ستاره در نسخه‌ی تلگرام فعال است.</p>';
+    const rawShop = data?.shop;
+    const items = Array.isArray(shop) && shop.length
+      ? shop
+      : Array.isArray(rawShop)
+        ? rawShop
+        : Array.isArray(rawShop?.items)
+          ? rawShop.items
+          : [];
+    if (!items.length) {
+      el.innerHTML = '<h2 class="section-title">فروشگاه</h2><p class="shop-note">فهرست اقلام هنوز بارگذاری نشده است.</p>';
       return;
     }
+    const ownedSet = new Set(Array.isArray(save?.ownedItems) ? save.ownedItems : []);
+    if (save?.goldenHands) ownedSet.add('golden_hands');
     const cards = items
       .map((item) => {
-        const owned = item.id === 'golden_hands' && Boolean(save?.goldenHands);
+        const owned = ownedSet.has(item.id);
         const desc = item.desc || '';
-        const price = `${fmt(item.stars ?? 0)} ستاره`;
-        return `<div class="shop-card">
+        const priceToman = Number(item.priceToman) || 0;
+        const priceLabel = priceToman > 0 ? `${fmt(priceToman)} تومان` : `${fmt(item.stars ?? 0)} ستاره`;
+        const canBuyTg = tgAvailable && typeof onShopBuy === 'function' && (Number(item.stars) || 0) > 0 && !item.apkOnly;
+        const actionHtml = owned
+          ? '<span class="shop-price-tag">فعال</span>'
+          : canBuyTg
+            ? `<button type="button" class="btn small primary shop-buy" data-shop-id="${item.id}">${priceLabel}</button>`
+            : `<button type="button" class="btn small" disabled>${priceLabel}</button>`;
+        const badge = !owned && !canBuyTg
+          ? '<span class="shop-badge-soon">به‌زودی در نسخه‌ی اندروید</span>'
+          : '';
+        return `<div class="shop-card${!owned && !canBuyTg ? ' is-coming-soon' : ''}">
           <div class="shop-info">
             <strong>${item.name || item.title || item.id}</strong>
             <span>${desc}</span>
+            ${badge}
           </div>
-          <button type="button" class="btn small primary shop-buy" data-shop-id="${item.id}" ${owned ? 'disabled' : ''}>${owned ? 'فعال' : price}</button>
+          ${actionHtml}
         </div>`;
       })
       .join('');
-    el.innerHTML = `<h2 class="section-title">فروشگاه ستاره</h2><div class="shop-list">${cards}</div>`;
+    el.innerHTML = `<h2 class="section-title">فروشگاه (آماده‌ی اندروید)</h2><p class="shop-note">هیچ قدرت انحصاری پولی وجود ندارد؛ همه‌ی قهرمانان و ارتقاها با سکه‌ی بازی باز می‌شوند.</p><div class="shop-list">${cards}</div>`;
     el.querySelectorAll?.('[data-shop-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.disabled) return;
         const id = btn.getAttribute('data-shop-id');
-        if (id) onShopBuy(id);
+        if (id) onShopBuy?.(id);
       });
     });
   }
@@ -440,11 +463,12 @@ export function createUI({
       ['btn-pause-dmgnums', 'damageNumbers', 'عدد آسیب'],
       ['btn-pause-shake', 'screenShake', 'لرزش صفحه'],
       ['btn-pause-lowhp', 'lowHpFx', 'هشدار خطر'],
+      ['btn-pause-mockads', 'mockAds', 'تبلیغ آزمایشی'],
     ];
     for (const [id, key, label] of specs) {
       const btn = $(id);
       if (!btn) continue;
-      const on = s[key] !== false;
+      const on = key === 'mockAds' ? s[key] === true : s[key] !== false;
       btn.textContent = label;
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
@@ -558,6 +582,76 @@ export function createUI({
     renderModifiers();
     updateDailyNote();
     updateMusicControls();
+    // Weekly Challenge panel
+    const weeklyBox = $('weekly-box');
+    if (weeklyBox) {
+      const wk = getWeeklyChallenge();
+      const ws = ensureWeeklyState(viewSave, wk.weekKey);
+      const hName = data.heroes?.[wk.hero]?.name || wk.hero;
+      const sName = data.stages?.[wk.stage]?.name || wk.stage;
+      const rewardText = ws?.rewardClaimed
+        ? 'جایزه‌ی هفتگی دریافت شد'
+        : `${fmt(wk.rewardCoins)} سکه + ۱ پر سیمرغ`;
+      weeklyBox.innerHTML = `<div class="retention-head"><strong>چالش هفتگی</strong><span class="retention-reward">${rewardText}</span></div>
+        <div class="retention-meta">${hName} · ${sName} · درجه‌ی ${fmt(wk.difficulty)} · قانون: ${wk.rule.name}</div>
+        <div class="retention-meta">رکورد هفته: <bdi dir="ltr">${clock(ws?.bestTime || 0)}</bdi> · ${fmt(ws?.bestKills || 0)} کشته</div>
+        <div class="retention-actions"><button type="button" id="btn-weekly-play" class="btn small primary" ${readOnly ? 'disabled' : ''}>شروع چالش هفتگی</button></div>`;
+      const wb = $('btn-weekly-play');
+      if (wb && !readOnly) {
+        wb.onclick = () => window.__game?.startWeekly?.();
+      }
+    }
+    // Offline Patrol panel (8h hard cap, clock-safe)
+    const patrolBox = $('patrol-box');
+    if (patrolBox) {
+      initPatrolIfMissing(viewSave);
+      const pt = computePatrol(viewSave);
+      const adsOn = isAdsEnabled(viewSave);
+      const hrs = Math.floor(pt.cappedSec / 3600);
+      const mins = Math.floor((pt.cappedSec % 3600) / 60);
+      patrolBox.innerHTML = `<div class="retention-head"><strong>گشت آفلاین</strong><span class="retention-reward"><bdi dir="ltr">+${fmt(pt.coins)}</bdi> سکه</span></div>
+        <div class="retention-meta">مدت محاسبه‌شده: ${fmt(hrs)} ساعت و ${fmt(mins)} دقیقه${pt.capped ? ' (سقف ۸ ساعت)' : ''}</div>
+        <div class="retention-actions">
+          <button type="button" id="btn-patrol-claim" class="btn small primary" ${!readOnly && pt.ready ? '' : 'disabled'}>دریافت</button>
+          ${adsOn && pt.ready ? `<button type="button" id="btn-patrol-double" class="btn small" ${readOnly ? 'disabled' : ''}>دوبرابر با تبلیغ</button>` : ''}
+        </div>`;
+      const pcb = $('btn-patrol-claim');
+      if (pcb && !readOnly && pt.ready) {
+        pcb.onclick = () => {
+          claimPatrol(save, Date.now(), { doubled: false });
+          writeSave(save);
+          renderHome();
+        };
+      }
+      const pdb = $('btn-patrol-double');
+      if (pdb && !readOnly && pt.ready) {
+        pdb.onclick = async () => {
+          const res = await showAdWithUi('patrol_double', { save });
+          if (res?.rewarded) {
+            claimPatrol(save, Date.now(), { doubled: true });
+            writeSave(save);
+            renderHome();
+          }
+        };
+      }
+    }
+    // Optional Daily Ad Chest button (1/day, hidden on web unless mockAds or APK provider)
+    const dcBtn = $('btn-daily-chest');
+    if (dcBtn) {
+      const canDc = !readOnly && canShowRewardedAd('daily_chest', { save, dayKey: questKey() });
+      dcBtn.hidden = !canDc;
+      dcBtn.onclick = canDc
+        ? async () => {
+            const res = await showAdWithUi('daily_chest', { save, dayKey: questKey() });
+            if (res?.rewarded) {
+              save.coins = (Number(save.coins) || 0) + 400;
+              save.bonusChests = Math.min(100, Math.floor(Number(save.bonusChests) || 0) + 1);
+              writeSave(save);
+              renderHome();
+            }
+          }
+        : null;
+    }
     const list = $('meta-list');
     list.innerHTML = '';
     let lastFeatherMsg = '';
@@ -1233,6 +1327,7 @@ export function createUI({
     const skipBtn = $('btn-skip');
     const banishBtn = $('btn-banish');
     const queueEl = $('levelup-queue');
+    const adRerollBtn = $('btn-ad-reroll');
     const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
     const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 400 : 0);
     const requirePointerDown = typeof opts?.requirePointerDown === 'boolean' ? opts.requirePointerDown : (isBrowser || graceMs > 0);
@@ -1240,10 +1335,12 @@ export function createUI({
     let openedAt = Date.now();
     let currentChoices = choices;
     let rerollsLeft = Math.max(0, Math.floor(Number(opts?.rerolls) || 0));
+    let adRerollsLeft = Math.max(0, Math.floor(Number(opts?.adRerollsLeft) || 0));
     let skipsLeft = Math.max(0, Math.floor(Number(opts?.skips) || 0));
     let banishesLeft = Math.max(0, Math.floor(Number(opts?.banishes) || 0));
     let banishMode = false;
     const onReroll = typeof opts?.onReroll === 'function' ? opts.onReroll : null;
+    const onAdReroll = typeof opts?.onAdReroll === 'function' ? opts.onAdReroll : null;
     let pickFns = [];
     let busyReroll = false;
     let trustedKeyPick = false;
@@ -1290,6 +1387,10 @@ export function createUI({
         banishBtn.hidden = true;
         banishBtn.classList?.remove?.('is-active');
         banishBtn.onclick = null;
+      }
+      if (adRerollBtn) {
+        adRerollBtn.hidden = true;
+        adRerollBtn.onclick = null;
       }
     };
 
@@ -1453,6 +1554,35 @@ export function createUI({
         } else {
           banishBtn.hidden = true;
           banishBtn.onclick = null;
+        }
+      }
+      if (adRerollBtn) {
+        const showAdRr = Boolean(onAdReroll && rerollsLeft <= 0 && adRerollsLeft > 0);
+        adRerollBtn.hidden = !showAdRr;
+        adRerollBtn.disabled = busyReroll;
+        if (showAdRr) {
+          adRerollBtn.textContent = `بازچینی با تبلیغ (${fmt(adRerollsLeft)})`;
+          adRerollBtn.onclick = async () => {
+            if (sid !== modalSession || busyReroll || inGrace() || adRerollsLeft <= 0) return;
+            busyReroll = true;
+            updateRerollBtn();
+            try {
+              const next = await onAdReroll(currentChoices);
+              if (sid !== modalSession || !modal.classList.contains('active')) return;
+              if (next && Array.isArray(next.choices) && next.choices.length) {
+                currentChoices = next.choices;
+                adRerollsLeft = Number.isFinite(next.adRerollsLeft) ? Math.max(0, next.adRerollsLeft) : Math.max(0, adRerollsLeft - 1);
+                paintChoices();
+              }
+            } finally {
+              if (sid === modalSession) {
+                busyReroll = false;
+                updateRerollBtn();
+              }
+            }
+          };
+        } else {
+          adRerollBtn.onclick = null;
         }
       }
     };
@@ -2201,6 +2331,28 @@ export function createUI({
     $('res-time').textContent = clock(world.time);
     $('res-score').textContent = fmt(opts.score ?? Math.floor(world.score));
     $('res-coins').textContent = `+${fmt(coinsEarned)}`;
+    const dblBtn = $('btn-double-coins');
+    if (dblBtn) {
+      if (typeof opts.onDoubleCoins === 'function') {
+        dblBtn.hidden = false;
+        dblBtn.disabled = false;
+        dblBtn.textContent = 'دوبرابر کردن سکه (تبلیغ اختیاری)';
+        dblBtn.onclick = async () => {
+          dblBtn.disabled = true;
+          const added = await opts.onDoubleCoins();
+          if (added > 0) {
+            $('res-coins').textContent = `+${fmt(coinsEarned + added)}`;
+            dblBtn.textContent = 'دوبرابر شد!';
+            renderHome({ readOnly: true });
+          } else {
+            dblBtn.disabled = false;
+          }
+        };
+      } else {
+        dblBtn.hidden = true;
+        dblBtn.onclick = null;
+      }
+    }
     const bestEl = $('res-best');
     if (bestEl) {
       bestEl.style.display = isBest ? 'inline-flex' : 'none';
@@ -2376,15 +2528,16 @@ export function createUI({
     bindRange('pause-music-volume', 'musicVolume', 0.35, onMusicVolume);
     bindRange('sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
     bindRange('pause-sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
-    for (const [id, key] of [['btn-pause-dmgnums', 'damageNumbers'], ['btn-pause-shake', 'screenShake'], ['btn-pause-lowhp', 'lowHpFx']]) {
+    for (const [id, key] of [['btn-pause-dmgnums', 'damageNumbers'], ['btn-pause-shake', 'screenShake'], ['btn-pause-lowhp', 'lowHpFx'], ['btn-pause-mockads', 'mockAds']]) {
       const el = $(id);
       if (!el) continue;
       el.onclick = () => {
         const s = ensureSettings();
-        s[key] = s[key] === false;
+        s[key] = key === 'mockAds' ? s[key] !== true : s[key] === false;
         writeSave(save);
         updateJuiceButtons();
         window.__game?.syncSettings?.(s);
+        renderHome({ readOnly: true });
       };
     }
     updateSoundButton();
@@ -2429,5 +2582,55 @@ export function createUI({
     }, 1800);
   }
 
-  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showChest, cancelChest, chooseArcana, cancelArcana, setActiveArcana, showResult, showPause, showError, showBossWarning, showMilestone, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
+  async function showAdWithUi(placement, ctx = {}) {
+    const modal = $('modal-ad-countdown');
+    const txt = $('ad-countdown-text');
+    const cancelBtn = $('btn-ad-cancel');
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (modal && ctx?.save?.settings?.mockAds === true) {
+      modal.hidden = false;
+      modal.classList.remove('hidden');
+    }
+    if (cancelBtn) {
+      cancelBtn.onclick = () => ctrl?.abort();
+    }
+    try {
+      const res = await showRewardedAd(placement, {
+        ...ctx,
+        signal: ctrl?.signal,
+        onCountdown: (sec) => {
+          if (txt) txt.textContent = sec > 0 ? `دریافت جایزه تا ${fmt(sec)} ثانیه دیگر...` : 'انجام شد!';
+        },
+      });
+      return res;
+    } finally {
+      if (modal) {
+        modal.hidden = true;
+        modal.classList.add('hidden');
+      }
+      if (cancelBtn) cancelBtn.onclick = null;
+    }
+  }
+
+  function showRevivePrompt() {
+    const modal = $('modal-revive');
+    const okBtn = $('btn-revive-ad');
+    const skipBtn = $('btn-revive-skip');
+    if (!modal || !okBtn || !skipBtn) return Promise.resolve(false);
+    modal.hidden = false;
+    modal.classList.remove('hidden');
+    return new Promise((resolve) => {
+      const done = (val) => {
+        modal.hidden = true;
+        modal.classList.add('hidden');
+        okBtn.onclick = null;
+        skipBtn.onclick = null;
+        resolve(val);
+      };
+      okBtn.onclick = () => done(true);
+      skipBtn.onclick = () => done(false);
+    });
+  }
+
+  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showChest, cancelChest, chooseArcana, cancelArcana, setActiveArcana, showResult, showPause, showError, showBossWarning, showMilestone, showRevivePrompt, showAdWithUi, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
 }

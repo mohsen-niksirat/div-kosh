@@ -21,6 +21,8 @@ import { resolveArtSrc, clampParallax } from './ui/art.js';
 import { initAudio, sfx } from './core/audio.js';
 import { createMusicEngine, musicMix, MUSIC_CONFIG } from './core/music.js';
 import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
+import { getWeeklyChallenge, applyWeeklyRun } from './game/weekly.js';
+import { canShowRewardedAd, isAdsEnabled, AD_CAPS } from './core/ads.js';
 import {
   createRunContext,
   commitRunResult,
@@ -606,7 +608,7 @@ async function main(data) {
 
 
   function startRun(mode = 'normal') {
-    const runMode = mode === 'daily' ? 'daily' : 'normal';
+    const runMode = mode === 'daily' ? 'daily' : mode === 'weekly' ? 'weekly' : 'normal';
     abandonActiveRun();
     seenSwings = new WeakSet();
     seenArrows = new WeakSet();
@@ -614,19 +616,23 @@ async function main(data) {
     sfx.setInGame?.(true);
     sfx.setPaused?.(false);
     const cfg = runMode === 'daily' ? dailyOfToday() : null;
+    const weeklyCfg = runMode === 'weekly' ? getWeeklyChallenge() : null;
     // Daily challenge and invite URLs may loan a hero temporarily without permanently unlocking it.
     const dailyHero = cfg && data.heroes[cfg.hero] ? data.heroes[cfg.hero] : null;
+    const weeklyHero = weeklyCfg && data.heroes[weeklyCfg.hero] ? data.heroes[weeklyCfg.hero] : null;
     const challengeHero =
       pendingChallenge.hero && data.heroes[pendingChallenge.hero]
         ? data.heroes[pendingChallenge.hero]
         : null;
-    const hero = (runMode === 'daily' ? challengeHero || dailyHero : challengeHero) || heroDef();
+    const hero = (runMode === 'weekly' ? weeklyHero : runMode === 'daily' ? challengeHero || dailyHero : challengeHero) || heroDef();
     const runSeed =
-      pendingChallenge.seed !== null
-        ? pendingChallenge.seed
-        : cfg
-          ? cfg.seed
-          : Date.now() >>> 0;
+      weeklyCfg
+        ? weeklyCfg.seed
+        : pendingChallenge.seed !== null
+          ? pendingChallenge.seed
+          : cfg
+            ? cfg.seed
+            : Date.now() >>> 0;
     const runOpts =
       runMode === 'daily'
         ? buildDailyOptions()
@@ -637,15 +643,19 @@ async function main(data) {
             secondWeapon: Boolean(save.meta.second_weapon),
           };
     const selectedStage =
-      runMode === 'daily'
-        ? data.stages?.damavand || null
-        : data.stages?.[stageId] || data.stages?.damavand || null;
+      runMode === 'weekly'
+        ? data.stages?.[weeklyCfg.stage] || data.stages?.damavand || null
+        : runMode === 'daily'
+          ? data.stages?.damavand || null
+          : data.stages?.[stageId] || data.stages?.damavand || null;
     const chosenDiff =
-      runMode === 'daily'
-        ? 1
-        : isDifficultyUnlocked(save, selectedStage?.id || 'damavand', save.selectedDifficulty || 1)
-          ? Math.max(1, Math.min(5, Math.floor(Number(save.selectedDifficulty) || 1)))
-          : 1;
+      runMode === 'weekly'
+        ? weeklyCfg.difficulty
+        : runMode === 'daily'
+          ? 1
+          : isDifficultyUnlocked(save, selectedStage?.id || 'damavand', save.selectedDifficulty || 1)
+            ? Math.max(1, Math.min(5, Math.floor(Number(save.selectedDifficulty) || 1)))
+            : 1;
     const runWaves = selectedStage && Array.isArray(selectedStage.minutes) ? selectedStage : data.waves;
     const w = createWorld({
       hero,
@@ -657,16 +667,28 @@ async function main(data) {
       rerolls: runOpts.rerolls,
       seed: runSeed,
       stage: selectedStage,
-      arcanaEnabled: runMode !== 'daily',
+      arcanaEnabled: runMode === 'weekly' ? weeklyCfg.rule.id !== 'no_arcana' : runMode !== 'daily',
       modifiers: runMode === 'daily' ? emptyModifiers() : save.modifiers,
       relics: runMode === 'daily' ? 0 : (save.relics?.[hero.id] || 0),
       difficulty: chosenDiff,
       feather: runMode === 'daily' ? null : (save.feathers?.[hero.id] || null),
       settings: save.settings,
     });
+    if (weeklyCfg) {
+      w.weeklyRule = weeklyCfg.rule.id;
+      if (weeklyCfg.rule.id === 'fast_foes') w.modifiers.hyper = true;
+    }
+    if (runMode !== 'daily' && (Number(save.bonusChests) || 0) > 0) {
+      save.bonusChests = Math.max(0, Math.floor(Number(save.bonusChests) || 0) - 1);
+      writeSave(save);
+      w.pendingChests = (Number(w.pendingChests) || 0) + 1;
+      (w.pendingChestQueue ||= []).push({ minCount: 1 });
+    }
     const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
     run.seed = runSeed;
     run.heroId = hero.id;
+    run.weeklyCfg = weeklyCfg;
+    run.adUses = {};
     activeRun = run;
 
     if (tgAvailable) {
@@ -705,6 +727,7 @@ async function main(data) {
 
     const startCombatLoop = () => {
       if (activeRun !== run || run.abandoned || run.ended) return;
+      run.resumeCombat = startCombatLoop;
       run.verseOpen = false;
       music.setDucked(false);
       pointer.reset?.();
@@ -776,8 +799,10 @@ async function main(data) {
                   run.chestOpen = false;
                   if (audioOn) sfx.levelup();
                   const currentChoices = rollChoices(run.world, data);
+                  const adRrLeft = Math.max(0, AD_CAPS.reroll - (Number(run.adUses?.reroll) || 0));
                   const choice = await ui.choose(currentChoices, {
                     rerolls: (run.world.runRerolls || 0) + (run.world.rerolls || 0),
+                    adRerollsLeft: isAdsEnabled(save) ? adRrLeft : 0,
                     skips: run.world.skips || 0,
                     banishes: run.world.banishes || 0,
                     queued: Math.max(0, run.world.pendingLevelUps - 1),
@@ -792,6 +817,17 @@ async function main(data) {
                       }
                       return { choices: next, rerolls: (run.world.runRerolls || 0) + (run.world.rerolls || 0) };
                     },
+                    onAdReroll: isAdsEnabled(save)
+                      ? async (shown) => {
+                          if (!canShowRewardedAd('reroll', { save, run })) return null;
+                          const adRes = await ui.showAdWithUi?.('reroll', { save, run });
+                          if (!adRes?.rewarded || activeRun !== run || run.abandoned || run.ended) return null;
+                          run.world.runRerolls = (run.world.runRerolls || 0) + 1;
+                          const next = rerollChoices(run.world, data, shown);
+                          const rem = Math.max(0, AD_CAPS.reroll - (Number(run.adUses?.reroll) || 0));
+                          return next ? { choices: next, adRerollsLeft: rem } : null;
+                        }
+                      : null,
                   });
                   if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
                   if (!choice) break;
@@ -1011,7 +1047,7 @@ async function main(data) {
     }
   }
 
-  function endRun(run) {
+  async function endRun(run) {
     if (!run || run.ended || run.abandoned || activeRun !== run) return;
     run.loop?.stop?.();
     run.loop = null;
@@ -1021,6 +1057,36 @@ async function main(data) {
     cancelVerseCard();
     hideBossBanner();
     ui.showBossWarning?.('', false);
+
+    // Optional 1x rewarded revive AFTER meta revival is consumed (never forced, hidden in web by default).
+    if (!run.world.won && canShowRewardedAd('revive', { save, run })) {
+      const want = await ui.showRevivePrompt?.();
+      if (activeRun !== run || run.abandoned || run.ended) return;
+      if (want) {
+        const adRes = await ui.showAdWithUi?.('revive', { save, run });
+        if (activeRun !== run || run.abandoned || run.ended) return;
+        if (adRes?.rewarded) {
+          const w = run.world;
+          w.over = false;
+          w.hero.hp = Math.max(1, Math.round(w.hero.maxHp * 0.5));
+          w.hero.invuln = 2.0;
+          for (const e of w.enemies) {
+            if (e.dead) continue;
+            const dx = e.x - w.hero.x;
+            const dy = e.y - w.hero.y;
+            const d = Math.hypot(dx, dy) || 1;
+            if (d < 260) {
+              e.kbx = (dx / d) * 260;
+              e.kby = (dy / d) * 260;
+            }
+          }
+          if (audioOn) sfx.revive?.();
+          run.resumeCombat?.();
+          return;
+        }
+      }
+    }
+
     sfx.setInGame?.(false);
     sfx.setPaused?.(false);
     music.setDucked(false);
@@ -1033,6 +1099,10 @@ async function main(data) {
     // Atomic synchronous commit BEFORE the 900ms result delay so Back/Home never drops data.
     const summary = commitRunResult(save, run, data);
     if (!summary) return;
+    if (run.mode === 'weekly' && run.weeklyCfg) {
+      applyWeeklyRun(save, run.weeklyCfg, run.world);
+      writeSave(save);
+    }
     activeRun = null;
     lastEndedRunId = run.id;
 
@@ -1074,6 +1144,7 @@ async function main(data) {
         typeof location !== 'undefined' && location.origin && location.pathname
           ? location.origin + location.pathname
           : '';
+      const canDouble = canShowRewardedAd('double_coins', { save, run }) && summary.coinsEarned > 0;
       ui.showResult(w, summary.coinsEarned, summary.isBest, {
         daily: summary.daily,
         score: summary.score,
@@ -1081,12 +1152,22 @@ async function main(data) {
         hint: buildImprovementHint(save, run, data),
         challengeUrl: buildChallengeUrl(baseUrl, run),
         relicAwarded: Boolean(summary.relicAwarded),
+        onDoubleCoins: canDouble
+          ? async () => {
+              const adRes = await ui.showAdWithUi?.('double_coins', { save, run });
+              if (!adRes?.rewarded) return 0;
+              save.coins = (Number(save.coins) || 0) + summary.coinsEarned;
+              writeSave(save);
+              return summary.coinsEarned;
+            }
+          : null,
       });
     }, 900);
   }
 
   window.__game = {
     camera, // exposed for debugging/tests
+    startWeekly: () => startRun('weekly'),
     syncSettings: (next) => {
       if (activeRun?.world && next && typeof next === 'object') {
         activeRun.world.settings = { ...next };
