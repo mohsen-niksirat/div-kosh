@@ -6,6 +6,8 @@
   "available": [
     "menu",
     "battle-base",
+    "battle-intensity",
+    "boss",
     "victory",
     "defeat"
   ]
