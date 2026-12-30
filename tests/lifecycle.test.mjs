@@ -607,6 +607,8 @@ await test('main.js calls commitRunResult synchronously before setTimeout and ui
   const timerIdx = mainSrc.indexOf('resultTimer = setTimeout(');
   assert.ok(commitIdx > 0, 'main.js calls commitRunResult(');
   assert.ok(timerIdx > commitIdx, 'commitRunResult runs synchronously before resultTimer');
+  assert.ok(mainSrc.includes('if (returnToMenu && hasProgress)'), 'main.js banks collected coins/score/kills when returning to menu');
+  assert.ok(mainSrc.includes('run.world.won = false;'), 'mid-run exit marks run as not won');
   assert.ok(!uiSrc.includes('recordRun('), 'ui.js must not call recordRun');
   assert.ok(!uiSrc.includes('applyQuestRun('), 'ui.js must not call applyQuestRun');
   assert.ok(!uiSrc.includes('applyRunToStreak('), 'ui.js must not call applyRunToStreak');

@@ -173,7 +173,7 @@ await test('chests.json, minibosses spawn at schedule, and chest pickups stay ex
   const chestRaw = readFileSync(new URL('../web/data/chests.json', import.meta.url), 'utf8');
   assert.ok(!chestRaw.includes('\u2014'), 'chests.json has zero em dashes');
   const data = loadData();
-  assert.deepEqual(data.chests.minibossTimes, [120, 240, 360, 480], 'miniboss schedule');
+  assert.deepEqual(data.chests.minibossTimes, [120, 220, 420, 510], 'miniboss schedule');
 
   const w = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 33 });
   w.time = 121;
@@ -249,6 +249,11 @@ await test('rollChestReward respects luck, minCount, evolution priority, maxLeve
   w.hero.passives.damage = 1;
   w.pendingChests = 1;
   w.pendingChestQueue = [{ minCount: 3 }];
+  // Before 200s chests must NOT offer evolutions; at >=200s evolution goes in slot 0.
+  w.time = 120;
+  const earlyReward = chestMod.rollChestReward(w, data, { minCount: 3 });
+  assert.ok(earlyReward.items.every((it) => it.type !== 'evolution' && it.type !== 'union'), 'no evolution before 200s');
+  w.time = 300;
   const reward = chestMod.rollChestReward(w, data, { minCount: 3 });
   assert.ok([3, 5].includes(reward.count), `expected 3 or 5 tier, got ${reward.count}`);
   assert.equal(reward.items[0].type, 'evolution', 'eligible evolution placed in slot 0');

@@ -37,28 +37,44 @@ export function updateEnemies(world, dt, data) {
     const d = Math.hypot(dx, dy) || 1;
 
     const baseSpeed = e.speed;
+    e.aliveTime = (e.aliveTime || 0) + dt;
+    // Final boss enrage/summon phase after 60s alive.
+    const enrageAfter = Number(data?.chests?.finalBossEnrageSec) || 60;
+    if (e.boss && e.finalBoss && !e.enraged && e.aliveTime >= enrageAfter) {
+      e.enraged = true;
+      e.speed = baseSpeed * 1.25;
+      emit(world, 'bossEnrage', { name: e.def.name });
+    }
+    if (e.enraged && e.boss) {
+      e.speed = baseSpeed * 1.25;
+    }
     if (e.slowTimer > 0) {
       e.slowTimer = Math.max(0, e.slowTimer - dt);
-      e.speed = baseSpeed * 0.5;
+      e.speed *= 0.5;
     }
-    if (e.charge) updateCharger(world, e, dt, d, dx / d, dy / d, data);
+    if (e.sweep) {
+      e.x += e.sweep.vx * dt;
+      e.y += e.sweep.vy * dt;
+      e.sweep.life -= dt;
+      if (e.sweep.life <= 0) e.dead = true;
+    } else if (e.charge) updateCharger(world, e, dt, d, dx / d, dy / d, data);
     else if (e.ranged) updateRanged(world, e, dt, d, dx / d, dy / d, data);
     else if (e.exploder) updateBomber(world, e, dt, d, dx / d, dy / d, data);
     else if (e.flank) updateFlanker(world, e, dt, d);
     else moveTowards(e, h.x, h.y, e.speed, dt);
     e.speed = baseSpeed;
 
-    // Keep every enemy outside the 4 sandstone pillars and inside the arena rim.
-    resolveWorldBounds(e, e.r);
+    // Keep every enemy outside the 4 sandstone pillars and inside the arena rim (sweeps cross freely).
+    if (!e.sweep) resolveWorldBounds(e, e.r);
 
-    // Boss summons + shockwave (phase-2 <50% HP accelerates boss timers by 35%)
-    const phaseDt = e.boss && e.hp > 0 && e.hp < e.maxHp * 0.5 ? dt * 1.35 : dt;
+    // Boss summons + shockwave (phase-2 <50% HP accelerates by 35%, finalBoss enrage by 60%)
+    const phaseDt = e.enraged ? dt * 1.6 : e.boss && e.hp > 0 && e.hp < e.maxHp * 0.5 ? dt * 1.35 : dt;
     if (e.summon) {
       e.summon.timer -= phaseDt;
       if (e.summon.timer <= 0) {
         e.summon.timer = e.summon.cooldown;
         const def = data.enemies[e.summon.enemy];
-        const cap = (waveFor(world.waves, world.time).cfg?.maxEnemies ?? 100) + 4;
+        const cap = (waveFor(world.waves, world.time).cfg?.maxEnemies ?? 140) + 4;
         const slots = Math.max(0, cap - world.enemies.length);
         const count = Math.min(e.summon.count, slots);
         for (let i = 0; i < count; i++) {
@@ -73,9 +89,9 @@ export function updateEnemies(world, dt, data) {
     }
     if (e.shockwave) updateShockwave(world, e, phaseDt, data);
 
-    // contact damage
+    // contact damage (uses scaled e.damage locked at spawn)
     if (!e.exploder && d < e.r + h.r && e.charge?.state !== 'windup') {
-      hurtHero(world, e.def.damage, data, e.x, e.y, e.def?.name);
+      hurtHero(world, e.damage ?? e.def.damage, data, e.x, e.y, e.def?.name);
     }
   }
   world.enemies = world.enemies.filter((e) => !e.dead);
@@ -184,7 +200,7 @@ function updateCharger(world, e, dt, d, nx, ny, data) {
     e.x += c.vx * dt;
     e.y += c.vy * dt;
     if (d < e.r + world.hero.r + 4) {
-      hurtHero(world, e.def.damage * 1.5, data, e.x, e.y, e.def?.name);
+      hurtHero(world, (e.damage ?? e.def.damage) * 1.5, data, e.x, e.y, e.def?.name);
       c.state = 'idle';
       c.timer = c.cooldown;
     }

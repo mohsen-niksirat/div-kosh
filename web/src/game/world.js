@@ -13,7 +13,9 @@ export const PILLARS = Object.freeze([
   Object.freeze({ x: Math.cos((7 * Math.PI) / 4) * INNER_PILLAR_DIST, y: Math.sin((7 * Math.PI) / 4) * INNER_PILLAR_DIST, r: PILLAR_RADIUS }),
 ]);
 
+export const HARD_ENEMY_CAP = 140; // Stage 1 density ceiling
 export const MAX_PICKUPS = 160; // cap XP gems by merging into the nearest orb
+export const MAX_PARTICLES = 240; // strict particle cap for smooth 140-enemy peak density
 export const MAX_DECALS = 220; // persistent ground/wall scar ring buffer
 export const MAX_CORPSES = 24; // flung lethal body pool
 export const MAX_DEBRIS = 40; // tumbling splinters/chips before settling into decals
@@ -116,7 +118,9 @@ export function addFirePool(world, x, y, r = 30, dmg = 10, life = 2.0, evolved =
 export function addSparks(world, x, y, dirAngle, count = 6, color = '#fde68a', spread = 0.9, speed = 175) {
   const rnd = world.rng || Math.random;
   const list = (world.particles ||= []);
-  for (let i = 0; i < count; i++) {
+  const room = Math.max(0, MAX_PARTICLES - list.length);
+  const n = Math.min(count, room);
+  for (let i = 0; i < n; i++) {
     const a = dirAngle + (rnd() - 0.5) * spread * 2;
     const s = speed * (0.45 + rnd() * 0.75);
     list.push({
@@ -394,7 +398,12 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     bossKills: 0,
     bossesSpawned: [],
     spawnTimer: 0,
+    refillTimer: 0,
     waveIdx: 0,
+    firstEvoTime: null,
+    activeWarnings: [],
+    eventWarned: {},
+    eventTriggered: {},
     pendingLevelUps: 0,
     pendingChests: 0,
     pendingChestQueue: [],
@@ -480,17 +489,49 @@ export function heroMods(world, data) {
   };
 }
 
+export function stageTierOf(world) {
+  const t = Number(world?.stage?.tier);
+  if (Number.isFinite(t) && t >= 0) return Math.floor(t);
+  return 0;
+}
+
 /** Spawn just outside the visible area, around the hero's current position. */
-export function spawnAtEdge(world, def, rng = world.rng || Math.random, radius = 650) {
+export function spawnAtEdge(world, def, rng = world.rng || Math.random, radius = 560) {
   const a = rng() * TAU;
   return spawnEnemy(world, def, world.hero.x + Math.cos(a) * radius, world.hero.y + Math.sin(a) * radius);
 }
 
-export function spawnEnemy(world, def, x, y) {
+export function spawnEnemy(world, def, x, y, opts = null) {
   const curse = Number(world.modifiers?.curse) || 0;
   const loop = Number(world.endlessLoop) || 0;
-  const hpScale = (1 + 0.1 * curse) * (1 + 0.35 * loop);
+  const minute = Math.max(0, (Number(world.time) || 0) / 60);
+  const tier = stageTierOf(world);
+  const isEliteOrBoss = Boolean(def.boss || def.miniboss);
+  const heroLv = Math.max(1, Number(world.hero?.level) || 1);
+  // Stage 1 HP scaling (locked at spawn):
+  // normal = base * (1 + 0.16*min + tier*0.35), elites/bosses also * (0.6 + 0.09*playerLevel)
+  const levelScale = isEliteOrBoss ? (0.6 + 0.09 * heroLv) : 1;
+  const hpScale = (1 + 0.16 * minute + tier * 0.35) * levelScale * (1 + 0.1 * curse) * (1 + 0.35 * loop);
+
+  // Stage 1 speed scaling: 0.82x hero early -> 0.95x min 6 -> fast types up to 1.02x late.
+  const heroBaseSpd = Math.max(60, Number(world.hero?.speed) || 120);
+  const curveRatio = 0.82 + 0.13 * Math.min(1, minute / 6);
+  const archFactor = Math.max(0.72, Math.min(1.08, (Number(def.speed) || 70) / 70));
+  const speedCap = def.flank || (Number(def.speed) || 0) >= 100 ? 1.02 : 0.95;
+  const scaledTargetSpd = Math.min(heroBaseSpd * speedCap, heroBaseSpd * curveRatio * archFactor);
+  const baseSpd = def.boss ? Number(def.speed) || 60 : Math.max(Number(def.speed) || 50, scaledTargetSpd);
   const speedScale = (1 + 0.1 * curse) * (world.modifiers?.hyper ? 1.2 : 1) * (1 + 0.05 * loop);
+
+  // Stage 1 contact damage scaling (6-10 early -> 14-22 late, anchored to 100 HP baseline
+  // with a steeper late curve so Run 1 learns early and faces real lethality at 6-8 min).
+  const prog = Math.pow(Math.min(1, minute / 9), 1.35);
+  const baseFrac = 0.05 + 0.09 * prog;
+  const dmgArch = Math.max(1.0, Math.min(1.55, (Number(def.damage) || 5) / 5));
+  const rawDmg = def.boss
+    ? (Number(def.damage) || 16) * (1 + 0.08 * tier)
+    : Math.max(Number(def.damage) || 1, 100 * baseFrac * dmgArch);
+  const contactDmg = Math.max(1, Math.round(rawDmg * (1 + 0.08 * curse)));
+
   const e = {
     id: def.id,
     def,
@@ -499,7 +540,14 @@ export function spawnEnemy(world, def, x, y) {
     r: def.radius,
     hp: def.hp * hpScale,
     maxHp: def.hp * hpScale,
-    speed: def.speed * speedScale,
+    speed: baseSpd * speedScale,
+    damage: contactDmg,
+    kbHits: 0,
+    lastKbAt: -99,
+    aliveTime: 0,
+    finalBoss: Boolean(opts?.finalBoss),
+    enraged: false,
+    sweep: opts?.sweep ? { ...opts.sweep } : null,
     flash: 0,
     kbx: 0,
     kby: 0,
@@ -725,7 +773,17 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
   }
 
   if (knockback) {
-    const scaled = Math.min(340, knockback * massScaleFor(e) * (blocked ? 0.55 : 1));
+    // Stage 1 knockback resistance & repeated-hit decay (prevents permanent safe bubble).
+    const minute = Math.max(0, (Number(world.time) || 0) / 60);
+    const kbResist = e.boss || e.miniboss ? 0.7 : Math.min(0.4, (minute / 5) * 0.4);
+    if (world.time - (e.lastKbAt ?? -99) > 2.2) e.kbHits = 0;
+    const repeatDecay = Math.max(0.15, 1 / (1 + 0.35 * (e.kbHits || 0)));
+    e.kbHits = (e.kbHits || 0) + 1;
+    e.lastKbAt = world.time;
+    const scaled = Math.min(
+      340,
+      knockback * massScaleFor(e) * (1 - kbResist) * repeatDecay * (blocked ? 0.55 : 1)
+    );
     e.kbx = e.kbx * 0.35 + hx * scaled;
     e.kby = e.kby * 0.35 + hy * scaled;
   }
@@ -841,9 +899,12 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
 
 export function burst(world, x, y, color, count = 8, speed = 160) {
   const rnd = world.rng || Math.random;
-  for (let i = 0; i < count; i++) {
+  const list = (world.particles ||= []);
+  const room = Math.max(0, MAX_PARTICLES - list.length);
+  const n = Math.min(count, room);
+  for (let i = 0; i < n; i++) {
     const a = rnd() * TAU;
     const s = speed * (0.4 + rnd() * 0.6);
-    world.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35 + rnd() * 0.35, t: 0, color, r: 1.5 + rnd() * 2.5 });
+    list.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35 + rnd() * 0.35, t: 0, color, r: 1.5 + rnd() * 2.5 });
   }
 }

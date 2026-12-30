@@ -69,8 +69,13 @@
           </div>
           <div class="music-volume-row">
             <label for="music-volume" class="music-volume-label">حجم موسیقی</label>
-            <input type="range" id="music-volume" class="music-volume-slider" min="0" max="100" step="5" value="60" />
-            <span id="music-volume-val" class="music-volume-val">۶۰٪</span>
+            <input type="range" id="music-volume" class="music-volume-slider" min="0" max="100" step="5" value="35" />
+            <span id="music-volume-val" class="music-volume-val">۳۵٪</span>
+          </div>
+          <div class="music-volume-row">
+            <label for="sfx-volume" class="music-volume-label">حجم صداها</label>
+            <input type="range" id="sfx-volume" class="music-volume-slider" min="0" max="100" step="5" value="90" />
+            <span id="sfx-volume-val" class="music-volume-val">۹۰٪</span>
           </div>
         </div>
 
@@ -226,11 +231,29 @@
           <h2 id="pause-title">توقف بازی</h2>
           <p class="pause-sub">نبرد متوقف شده است</p>
           <div id="pause-arcana" class="pause-arcana" hidden></div>
+          <div class="pause-settings" role="group" aria-label="تنظیمات سریع">
+            <div class="pause-toggles">
+              <button type="button" id="btn-pause-sfx" class="btn small" aria-pressed="true">صدا</button>
+              <button type="button" id="btn-pause-music" class="btn small" aria-pressed="true">موسیقی</button>
+              <button type="button" id="btn-pause-verse" class="btn small" aria-pressed="true">کارت شعر</button>
+            </div>
+            <div class="music-volume-row">
+              <label for="pause-music-volume" class="music-volume-label">حجم موسیقی</label>
+              <input type="range" id="pause-music-volume" class="music-volume-slider" min="0" max="100" step="5" value="35" />
+              <span id="pause-music-volume-val" class="music-volume-val">۳۵٪</span>
+            </div>
+            <div class="music-volume-row">
+              <label for="pause-sfx-volume" class="music-volume-label">حجم صداها</label>
+              <input type="range" id="pause-sfx-volume" class="music-volume-slider" min="0" max="100" step="5" value="90" />
+              <span id="pause-sfx-volume-val" class="music-volume-val">۹۰٪</span>
+            </div>
+          </div>
           <div class="pause-actions">
             <button type="button" id="btn-resume" class="btn primary big">ادامه</button>
             <button type="button" id="btn-pause-restart" class="btn big">شروع دوباره</button>
             <button type="button" id="btn-postfx" class="btn secondary" aria-pressed="true">جلوه‌های نوری: روشن</button>
             <button type="button" id="btn-pause-home" class="btn big">بازگشت به خانه</button>
+            <p class="pause-home-note">سکه و امتیاز جمع‌شده ذخیره می‌شود</p>
           </div>
         </div>
       </div>

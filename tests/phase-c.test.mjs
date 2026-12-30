@@ -266,6 +266,7 @@ await test('Limit Break grows maxed weapons and chests prioritize eligible Union
   addWeapon(wc, 'spear', data.weapons.spear);
   wc.hero.weapons[0].level = 5;
   wc.hero.weapons[1].level = 5;
+  wc.time = 300;
   wc.pendingChests = 1;
   wc.pendingChestQueue = [{ minCount: 3 }];
   const reward = rollChestReward(wc, data, { minCount: 3 });

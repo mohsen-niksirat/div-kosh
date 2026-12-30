@@ -1,5 +1,6 @@
 {
   "id": "damavand",
+  "tier": 0,
   "name": "خوان ۱: دژ سپید",
   "desc": "بازالت دماوند، دیو سپید و اکوان دیو",
   "obstacleKind": "pillar",

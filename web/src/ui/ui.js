@@ -107,6 +107,7 @@ export function createUI({
   onChangeModifiers = null,
   onPlay,
   onSoundToggle,
+  onSfxVolume = null,
   onMusicToggle = null,
   onMusicVolume = null,
   onPauseToggle,
@@ -383,25 +384,30 @@ export function createUI({
   }
 
   function updateSoundButton() {
-    const btn = $('btn-sound');
-    if (!btn) return;
-    btn.innerHTML = `${soundSvg(save.sound)}<span>${save.sound ? 'صدا' : 'بی‌صدا'}</span>`;
-    btn.setAttribute('aria-pressed', save.sound ? 'true' : 'false');
-    btn.setAttribute('aria-label', save.sound ? 'قطع صدا' : 'روشن کردن صدا');
+    const html = `${soundSvg(save.sound)}<span>${save.sound ? 'صدا' : 'بی‌صدا'}</span>`;
+    for (const id of ['btn-sound', 'btn-pause-sfx']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.innerHTML = html;
+      btn.setAttribute('aria-pressed', save.sound ? 'true' : 'false');
+      btn.setAttribute('aria-label', save.sound ? 'قطع صدا' : 'روشن کردن صدا');
+    }
   }
 
   function updateVerseCardsButton() {
-    const btn = $('btn-verse-cards');
-    if (!btn) return;
     const on = save?.settings?.verseCards !== false;
-    btn.textContent = 'کارت شعر';
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    btn.setAttribute('aria-label', on ? 'خاموش کردن کارت شعر' : 'روشن کردن کارت شعر');
+    for (const id of ['btn-verse-cards', 'btn-pause-verse']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.textContent = 'کارت شعر';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.setAttribute('aria-label', on ? 'خاموش کردن کارت شعر' : 'روشن کردن کارت شعر');
+    }
   }
 
   function ensureSettings() {
     if (!save.settings || typeof save.settings !== 'object' || Array.isArray(save.settings)) {
-      save.settings = { verseCards: true, music: true, musicVolume: 0.6 };
+      save.settings = { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9 };
     }
     return save.settings;
   }
@@ -411,18 +417,35 @@ export function createUI({
     const on = s.music !== false;
     const vol = typeof s.musicVolume === 'number' && Number.isFinite(s.musicVolume)
       ? Math.max(0, Math.min(1, s.musicVolume))
-      : 0.6;
+      : 0.35;
     const pct = Math.round(vol * 100);
-    const btn = $('btn-music');
-    if (btn) {
+    for (const id of ['btn-music', 'btn-pause-music']) {
+      const btn = $(id);
+      if (!btn) continue;
       btn.textContent = 'موسیقی';
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       btn.setAttribute('aria-label', on ? 'خاموش کردن موسیقی' : 'روشن کردن موسیقی');
     }
-    const slider = $('music-volume');
-    if (slider) slider.value = String(pct);
-    const valEl = $('music-volume-val');
-    if (valEl) valEl.textContent = `${fmt(pct)}٪`;
+    for (const id of ['music-volume', 'pause-music-volume']) {
+      const slider = $(id);
+      if (slider) slider.value = String(pct);
+    }
+    for (const id of ['music-volume-val', 'pause-music-volume-val']) {
+      const valEl = $(id);
+      if (valEl) valEl.textContent = `${fmt(pct)}٪`;
+    }
+    const sfxVol = typeof s.sfxVolume === 'number' && Number.isFinite(s.sfxVolume)
+      ? Math.max(0, Math.min(1, s.sfxVolume))
+      : 0.9;
+    const sfxPct = Math.round(sfxVol * 100);
+    for (const id of ['sfx-volume', 'pause-sfx-volume']) {
+      const slider = $(id);
+      if (slider) slider.value = String(sfxPct);
+    }
+    for (const id of ['sfx-volume-val', 'pause-sfx-volume-val']) {
+      const valEl = $(id);
+      if (valEl) valEl.textContent = `${fmt(sfxPct)}٪`;
+    }
   }
 
   function hideBossHud() {
@@ -1861,7 +1884,12 @@ export function createUI({
         $('modal-chest')?.classList?.contains('active') ||
         $('modal-arcana')?.classList?.contains('active'))
     ) return;
-    if (isPaused) renderPauseArcana(activeArcana);
+    if (isPaused) {
+      updateSoundButton();
+      updateVerseCardsButton();
+      updateMusicControls();
+      renderPauseArcana(activeArcana);
+    }
     const wasOpen = !el.hidden;
     el.hidden = !isPaused;
     el.classList.toggle('hidden', !isPaused);
@@ -1940,6 +1968,10 @@ export function createUI({
     }
     const resSub = $('res-sub');
     if (resSub) {
+      const stageLabel = world.stage?.name || data?.stages?.[world.stage?.id]?.name || 'دژ سپید';
+      const evoText = Number.isFinite(world.firstEvoTime) ? `نخستین تکامل: ${clock(world.firstEvoTime)}` : 'بدون تکامل';
+      subParts.push(`${heroName()} · ${stageLabel}`);
+      subParts.push(`سطح ${fmt(world.hero?.level || 1)} · ${evoText}`);
       resSub.textContent = subParts.join(' · ');
       if (opts.relicAwarded) {
         resSub.innerHTML = `${resSub.textContent}<span class="res-relic">یادگار پهلوان <bdi dir="ltr">+۱</bdi> دریافت شد</span>`;
@@ -2090,50 +2122,58 @@ export function createUI({
         setPostFxState(typeof next === 'boolean' ? next : !postfxOn);
       });
     }
-    const soundBtn = $('btn-sound');
-    if (soundBtn) {
-      soundBtn.onclick = () => {
-        save.sound = !save.sound;
-        writeSave(save);
-        updateSoundButton();
-        onSoundToggle?.(save.sound);
-      };
+    const toggleSound = () => {
+      save.sound = !save.sound;
+      writeSave(save);
       updateSoundButton();
-    }
-    const verseBtn = $('btn-verse-cards');
-    if (verseBtn) {
-      verseBtn.onclick = () => {
-        const s = ensureSettings();
-        s.verseCards = !(s.verseCards !== false);
-        writeSave(save);
-        updateVerseCardsButton();
-      };
+      onSoundToggle?.(save.sound);
+    };
+    const toggleVerse = () => {
+      const s = ensureSettings();
+      s.verseCards = !(s.verseCards !== false);
+      writeSave(save);
       updateVerseCardsButton();
-    }
-    const musicBtn = $('btn-music');
-    if (musicBtn) {
-      musicBtn.onclick = () => {
+    };
+    const toggleMusic = () => {
+      const s = ensureSettings();
+      s.music = !(s.music !== false);
+      writeSave(save);
+      updateMusicControls();
+      onMusicToggle?.(s.music);
+    };
+    const bindRange = (id, key, fallback, cb) => {
+      const slider = $(id);
+      if (!slider) return;
+      const apply = () => {
         const s = ensureSettings();
-        s.music = !(s.music !== false);
+        const raw = Number(slider.value);
+        const vol = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw / 100)) : fallback;
+        s[key] = vol;
         writeSave(save);
         updateMusicControls();
-        onMusicToggle?.(s.music);
+        cb?.(vol);
       };
+      slider.addEventListener('input', apply);
+      slider.addEventListener('change', apply);
+    };
+    for (const id of ['btn-sound', 'btn-pause-sfx']) {
+      const el = $(id);
+      if (el) el.onclick = toggleSound;
     }
-    const musicSlider = $('music-volume');
-    if (musicSlider) {
-      const applyVol = () => {
-        const s = ensureSettings();
-        const raw = Number(musicSlider.value);
-        const vol = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw / 100)) : 0.6;
-        s.musicVolume = vol;
-        writeSave(save);
-        updateMusicControls();
-        onMusicVolume?.(vol);
-      };
-      musicSlider.addEventListener('input', applyVol);
-      musicSlider.addEventListener('change', applyVol);
+    for (const id of ['btn-verse-cards', 'btn-pause-verse']) {
+      const el = $(id);
+      if (el) el.onclick = toggleVerse;
     }
+    for (const id of ['btn-music', 'btn-pause-music']) {
+      const el = $(id);
+      if (el) el.onclick = toggleMusic;
+    }
+    bindRange('music-volume', 'musicVolume', 0.35, onMusicVolume);
+    bindRange('pause-music-volume', 'musicVolume', 0.35, onMusicVolume);
+    bindRange('sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
+    bindRange('pause-sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
+    updateSoundButton();
+    updateVerseCardsButton();
     updateMusicControls();
     onTap($('hud-fury'), () => window.__game?.activateSpecial?.(), { cooldownMs: 250 });
     // Home tablist clicks + RTL keyboard navigation (ArrowLeft moves visually left = next tab)

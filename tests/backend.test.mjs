@@ -50,10 +50,20 @@ const enc = starsPayloadEncode({ item: 'golden_hands', tgId: 42, nonce: 'abc123'
 assert.deepEqual(starsPayloadDecode(enc), { item: 'golden_hands', tgId: 42, nonce: 'abc123' });
 ok(starsPayloadDecode('bad:payload') === null && starsPayloadDecode('a:b:c') === null, 'starsPayloadDecode rejects malformed payloads');
 
+// Mirrors the currently deployed/local tgcloud/endpoints/runEnd.js wave snapshot.
 const FULL_WAVES = {
   bosses: [{ time: 300 }, { time: 600 }],
   summon: { start: 600, cooldown: 14, count: 4 },
-  minutes: j('../web/data/waves.json').minutes,
+  minutes: [
+    { t: 0, spawnEvery: 1.15, maxEnemies: 30 },
+    { t: 45, spawnEvery: 0.85, maxEnemies: 55 },
+    { t: 120, spawnEvery: 0.74, maxEnemies: 75 },
+    { t: 180, spawnEvery: 0.68, maxEnemies: 80 },
+    { t: 240, spawnEvery: 0.63, maxEnemies: 90 },
+    { t: 330, spawnEvery: 0.6, maxEnemies: 100 },
+    { t: 420, spawnEvery: 0.57, maxEnemies: 100 },
+    { t: 510, spawnEvery: 0.54, maxEnemies: 100 },
+  ],
 };
 const cap300 = maxPlausibleKills({ seconds: 300, waves: FULL_WAVES });
 const cap10 = maxPlausibleKills({ seconds: 10, waves: FULL_WAVES });

@@ -95,11 +95,11 @@ await test('arcana.json defines all 8 valid Shahnameh Arcana cards with zero em 
   }
 });
 
-// 2. arcana.js roll/apply + ARCANA_TIMES [0, 240, 480] gating
+// 2. arcana.js roll/apply + ARCANA_TIMES [0, 220, 420] gating & 3->4->4 choice counts
 await test('arcana.js rolls 3 unique unowned cards and queues pendingArcana only when arcanaEnabled is true', async () => {
   const data = loadData();
   const mod = await import('../web/src/game/arcana.js');
-  assert.deepEqual(mod.ARCANA_TIMES, [0, 240, 480]);
+  assert.deepEqual(mod.ARCANA_TIMES, [0, 220, 420]);
 
   const wOff = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 101 });
   stepWorld(wOff, 0.016, data, { active: false, keys: null });
@@ -108,8 +108,9 @@ await test('arcana.js rolls 3 unique unowned cards and queues pendingArcana only
   const w = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 102, arcanaEnabled: true });
   stepWorld(w, 0.016, data, { active: false, keys: null });
   assert.equal(w.pendingArcana, 1, 't=0 queues first Arcana');
+  assert.equal(mod.arcanaChoiceCount(w), 3, 'start Arcana offers 1 of 3');
 
-  const roll1 = mod.rollArcanaChoices(w, data, 3);
+  const roll1 = mod.rollArcanaChoices(w, data, mod.arcanaChoiceCount(w));
   assert.equal(roll1.length, 3);
   assert.equal(new Set(roll1.map((c) => c.id)).size, 3, '3 unique cards');
   assert.equal(mod.applyArcana(w, roll1[0].id), true);
@@ -117,15 +118,17 @@ await test('arcana.js rolls 3 unique unowned cards and queues pendingArcana only
   assert.ok(w.events.some((ev) => ev.type === 'arcana'), 'emits arcana event');
   assert.equal(mod.applyArcana(w, roll1[0].id), false, 'duplicate apply rejected');
 
-  const roll2 = mod.rollArcanaChoices(w, data, 3);
+  assert.equal(mod.arcanaChoiceCount(w), 4, 'mid/late Arcana offers 1 of 4');
+  const roll2 = mod.rollArcanaChoices(w, data, mod.arcanaChoiceCount(w));
+  assert.equal(roll2.length, 4);
   assert.ok(!roll2.some((c) => c.id === roll1[0].id), 'owned card excluded from future rolls');
 
-  w.time = 239.95;
+  w.time = 219.95;
   stepWorld(w, 0.1, data, { active: false, keys: null });
-  assert.equal(w.pendingArcana, 1, 't=240 queues second Arcana (after first applied)');
-  w.time = 479.95;
+  assert.equal(w.pendingArcana, 1, 't=220 queues second Arcana (after first applied)');
+  w.time = 419.95;
   stepWorld(w, 0.1, data, { active: false, keys: null });
-  assert.equal(w.pendingArcana, 2, 't=480 queues third Arcana');
+  assert.equal(w.pendingArcana, 2, 't=420 queues third Arcana');
 });
 
 // 3. All 8 Arcana effects work deterministically
@@ -179,7 +182,7 @@ await test('all 8 Arcana cards apply real deterministic gameplay effects', async
   const xBefore = slowTarget.x;
   updateEnemies(w4, 0.5, data);
   const movedSlow = Math.hypot(slowTarget.x - xBefore, slowTarget.y);
-  assert.ok(movedSlow < data.enemies.div_heavy.speed * 0.5 * 0.75, `enemy movement slowed (${movedSlow})`);
+  assert.ok(movedSlow < slowTarget.speed * 0.5 * 0.75, `enemy movement slowed (${movedSlow})`);
 
   // kherad_bozorgmehr: rollChoices returns 4 choices
   const w5 = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 5, arcanaEnabled: true });
@@ -237,8 +240,10 @@ await test('modifiers scale simulation accurately, sanitize in save.js, and stay
     modifiers: { hyper: true, hurry: false, endless: false, curse: 0 },
   });
   assert.ok(Math.abs(heroMods(wh, data).speed - 1.25) < 1e-6, 'hyper boosts hero speed 1.25x');
+  const wBase = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 31 });
+  const eBase = spawnEnemy(wBase, data.enemies.div_light, 100, 0);
   const eh = spawnEnemy(wh, data.enemies.div_light, 100, 0);
-  assert.ok(Math.abs(eh.speed - data.enemies.div_light.speed * 1.2) < 1e-6, 'hyper boosts enemy speed 1.2x');
+  assert.ok(Math.abs(eh.speed - eBase.speed * 1.2) < 1e-6, 'hyper boosts enemy speed 1.2x');
   killEnemy(wh, eh, data);
   assert.equal(wh.coins, 2, 'hyper boosts kill coin reward 1.5x rounded (1 -> 2)');
 
@@ -265,9 +270,10 @@ await test('modifiers scale simulation accurately, sanitize in save.js, and stay
     seed: 33,
     modifiers: { hyper: false, hurry: false, endless: false, curse: 5 },
   });
+  const ecBase = spawnEnemy(wBase, data.enemies.div_heavy, 100, 0);
   const ec = spawnEnemy(wc, data.enemies.div_heavy, 100, 0);
   assert.ok(Math.abs(ec.maxHp - data.enemies.div_heavy.hp * 1.5) < 0.01, 'curse 5 scales enemy HP +50%');
-  assert.ok(Math.abs(ec.speed - data.enemies.div_heavy.speed * 1.5) < 0.01, 'curse 5 scales enemy speed +50%');
+  assert.ok(Math.abs(ec.speed - ecBase.speed * 1.5) < 0.01, 'curse 5 scales enemy speed +50%');
   gainXp(wc, 10, data);
   const spentXp = data.upgrades.xpToLevel.slice(0, wc.hero.level - 1).reduce((a, b) => a + b, 0);
   const totalXp = spentXp + wc.hero.xp;

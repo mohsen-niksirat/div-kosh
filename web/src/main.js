@@ -7,7 +7,7 @@ import { stepWorld, rollChoices, applyChoice, rerollChoices } from './game/step.
 import { rollChestReward, applyChestReward } from './game/chests.js';
 import { activateFury, activateCharge, activateShield, activateFirewalk, activateSimorghCall, activateBorderArrow, activateKavehBanner, activateRooyinBody, activateMoonGaze, activateBattleLeap, activateDoubleVolley, activateLionRush } from './game/hero.js';
 import { isHeroUnlocked as checkHeroUnlocked, isStageUnlocked as checkStageUnlocked } from './game/achievements.js';
-import { rollArcanaChoices, applyArcana, emptyModifiers, normalizeModifiers } from './game/arcana.js';
+import { rollArcanaChoices, applyArcana, arcanaChoiceCount, emptyModifiers, normalizeModifiers } from './game/arcana.js';
 import { createRenderer } from './render/canvas.js';
 import { createPostFX } from './render/postfx.js';
 import { createCamera, updateCamera } from './render/camera.js';
@@ -266,7 +266,13 @@ async function main(data) {
     const run = activeRun;
     activeRun = null;
     if (run) {
-      if (!run.ended) run.abandoned = true;
+      const hasProgress =
+        !run.ended &&
+        !run.abandoned &&
+        run.world &&
+        ((Number(run.world.coins) || 0) > 0 ||
+          (Number(run.world.kills) || 0) > 0 ||
+          (Number(run.world.score) || 0) > 0);
       run.paused = false;
       run.levelingUp = false;
       run.chestOpen = false;
@@ -275,6 +281,40 @@ async function main(data) {
       run.pauseAfterLevelUp = false;
       run.loop?.stop?.();
       run.loop = null;
+      if (returnToMenu && hasProgress) {
+        run.world.won = false;
+        const summary = commitRunResult(save, run, data);
+        if (summary) {
+          lastEndedRunId = run.id;
+          const token = run.token;
+          run.token = null;
+          if (tgAvailable && token) {
+            tg.runEnd({
+              token,
+              seconds: Math.floor(run.world.time),
+              kills: run.world.kills,
+              bossKills: run.world.bossKills,
+              score: summary.score,
+              mode: run.mode,
+            })
+              .then((res) => {
+                if (
+                  res?.ok &&
+                  Number.isFinite(res.coins) &&
+                  canRefreshHomeAfterRunEnd(
+                    { activeRun, lastEndedRunId, currentScreen: nav.current() },
+                    run
+                  )
+                ) {
+                  ui.renderHome();
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      } else if (!run.ended) {
+        run.abandoned = true;
+      }
     }
     clearStageBackdrop(run);
     pointer.reset?.();
@@ -367,6 +407,8 @@ async function main(data) {
 
   initAudio();
   sfx.setMuted?.(!audioOn);
+  sfx.setVolume?.(save.settings?.sfxVolume ?? 0.9);
+  sfx.setAmbientEnabled?.(!(Array.isArray(data.music?.available) && data.music.available.length > 0));
   sfx.setInGame?.(false);
   sfx.setPaused?.(false);
   const music = createMusicEngine({
@@ -467,6 +509,9 @@ async function main(data) {
     onSoundToggle: (on) => {
       audioOn = on;
       sfx.setMuted?.(!on);
+    },
+    onSfxVolume: (vol) => {
+      sfx.setVolume?.(vol);
     },
     onMusicToggle: (on) => {
       music.setEnabled(on);
@@ -695,7 +740,7 @@ async function main(data) {
                   run.arcanaOpen = true;
                   run.levelingUp = false;
                   run.chestOpen = false;
-                  const arcCards = rollArcanaChoices(run.world, data, 3);
+                  const arcCards = rollArcanaChoices(run.world, data, arcanaChoiceCount(run.world));
                   if (!arcCards.length || typeof ui.chooseArcana !== 'function') {
                     run.world.pendingArcana = 0;
                     continue;
@@ -794,6 +839,15 @@ async function main(data) {
             const bossVerse = selectBossVerse(bossId, data.verses, save.settings);
             if (bossVerse) showBossBanner(bossVerse, { title: ev.name, bossId, durationMs: 2500 });
             if (audioOn) sfx.bossWarn?.();
+          } else if (ev.type === 'ringWarning' || ev.type === 'swarmWarning') {
+            ui.showBossWarning?.(ev.type === 'ringWarning' ? 'حلقه‌ی محاصره‌ی دیوها!' : 'موج خطی دیوها!', true);
+            if (audioOn) sfx.bossWarn?.();
+          } else if (ev.type === 'ringSpawn' || ev.type === 'swarmSpawn') {
+            ui.showBossWarning?.('', false);
+            shockAtWorld(run.world.hero.x, run.world.hero.y, 0.85);
+          } else if (ev.type === 'bossEnrage') {
+            ui.showBossWarning?.(`${ev.name || 'باس'} به خشم آمد!`, true);
+            if (audioOn) sfx.boss?.();
           } else if (ev.type === 'bossSpawn') {
             ui.showBossWarning?.('', false);
             const boss = run.world.enemies.find((e) => e.boss && e.def?.name === ev.name);

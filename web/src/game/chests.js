@@ -67,8 +67,10 @@ export function rollChestReward(world, data, opts = {}) {
   const items = [];
   const evos = evolutionList(data);
 
-  // Slot 0: prioritize eligible cross-weapon Union first, then single evolution.
-  const uReady = eligibleUnions(world, data);
+  // Slot 0: prioritize Union/Evolution ONLY at or after evolutionMinTime (default 200s).
+  const evoMinTime = Number(data?.chests?.evolutionMinTime ?? 200);
+  const allowEvo = opts.forceEvolution === true || (Number(world.time) || 0) >= evoMinTime;
+  const uReady = allowEvo ? eligibleUnions(world, data) : [];
   if (uReady.length) {
     const u = uReady[0];
     items.push({ type: 'union', id: u.id, name: u.name, desc: u.desc, sources: u.sources });
@@ -77,7 +79,7 @@ export function rollChestReward(world, data, opts = {}) {
       vWeaponLv.delete(s);
       vConsumed.add(s);
     }
-  } else {
+  } else if (allowEvo) {
     for (const evo of evos) {
       const wDef = data?.weapons?.[evo.weapon];
       if (!wDef || !vWeaponLv.has(evo.weapon) || vEvolved.has(evo.weapon)) continue;
@@ -170,6 +172,7 @@ export function applyChestReward(world, reward, data) {
           h.shieldFront = Math.max(h.shieldFront || 0, Number(w.evo.frontReduce));
         }
         burst(world, h.x, h.y, '#f5c15d', 24, 230);
+        if (world.firstEvoTime === null || world.firstEvoTime === undefined) world.firstEvoTime = world.time;
         emit(world, 'evolution', { id: evo.id, weaponId: evo.weapon, name: evo.name });
       }
     } else if (item.type === 'weapon') {

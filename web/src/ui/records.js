@@ -117,18 +117,22 @@ function bestsRow(pb) {
     .join('')}</div>`;
 }
 
-function localTable(history) {
+function localTable(history, data = null) {
   if (!history.length) {
     return '<p class="rec-empty">هنوز دستی ثبت نشده. اولین نبرد را شروع کن!</p>';
   }
+  const heroLabel = (id) => data?.heroes?.[id]?.name || id || 'رستم';
+  const stageLabel = (id) => (data?.stages?.[id]?.name || id || 'دژ سپید').replace(/^خوان\s*[۰-۹\d]+:\s*/, '');
   const rows = history
     .map((r, i) => {
       const result = r.won
         ? '<span class="rec-win">پیروزی</span>'
         : '<span class="rec-loss">شکست</span>';
+      const evo = Number.isFinite(r.firstEvoTime) ? clock(r.firstEvoTime) : '-';
+      const meta = `${escapeHtml(heroLabel(r.heroId))} · ${escapeHtml(stageLabel(r.stageId))} · س${fa(r.level || 1)} · طلا ${fa(r.coins || 0)} · تکامل ${evo}`;
       return `<tr>
         <td class="rec-rank">${fa(i + 1)}</td>
-        <td class="rec-score">${fa(r.score)}</td>
+        <td class="rec-score">${fa(r.score)}<small style="display:block;font-size:10px;font-weight:400;white-space:normal;line-height:1.35;color:var(--muted,#b8ad9b)">${meta}</small></td>
         <td>${fa(r.kills)}</td>
         <td>${clock(r.time)}</td>
         <td>${result}</td>
@@ -140,7 +144,7 @@ function localTable(history) {
       ? `<p class="rec-more">${fa(HISTORY_LIMIT)} دست برتر</p>`
       : '';
   return `<table class="rec-table" dir="rtl"><thead><tr>
-      <th>#</th><th>امتیاز</th><th>کشتار</th><th>زمان</th><th>نتیجه</th>
+      <th>#</th><th>امتیاز و جزئیات</th><th>کشتار</th><th>زمان</th><th>نتیجه</th>
     </tr></thead><tbody>${rows}</tbody></table>${extra}`;
 }
 
@@ -186,7 +190,7 @@ export function renderRecords(save, mountEl, data = null, opts = {}) {
   const hasOnline = Boolean(opts?.tgAvailable && typeof opts?.onLoadLeaderboard === 'function');
 
   if (!hasOnline) {
-    mountEl.innerHTML = `<div class="rec-wrap"><h3 class="rec-title">تاریخچه‌ی دست‌ها (محلی)</h3>${bestsRow(pb)}${localTable(history)}</div>`;
+    mountEl.innerHTML = `<div class="rec-wrap"><h3 class="rec-title">تاریخچه‌ی دست‌ها (محلی)</h3>${bestsRow(pb)}${localTable(history, data)}</div>`;
     mountEl._recName = weaponNames(data);
     return;
   }
@@ -211,7 +215,7 @@ export function renderRecords(save, mountEl, data = null, opts = {}) {
       btn.addEventListener('click', () => {
         const next = btn.getAttribute('data-rec-scope');
         if (next === 'local') {
-          drawScope('local', bestsRow(pb) + localTable(history));
+          drawScope('local', bestsRow(pb) + localTable(history, data));
         } else {
           loadOnline(next);
         }
@@ -234,7 +238,7 @@ export function renderRecords(save, mountEl, data = null, opts = {}) {
     }
   };
 
-  if (scope === 'local') drawScope('local', bestsRow(pb) + localTable(history));
+  if (scope === 'local') drawScope('local', bestsRow(pb) + localTable(history, data));
   else loadOnline(scope);
   mountEl._recName = weaponNames(data);
 }

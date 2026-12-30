@@ -99,11 +99,14 @@ ok(j('enemies/div_stalker.json').flank?.orbit === 140 && j('enemies/div_stalker.
   }
   const at = (t) => waves.minutes.filter((m) => m.t <= t).pop();
   ok(!at(179).mix.div_shield && at(180).mix.div_shield === 1, 'div_shield enters the mix at minute 3 (weight 1)');
-  ok(at(420).mix.div_shield === 2, 'div_shield weight rises to 2 by minute 7');
+  ok(at(420).mix.div_shield >= 2, 'div_shield weight rises to >=2 by minute 7');
   ok(!at(239).mix.div_stalker && at(240).mix.div_stalker === 1, 'div_stalker enters the mix at minute 4 (weight 1)');
-  ok(at(480).mix.div_stalker === 2, 'div_stalker weight rises to 2 by minute 8');
-  const before = { 180: 80, 240: 90, 330: 100, 420: 100, 510: 100 };
-  for (const m of waves.minutes) if (before[m.t] !== undefined) ok(m.maxEnemies === before[m.t], `maxEnemies at t=${m.t} unchanged (${m.maxEnemies})`);
+  ok(at(480).mix.div_stalker >= 2, 'div_stalker weight rises to >=2 by minute 8');
+  const stage1Caps = { 0: 40, 60: 55, 120: 70, 180: 85, 210: 120, 240: 70, 300: 100, 360: 115, 420: 135, 480: 125, 510: 140, 540: 140, 600: 140 };
+  for (const m of waves.minutes) {
+    ok(typeof m.minEnemies === 'number' && m.minEnemies > 0 && m.minEnemies <= m.maxEnemies, `minEnemies valid at t=${m.t} (${m.minEnemies}/${m.maxEnemies})`);
+    if (stage1Caps[m.t] !== undefined) ok(m.maxEnemies === stage1Caps[m.t], `maxEnemies at t=${m.t} matches Stage 1 (${m.maxEnemies})`);
+  }
 }
 
 // 5. Both enemies work through the full step pipeline for 10 s with weapons

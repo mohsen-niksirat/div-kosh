@@ -125,23 +125,27 @@ test('musicMix handles screens, elapsed threshold, hysteresis, and boss ducking 
   }
 });
 
-test('save.js sanitizes settings.music and settings.musicVolume losslessly', () => {
+test('save.js sanitizes settings.music, musicVolume, and sfxVolume losslessly', () => {
   const defaults = migrateSave({ coins: 40 });
   assert.equal(defaults.settings.music, true);
-  assert.equal(defaults.settings.musicVolume, 0.6);
+  assert.equal(defaults.settings.musicVolume, 0.35);
+  assert.equal(defaults.settings.sfxVolume, 0.9);
   assert.equal(defaults.settings.verseCards, true);
 
-  assert.equal(migrateSave({ settings: { music: false, musicVolume: 0.35 } }).settings.music, false);
-  assert.equal(migrateSave({ settings: { music: false, musicVolume: 0.35 } }).settings.musicVolume, 0.35);
+  assert.equal(migrateSave({ settings: { music: false, musicVolume: 0.25, sfxVolume: 0.7 } }).settings.music, false);
+  assert.equal(migrateSave({ settings: { music: false, musicVolume: 0.25, sfxVolume: 0.7 } }).settings.musicVolume, 0.25);
+  assert.equal(migrateSave({ settings: { music: false, musicVolume: 0.25, sfxVolume: 0.7 } }).settings.sfxVolume, 0.7);
 
   assert.equal(migrateSave({ settings: { music: 'yes', musicVolume: -1 } }).settings.music, true);
   assert.equal(migrateSave({ settings: { musicVolume: -1 } }).settings.musicVolume, 0);
   assert.equal(migrateSave({ settings: { musicVolume: 2.5 } }).settings.musicVolume, 1);
-  assert.equal(migrateSave({ settings: { musicVolume: 'loud' } }).settings.musicVolume, 0.6);
-  assert.equal(migrateSave({ settings: { musicVolume: null } }).settings.musicVolume, 0.6);
-  assert.equal(migrateSave({ settings: { musicVolume: NaN } }).settings.musicVolume, 0.6);
-  assert.equal(sanitizeMusicVolume(Infinity), 0.6);
-  assert.equal(sanitizeMusicVolume(''), 0.6);
+  assert.equal(migrateSave({ settings: { musicVolume: 'loud' } }).settings.musicVolume, 0.35);
+  assert.equal(migrateSave({ settings: { musicVolume: null } }).settings.musicVolume, 0.35);
+  assert.equal(migrateSave({ settings: { musicVolume: NaN } }).settings.musicVolume, 0.35);
+  assert.equal(migrateSave({ settings: { sfxVolume: 'bad' } }).settings.sfxVolume, 0.9);
+  assert.equal(migrateSave({ settings: { sfxVolume: 3 } }).settings.sfxVolume, 1);
+  assert.equal(sanitizeMusicVolume(Infinity), 0.35);
+  assert.equal(sanitizeMusicVolume(''), 0.35);
 });
 
 await test('createMusicEngine guards single source per layer across hide/show and falls back silently', async () => {

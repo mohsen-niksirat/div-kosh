@@ -1,6 +1,13 @@
 // Pure DOM-free Shahnameh Arcana (متون شاهنامه) and stage modifiers (Phase E).
 
-export const ARCANA_TIMES = Object.freeze([0, 240, 480]);
+export const ARCANA_TIMES = Object.freeze([0, 220, 420]);
+export const MAX_ARCANA = 3;
+
+export function arcanaChoiceCount(world) {
+  const owned = Array.isArray(world?.arcana) ? world.arcana.length : 0;
+  if (owned >= MAX_ARCANA) return 0;
+  return owned === 0 ? 3 : 4;
+}
 
 export function emptyModifiers() {
   return { hyper: false, hurry: false, endless: false, curse: 0 };
@@ -37,7 +44,7 @@ export function rollArcanaChoices(world, data, count = 3) {
 export function applyArcana(world, id) {
   if (!world || typeof id !== 'string' || !id) return false;
   const list = (world.arcana ||= []);
-  if (list.includes(id)) return false;
+  if (list.length >= MAX_ARCANA || list.includes(id)) return false;
   list.push(id);
   if ((world.pendingArcana || 0) > 0) world.pendingArcana--;
   (world.events ||= []).push({ type: 'arcana', id });

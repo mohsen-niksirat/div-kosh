@@ -322,6 +322,36 @@ export function createRenderer(canvas) {
     if (world.bossWarning) {
       drawBossSummonRing(ctx, world.bossWarning, world.time);
     }
+    // Forced-movement event telegraphs (encircling ring / linear swarm wave)
+    if (Array.isArray(world.activeWarnings) && world.activeWarnings.length) {
+      for (const warn of world.activeWarnings) {
+        const pulse = 0.55 + 0.4 * Math.sin(world.time * 14);
+        ctx.save();
+        if (warn.type === 'ring') {
+          ctx.strokeStyle = `rgba(217, 72, 72, ${0.45 + 0.4 * pulse})`;
+          ctx.lineWidth = 4;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          ctx.arc(world.hero.x, world.hero.y, warn.radius || 310, 0, TAU);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (warn.type === 'swarm') {
+          ctx.fillStyle = `rgba(217, 72, 72, ${0.08 + 0.08 * pulse})`;
+          ctx.fillRect(world.hero.x - 560, world.hero.y - 260, 1120, 520);
+          ctx.strokeStyle = `rgba(245, 193, 93, ${0.5 + 0.4 * pulse})`;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([16, 12]);
+          ctx.beginPath();
+          ctx.moveTo(world.hero.x - 540, world.hero.y - 260);
+          ctx.lineTo(world.hero.x + 540, world.hero.y - 260);
+          ctx.moveTo(world.hero.x - 540, world.hero.y + 260);
+          ctx.lineTo(world.hero.x + 540, world.hero.y + 260);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+    }
 
     // Elevated floating pickups with floor shadow + crisp ink outlines
     drawPickups(ctx, world.pickups || [], world.time);

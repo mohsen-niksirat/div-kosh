@@ -7,7 +7,7 @@ import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
 import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, ARENA_RADIUS, resolveWorldBounds } from './world.js';
-import { ARCANA_TIMES, hasArcana } from './arcana.js';
+import { ARCANA_TIMES, MAX_ARCANA, hasArcana } from './arcana.js';
 
 export { ARENA_RADIUS };
 
@@ -39,12 +39,13 @@ export function stepWorld(world, dt, data, input) {
 
   world.time += dt * (world.modifiers?.hurry ? 2 : 1);
 
-  // Arcana milestone triggers (0s, 240s, 480s) only when enabled for this run.
+  // Arcana milestone triggers (0s, 220s, 420s; max 3 per run) only when enabled.
   if (world.arcanaEnabled) {
     world.arcanaMarks ||= {};
+    const ownedCount = Array.isArray(world.arcana) ? world.arcana.length : 0;
     for (let i = 0; i < ARCANA_TIMES.length; i++) {
       const at = ARCANA_TIMES[i];
-      if (world.time >= at && !world.arcanaMarks[at]) {
+      if (world.time >= at && !world.arcanaMarks[at] && ownedCount + (world.pendingArcana || 0) < MAX_ARCANA) {
         world.arcanaMarks[at] = true;
         world.pendingArcana = (world.pendingArcana || 0) + 1;
       }
@@ -195,6 +196,7 @@ export function applyUnion(world, u, data) {
     h.shieldFront = Math.max(h.shieldFront || 0, Number(u.frontReduce));
   }
   burst(world, h.x, h.y, '#f5c15d', 28, 240);
+  if (world.firstEvoTime === null || world.firstEvoTime === undefined) world.firstEvoTime = world.time;
   emit(world, 'evolution', { id: u.id, weaponId: u.id, name: u.name, union: true });
   return true;
 }
@@ -390,6 +392,7 @@ export function applyChoice(world, choice, data) {
         h.shieldFront = Math.max(h.shieldFront || 0, Number(w.evo.frontReduce));
       }
       burst(world, h.x, h.y, '#f5c15d', 24, 230);
+      if (world.firstEvoTime === null || world.firstEvoTime === undefined) world.firstEvoTime = world.time;
       emit(world, 'evolution', { id: evo.id, weaponId: evo.weapon, name: evo.name });
     }
   } else if (choice.type === 'weapon') {

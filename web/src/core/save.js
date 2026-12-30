@@ -47,11 +47,17 @@ function sanitizeSettings(raw) {
   const musicVolume =
     typeof rawVol === 'number' && Number.isFinite(rawVol)
       ? Math.max(0, Math.min(1, rawVol))
-      : 0.6;
+      : 0.35;
+  const rawSfxVol = src.sfxVolume;
+  const sfxVolume =
+    typeof rawSfxVol === 'number' && Number.isFinite(rawSfxVol)
+      ? Math.max(0, Math.min(1, rawSfxVol))
+      : 0.9;
   return {
     verseCards: typeof src.verseCards === 'boolean' ? src.verseCards : true,
     music: typeof src.music === 'boolean' ? src.music : true,
     musicVolume,
+    sfxVolume,
   };
 }
 
@@ -136,7 +142,7 @@ const DEFAULT_SAVE = {
   relics: {},
   modifiers: emptyModifiers(),
   seenStages: [],
-  settings: { verseCards: true, music: true, musicVolume: 0.6 },
+  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9 },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -145,6 +151,7 @@ export function makeRun(world, coinsEarned = 0) {
   const weapons = (world.hero?.weapons || [])
     .filter((w) => w && typeof w.id === 'string')
     .map((w) => ({ id: w.id, level: Math.max(1, Math.floor(Number(w.level) || 1)) }));
+  const rawEvo = world.firstEvoTime;
   return {
     ts: Date.now(),
     score: Math.floor(Number(world.score) || 0),
@@ -152,6 +159,10 @@ export function makeRun(world, coinsEarned = 0) {
     time: Math.max(0, Number(world.time) || 0),
     won: Boolean(world.won),
     coins: Math.max(0, Math.floor(Number(coinsEarned) || 0)),
+    level: Math.max(1, Math.floor(Number(world.hero?.level) || 1)),
+    firstEvoTime: Number.isFinite(rawEvo) && rawEvo >= 0 ? Number(rawEvo) : null,
+    heroId: typeof world.hero?.id === 'string' ? world.hero.id : 'rostam',
+    stageId: typeof world.stage?.id === 'string' ? world.stage.id : 'damavand',
     weapons,
   };
 }
@@ -177,6 +188,10 @@ export function sortRuns(history) {
       time: Math.max(0, Number(r.time) || 0),
       won: Boolean(r.won),
       coins: Math.max(0, Math.floor(Number(r.coins) || 0)),
+      level: Math.max(1, Math.floor(Number(r.level) || 1)),
+      firstEvoTime: Number.isFinite(r.firstEvoTime) && r.firstEvoTime >= 0 ? Number(r.firstEvoTime) : null,
+      heroId: typeof r.heroId === 'string' && r.heroId ? r.heroId : 'rostam',
+      stageId: typeof r.stageId === 'string' && r.stageId ? r.stageId : 'damavand',
       weapons: Array.isArray(r.weapons) ? r.weapons : [],
     }))
     .sort(compareRuns);

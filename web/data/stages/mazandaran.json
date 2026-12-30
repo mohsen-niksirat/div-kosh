@@ -1,5 +1,6 @@
 {
   "id": "mazandaran",
+  "tier": 1,
   "name": "خوان ۲: جنگل مازندران",
   "desc": "جنگل تاریک، دیو جنگل، عنکبوت سیاه و ارژنگ دیو",
   "obstacleKind": "tree",
@@ -12,18 +13,29 @@
     "mist": "rgba(46,160,107,0.08)"
   },
   "duration": 600,
+  "hardCap": 140,
   "bosses": [
     { "time": 300, "boss": "kolah_khod" },
     { "time": 600, "boss": "arzhang_div" }
   ],
+  "events": [
+    { "type": "ring", "time": 210, "count": 28, "radius": 310, "warn": 1.8 },
+    { "type": "swarm", "time": 300, "count": 24, "warn": 1.8 },
+    { "type": "ring", "time": 510, "count": 32, "radius": 320, "warn": 1.8 }
+  ],
   "minutes": [
-    { "t": 0, "spawnEvery": 1.15, "maxEnemies": 32, "mix": { "div_light": 3, "div_forest": 1 } },
-    { "t": 45, "spawnEvery": 0.9, "maxEnemies": 55, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 1 } },
-    { "t": 120, "spawnEvery": 0.78, "maxEnemies": 75, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 2, "div_bomber": 1 } },
-    { "t": 180, "spawnEvery": 0.7, "maxEnemies": 85, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 2, "div_heavy": 1, "div_archer": 1 } },
-    { "t": 240, "spawnEvery": 0.64, "maxEnemies": 90, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 1, "div_archer": 1, "div_bomber": 1 } },
-    { "t": 330, "spawnEvery": 0.6, "maxEnemies": 100, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 2, "div_archer": 1, "div_bomber": 1 } },
-    { "t": 420, "spawnEvery": 0.56, "maxEnemies": 100, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 2, "div_archer": 2, "div_bomber": 1 } },
-    { "t": 510, "spawnEvery": 0.53, "maxEnemies": 100, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 3, "div_heavy": 2, "div_archer": 2, "div_bomber": 2 } }
+    { "t": 0, "minEnemies": 18, "spawnEvery": 0.9, "maxEnemies": 40, "mix": { "div_light": 3, "div_forest": 1 } },
+    { "t": 60, "minEnemies": 28, "spawnEvery": 0.7, "maxEnemies": 55, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 1 } },
+    { "t": 120, "minEnemies": 40, "spawnEvery": 0.55, "maxEnemies": 70, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 2, "div_bomber": 1 } },
+    { "t": 180, "minEnemies": 55, "spawnEvery": 0.4, "maxEnemies": 85, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 2, "div_heavy": 1, "div_shield": 1 } },
+    { "t": 210, "minEnemies": 85, "spawnEvery": 0.22, "maxEnemies": 120, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 2, "div_shield": 2 } },
+    { "t": 240, "minEnemies": 40, "spawnEvery": 0.5, "maxEnemies": 70, "mix": { "div_light": 3, "div_forest": 2, "spider_black": 2, "div_heavy": 1, "div_archer": 1 } },
+    { "t": 300, "minEnemies": 65, "spawnEvery": 0.35, "maxEnemies": 100, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 2, "div_shield": 2, "div_stalker": 1 } },
+    { "t": 360, "minEnemies": 80, "spawnEvery": 0.28, "maxEnemies": 115, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 2, "div_heavy": 2, "div_shield": 2, "div_stalker": 2 } },
+    { "t": 420, "minEnemies": 105, "spawnEvery": 0.18, "maxEnemies": 135, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 3, "div_heavy": 2, "div_shield": 2, "div_stalker": 2 } },
+    { "t": 480, "minEnemies": 90, "spawnEvery": 0.22, "maxEnemies": 125, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 3, "div_heavy": 2, "div_shield": 3, "div_archer": 1 } },
+    { "t": 510, "minEnemies": 120, "spawnEvery": 0.15, "maxEnemies": 140, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 3, "div_heavy": 2, "div_shield": 3, "div_stalker": 3 } },
+    { "t": 540, "minEnemies": 110, "spawnEvery": 0.18, "maxEnemies": 140, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 3, "div_heavy": 2, "div_shield": 3, "div_stalker": 3 } },
+    { "t": 600, "minEnemies": 60, "spawnEvery": 0.3, "maxEnemies": 140, "mix": { "div_light": 3, "div_forest": 3, "spider_black": 3, "div_heavy": 2, "div_shield": 3, "div_stalker": 3 } }
   ]
 }

@@ -20,7 +20,7 @@ export const MUSIC_CONFIG = Object.freeze({
   intensityEnemiesOff: 25,
   bossIntensityDuck: 0.25,
   bossBaseDuck: 0.65,
-  defaultVolume: 0.6,
+  defaultVolume: 0.35,
   bpm: 100,
   dastgah: 'Shur',
   meter: '6/8',
