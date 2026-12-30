@@ -962,6 +962,17 @@ async function main(data) {
               shockAtWorld(run.world.hero.x, run.world.hero.y, 0.6);
             }
             if (audioOn) sfx.evolution?.();
+          } else if (ev.type === 'propBreak') {
+            if (audioOn) sfx.propBreak?.(ev.sfx || 'clay');
+          } else if (ev.type === 'hazardWarning') {
+            ui.showBossWarning?.(`هشدار: ${ev.name}`, true);
+            if (audioOn) sfx.hazardWarn?.();
+          } else if (ev.type === 'hazardStart') {
+            ui.showBossWarning?.(ev.name, true);
+          } else if (ev.type === 'hazardEnd') {
+            ui.showBossWarning?.('', false);
+          } else if (ev.type === 'affixKill') {
+            if (audioOn) sfx.milestone?.();
           } else if (ev.type === 'landmarkDiscovered') {
             ui.showMilestone?.(`کشف: ${ev.name}`);
             if (audioOn) sfx.milestone?.();
@@ -1217,6 +1228,8 @@ async function main(data) {
         challengeUrl: buildChallengeUrl(baseUrl, run),
         relicAwarded: Boolean(summary.relicAwarded),
         landmarksFound: w.landmarksFound || 0,
+        affixKills: w.affixKills || 0,
+        propBreaks: w.propBreaks || 0,
         weaponDamage: hasWorldRelic(save, 'jam_jam') || hasWorldRelic(w, 'jam_jam') ? (w.weaponDamage || {}) : null,
         onDoubleCoins: canDouble
           ? async () => {

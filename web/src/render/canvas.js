@@ -339,9 +339,12 @@ export function createRenderer(canvas) {
     drawArenaGround(ctx, camera, viewW, viewH, world.stage, Boolean(world._hasStageBackdrop), Boolean(world.bounded));
     if (!world.bounded) drawChunkProps(ctx, camera, viewW, viewH, world.stage, world.seed || 0);
     drawDecals(ctx, world.decals || [], inView);
+    drawHazardWorld(ctx, world, world.time, inView);
     drawFirePools(ctx, world.firePools || [], world.time, inView);
+    drawEnemyFirePools(ctx, world.enemyFirePools || [], world.time, inView);
     drawKavehBanner(ctx, world.hero.kavehBanner, world.time);
     drawCorpses(ctx, world.corpses || [], inView);
+    drawDestructibles(ctx, world.destructibles || [], world.time, inView);
     if (world.bounded) drawArenaEdge(ctx, world.time, world.stage);
 
     // Pre-spawn boss summoning telegraph (shamseh rune ring at saved spawn point)
@@ -567,6 +570,7 @@ export function createRenderer(canvas) {
 
     // Screen-space atmospheric miniature vignette
     drawVignette(ctx, w, h, !!world.hero.fury?.active, world.time);
+    drawHazardOverlay(ctx, world, w, h, world.time);
 
     // Off-screen boss / pre-spawn warning directional arrows
     if (world.bossWarning) {
@@ -2026,6 +2030,228 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawDestructibles(ctx, list, time, inView) {
+    if (!Array.isArray(list) || !list.length) return;
+    const INK = '#0d0b10';
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || p.broken || !inView(p.x, p.y, 24)) continue;
+      drawShadow(p.x, p.y + 8, p.r * 1.15, p.r * 0.45, 0.62);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      if (p.kind === 'clay_jar' || p.kind === 'desert_amphora') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, p.r * 0.78, p.r * 0.92, 0, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = p.accent;
+        ctx.fillRect(-p.r * 0.36, -p.r * 0.95, p.r * 0.72, 4.5);
+        ctx.strokeRect(-p.r * 0.36, -p.r * 0.95, p.r * 0.72, 4.5);
+        ctx.fillStyle = 'rgba(255,244,214,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(-3, -2, 2.2, 4.5, 0.2, 0, TAU);
+        ctx.fill();
+      } else if (p.kind === 'wood_crate') {
+        const s = p.r * 1.55;
+        ctx.fillStyle = p.color;
+        roundRectPath(ctx, -s * 0.5, -s * 0.5, s, s, 2.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.42, -s * 0.42); ctx.lineTo(s * 0.42, s * 0.42);
+        ctx.moveTo(-s * 0.42, 0); ctx.lineTo(s * 0.42, 0);
+        ctx.stroke();
+      } else if (p.kind === 'dry_trunk') {
+        ctx.fillStyle = p.color;
+        roundRectPath(ctx, -p.r * 0.72, -p.r * 0.78, p.r * 1.44, p.r * 1.56, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#9c7853';
+        ctx.beginPath();
+        ctx.ellipse(0, -p.r * 0.65, p.r * 0.62, p.r * 0.32, 0, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      } else if (p.kind === 'ice_crystal') {
+        const glint = 0.8 + 0.2 * Math.sin(time * 4 + i);
+        ctx.globalAlpha = glint;
+        ctx.fillStyle = p.color;
+        ctx.strokeStyle = p.accent;
+        ctx.beginPath();
+        ctx.moveTo(0, -p.r * 1.15);
+        ctx.lineTo(p.r * 0.75, -p.r * 0.15);
+        ctx.lineTo(p.r * 0.55, p.r * 0.82);
+        ctx.lineTo(-p.r * 0.55, p.r * 0.82);
+        ctx.lineTo(-p.r * 0.75, -p.r * 0.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // lava_rock
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(-p.r * 0.85, p.r * 0.55);
+        ctx.lineTo(-p.r * 0.55, -p.r * 0.7);
+        ctx.lineTo(p.r * 0.2, -p.r * 0.88);
+        ctx.lineTo(p.r * 0.88, -p.r * 0.1);
+        ctx.lineTo(p.r * 0.65, p.r * 0.65);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, -3); ctx.lineTo(2, 1); ctx.lineTo(5, 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawEnemyFirePools(ctx, pools, time, inView) {
+    if (!Array.isArray(pools) || !pools.length) return;
+    ctx.save();
+    for (let i = 0; i < pools.length; i++) {
+      const p = pools[i];
+      if (!p || p.life <= 0 || !inView(p.x, p.y, p.r || 24)) continue;
+      const fade = clamp01(p.life / Math.max(0.2, p.maxLife || 2.2));
+      ctx.globalAlpha = fade * 0.42;
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (0.9 + 0.1 * Math.sin(time * 8 + i)), 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = fade * 0.7;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 0.72, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawHazardWorld(ctx, world, time, inView) {
+    const hz = world?.hazard;
+    if (!hz) return;
+    if (hz.kind === 'ice_patch' && Array.isArray(hz.patches)) {
+      const warn = hz.phase === 'warning';
+      for (let i = 0; i < hz.patches.length; i++) {
+        const p = hz.patches[i];
+        if (!inView(p.x, p.y, p.r + 16)) continue;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.globalAlpha = warn ? 0.14 + 0.1 * Math.sin(time * 10) : 0.28;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = warn ? 0.45 : 0.65;
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2;
+        ctx.setLineDash(warn ? [10, 8] : []);
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // subtle specular ice cracks
+        ctx.beginPath();
+        ctx.moveTo(-p.r * 0.45, -p.r * 0.2); ctx.lineTo(0, 0); ctx.lineTo(p.r * 0.4, -p.r * 0.35);
+        ctx.moveTo(0, 0); ctx.lineTo(-p.r * 0.18, p.r * 0.45);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (hz.kind === 'lava_fissure' && Array.isArray(hz.fissures)) {
+      const active = hz.phase === 'active';
+      const pulse = 0.5 + 0.5 * Math.sin(time * (active ? 22 : 11));
+      for (let i = 0; i < hz.fissures.length; i++) {
+        const f = hz.fissures[i];
+        if (!inView(f.x, f.y, f.r + 20)) continue;
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.globalAlpha = active ? 0.55 : 0.2 + 0.25 * pulse;
+        ctx.fillStyle = active ? '#fb923c' : '#dc2626';
+        ctx.beginPath();
+        ctx.arc(0, 0, f.r, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 0.92;
+        ctx.strokeStyle = active ? '#fef08a' : '#fb923c';
+        ctx.lineWidth = active ? 3.5 : 2.2;
+        ctx.setLineDash(active ? [] : [8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, f.r, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // glowing jagged crack lines
+        ctx.strokeStyle = active ? '#fff7ed' : '#facc15';
+        ctx.lineWidth = active ? 3 : 2;
+        ctx.beginPath();
+        ctx.moveTo(-f.r * 0.65, -f.r * 0.18);
+        ctx.lineTo(-f.r * 0.15, f.r * 0.12);
+        ctx.lineTo(f.r * 0.22, -f.r * 0.2);
+        ctx.lineTo(f.r * 0.65, f.r * 0.25);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawHazardOverlay(ctx, world, vw, vh, time) {
+    const hz = world?.hazard;
+    if (!hz) return;
+    if (hz.kind === 'fog' && hz.phase === 'active') {
+      if (typeof ctx.createRadialGradient === 'function') {
+        const g = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.22, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.68);
+        g.addColorStop(0, 'rgba(190,220,205,0.06)');
+        g.addColorStop(1, 'rgba(28,48,40,0.68)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, vw, vh);
+      }
+    } else if (hz.kind === 'sandstorm') {
+      const active = hz.phase === 'active';
+      const ang = Math.atan2(hz.dirY, hz.dirX);
+      if (active) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(217, 155, 78, 0.14)';
+        ctx.fillRect(0, 0, vw, vh);
+        ctx.strokeStyle = 'rgba(245, 208, 138, 0.36)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 16; i++) {
+          const sx = (((i * 97 + time * hz.dirX * 260) % vw) + vw) % vw;
+          const sy = (((i * 73 + time * hz.dirY * 260) % vh) + vh) % vh;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + hz.dirX * 32, sy + hz.dirY * 32);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // Wind direction arrow placed cleanly below the warning banner so nothing overlaps.
+      ctx.save();
+      ctx.translate(vw * 0.5, 152);
+      ctx.fillStyle = 'rgba(13,11,16,0.78)';
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(ang);
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10, 0); ctx.lineTo(9, 0);
+      ctx.moveTo(3, -6); ctx.lineTo(10, 0); ctx.lineTo(3, 6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawEdgeArrow(ctx, sx, sy, vw, vh, color, time) {
     const margin = 34;
     if (sx >= margin && sx <= vw - margin && sy >= margin && sy <= vh - margin) return;
@@ -2242,6 +2468,17 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2;
     const r = e.r;
+    if (Array.isArray(e.affixes) && e.affixes.length) {
+      // Compact colored foot ring for affixed elites (lightweight, high readability).
+      ctx.save();
+      ctx.strokeStyle = e.affixColor || '#facc15';
+      ctx.globalAlpha = 0.82;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.72, r + 9, (r + 9) * 0.48, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
     const drawnH = drawEnemyBody(ctx, e, hero, time, r, fill, stroke, spRec);
     if (e.exploder?.fuse >= 0) {
       const k = 1 - e.exploder.fuse / 0.6;
@@ -2282,6 +2519,23 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
     ctx.restore();
+    if (Array.isArray(e.affixes) && e.affixes.length && e.affixLabel) {
+      const badgeY = drawnH > 0 ? pos.y + r * 0.84 - drawnH - 8 : pos.y - r - 18;
+      ctx.save();
+      ctx.font = 'bold 10.5px "Vazirmatn", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const tw = ctx.measureText ? ctx.measureText(e.affixLabel).width : e.affixLabel.length * 6;
+      const pw = Math.max(36, tw + 12);
+      ctx.fillStyle = 'rgba(13,11,16,0.88)';
+      ctx.strokeStyle = e.affixColor || '#facc15';
+      ctx.lineWidth = 1.4;
+      roundRectPath(ctx, pos.x - pw * 0.5, badgeY - 11, pw, 16, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = e.affixColor || '#facc15';
+      ctx.fillText(e.affixLabel, pos.x, badgeY + 1);
+      ctx.restore();
+    }
     if (e.boss) {
       // Phase 2 (<50% HP) crimson-gold escalating rune halo & orbiting embers
       if (e.hp > 0 && e.hp < e.maxHp * 0.5) {

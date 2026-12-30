@@ -452,7 +452,7 @@ export function createUI({
 
   function ensureSettings() {
     if (!save.settings || typeof save.settings !== 'object' || Array.isArray(save.settings)) {
-      save.settings = { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, mockAds: false };
+      save.settings = { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, envHazards: true, mockAds: false };
     }
     return save.settings;
   }
@@ -464,6 +464,7 @@ export function createUI({
       ['btn-pause-shake', 'screenShake', 'لرزش صفحه'],
       ['btn-pause-lowhp', 'lowHpFx', 'هشدار خطر'],
       ['btn-pause-minimap', 'minimap', 'مینی‌مپ'],
+      ['btn-pause-hazards', 'envHazards', 'خطر محیطی'],
       ['btn-pause-mockads', 'mockAds', 'تبلیغ آزمایشی'],
     ];
     for (const [id, key, label] of specs) {
@@ -2408,10 +2409,15 @@ export function createUI({
     const lmEl = $('res-landmarks');
     if (lmEl) {
       const foundLm = Math.max(0, Math.floor(Number(opts.landmarksFound ?? world.landmarksFound) || 0));
-      lmEl.hidden = !opts.landmarksFound && foundLm === 0 && !opts.showLandmarks;
+      const affixKills = Math.max(0, Math.floor(Number(opts.affixKills ?? world.affixKills) || 0));
+      const propBreaks = Math.max(0, Math.floor(Number(opts.propBreaks ?? world.propBreaks) || 0));
+      lmEl.hidden = !opts.landmarksFound && foundLm === 0 && affixKills === 0 && propBreaks === 0 && !opts.showLandmarks;
       if (!lmEl.hidden || !isDaily) {
         lmEl.hidden = false;
-        lmEl.textContent = `نقاط مخفی کشف‌شده: ${fmt(foundLm)}`;
+        const parts = [`نقاط مخفی کشف‌شده: ${fmt(foundLm)}`];
+        if (affixKills > 0) parts.push(`الیت پیشونددار: ${fmt(affixKills)}`);
+        if (propBreaks > 0) parts.push(`اشیای شکسته: ${fmt(propBreaks)}`);
+        lmEl.textContent = parts.join(' · ');
       }
     }
     const dmgBox = $('res-weapon-dmg');
@@ -2592,7 +2598,7 @@ export function createUI({
     bindRange('pause-music-volume', 'musicVolume', 0.35, onMusicVolume);
     bindRange('sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
     bindRange('pause-sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
-    for (const [id, key] of [['btn-pause-dmgnums', 'damageNumbers'], ['btn-pause-shake', 'screenShake'], ['btn-pause-lowhp', 'lowHpFx'], ['btn-pause-minimap', 'minimap'], ['btn-pause-mockads', 'mockAds']]) {
+    for (const [id, key] of [['btn-pause-dmgnums', 'damageNumbers'], ['btn-pause-shake', 'screenShake'], ['btn-pause-lowhp', 'lowHpFx'], ['btn-pause-minimap', 'minimap'], ['btn-pause-hazards', 'envHazards'], ['btn-pause-mockads', 'mockAds']]) {
       const el = $(id);
       if (!el) continue;
       el.onclick = () => {

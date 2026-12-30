@@ -477,4 +477,27 @@ export const sfx = {
     tone(108, 0.3, { type: 'sine', gain: 0.065, slide: -50 });
     noiseBurst(0.08, { gain: 0.032, filterType: 'bandpass', freq: 950, q: 2.0, delay: 0.005 });
   },
+  propBreak(kind = 'clay') {
+    if (!allowThrottled('propBreak', 0.06)) return;
+    if (kind === 'ice') {
+      tone(vary(1680, 0.1), 0.11, { type: 'sine', gain: 0.05, slide: -280 });
+      tone(vary(2240, 0.1), 0.09, { type: 'triangle', gain: 0.035, delay: 0.018, slide: -400 });
+      noiseBurst(0.08, { gain: 0.032, filterType: 'highpass', freq: 2600, q: 1.5 });
+    } else if (kind === 'wood') {
+      tone(vary(190, 0.12), 0.1, { type: 'triangle', gain: 0.055, slide: -85 });
+      noiseBurst(0.09, { gain: 0.048, filterType: 'bandpass', freq: vary(620, 0.15), q: 1.2 });
+    } else if (kind === 'stone') {
+      tone(vary(118, 0.1), 0.14, { type: 'sine', gain: 0.062, slide: -42 });
+      noiseBurst(0.11, { gain: 0.052, filterType: 'lowpass', freq: 520, q: 1.0 });
+    } else {
+      // clay jar ceramic pop + short rattle
+      tone(vary(520, 0.1), 0.08, { type: 'triangle', gain: 0.048, slide: -240 });
+      noiseBurst(0.075, { gain: 0.045, filterType: 'bandpass', freq: vary(1350, 0.15), q: 1.8 });
+    }
+  },
+  hazardWarn() {
+    if (!allowThrottled('hazardWarn', 0.8)) return;
+    tone(196, 0.34, { type: 'triangle', gain: 0.045, slide: -28, filterFreq: 540 });
+    tone(146.83, 0.38, { type: 'sine', gain: 0.04, delay: 0.18, slide: -20 });
+  },
 };

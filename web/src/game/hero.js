@@ -43,16 +43,33 @@ export function moveHero(world, dt, data, input) {
     }
   }
 
-  if (mx || my) {
-    const fwMult = h.firewalk?.active ? h.firewalk.speedMult || 1 : 1;
-    const slowMult = h.slowTimer > 0 ? Math.max(0.25, Math.min(1, Number(h.slowMult) || 0.6)) : 1;
-    const speed = h.speed * mods.speed * mag * fwMult * slowMult;
-    h.x += mx * speed * dt;
-    h.y += my * speed * dt;
+  const fwMult = h.firewalk?.active ? h.firewalk.speedMult || 1 : 1;
+  const slowMult = h.slowTimer > 0 ? Math.max(0.25, Math.min(1, Number(h.slowMult) || 0.6)) : 1;
+  const targetSpd = h.speed * mods.speed * mag * fwMult * slowMult;
+  if (h.onIce) {
+    const tvx = mx || my ? mx * targetSpd : 0;
+    const tvy = mx || my ? my * targetSpd : 0;
+    const lerp = Math.min(1, dt * 1.9);
+    h.iceVx = (Number(h.iceVx) || 0) + (tvx - (Number(h.iceVx) || 0)) * lerp;
+    h.iceVy = (Number(h.iceVy) || 0) + (tvy - (Number(h.iceVy) || 0)) * lerp;
+    h.x += h.iceVx * dt;
+    h.y += h.iceVy * dt;
+    if (mx || my) {
+      h.moveX = mx;
+      h.moveY = my;
+    }
+    h.vel = Math.hypot(h.iceVx, h.iceVy);
+  } else if (mx || my) {
+    h.x += mx * targetSpd * dt;
+    h.y += my * targetSpd * dt;
+    h.iceVx = mx * targetSpd;
+    h.iceVy = my * targetSpd;
     h.moveX = mx;
     h.moveY = my;
-    h.vel = speed;
+    h.vel = targetSpd;
   } else {
+    h.iceVx = 0;
+    h.iceVy = 0;
     h.vel = 0;
   }
 

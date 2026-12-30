@@ -1893,6 +1893,7 @@ button:disabled { cursor: not-allowed; }
 #btn-pause-shake[aria-pressed="false"],
 #btn-pause-lowhp[aria-pressed="false"],
 #btn-pause-minimap[aria-pressed="false"],
+#btn-pause-hazards[aria-pressed="false"],
 #btn-pause-mockads[aria-pressed="false"] {
   color: var(--muted);
   border-color: var(--line);
@@ -1906,13 +1907,14 @@ button:disabled { cursor: not-allowed; }
 #btn-pause-shake[aria-pressed="true"],
 #btn-pause-lowhp[aria-pressed="true"],
 #btn-pause-minimap[aria-pressed="true"],
+#btn-pause-hazards[aria-pressed="true"],
 #btn-pause-mockads[aria-pressed="true"] {
   color: var(--accent-2);
   border-color: var(--line-gold);
   background: rgba(245, 193, 93, 0.14);
 }
 #btn-pause-mockads {
-  grid-column: 1 / -1;
+  grid-column: auto;
 }
 .pause-home-note {
   margin-top: -1px;

@@ -9,6 +9,10 @@ import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from 
 import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, heroMods, ARENA_RADIUS, MAX_WEAPONS, MAX_PASSIVES, resolveWorldBounds } from './world.js';
 import { wrapFarEntities } from './world-map.js';
 import { updateLandmarks, hasWorldRelic } from './landmarks.js';
+import { updateProps } from './props.js';
+import { updateHazards } from './hazards.js';
+import { updateAffixes } from './affixes.js';
+import { hurtHero } from './hero.js';
 import { ARCANA_TIMES, MAX_ARCANA, hasArcana } from './arcana.js';
 import { MELEE_WEAPONS } from './weekly.js';
 
@@ -86,10 +90,14 @@ export function stepWorld(world, dt, data, input) {
 
   updateWaves(world, dt, data, world.rng || Math.random);
   updateLandmarks(world, dt, data, world._saveRef || null);
+  updateHazards(world, dt, data);
+  updateAffixes(world, dt, data);
   updateEnemies(world, dt, data);
   updateWeapons(world, dt, data);
+  updateProps(world, data);
   updateBullets(world, dt, data);
   updateFirePools(world, dt, data);
+  updateEnemyFirePools(world, dt, data);
   updatePickups(world, dt, data);
   updateEffects(world, dt);
   wrapFarEntities(world, world.viewDiag || 735, world.rng || Math.random);
@@ -137,6 +145,28 @@ function updateFirePools(world, dt, data) {
         }
       }
       if (rnd() < 0.65) addEmbers(world, p.x, p.y, 2, p.evolved ? '#f5c15d' : '#f97316');
+    }
+    pools[wp++] = p;
+  }
+  pools.length = wp;
+}
+
+function updateEnemyFirePools(world, dt, data) {
+  const pools = world.enemyFirePools;
+  if (!pools || !pools.length) return;
+  const h = world.hero;
+  let wp = 0;
+  for (let i = 0; i < pools.length; i++) {
+    const p = pools[i];
+    p.life -= dt;
+    if (p.life <= 0) continue;
+    p.tick = (p.tick || 0) - dt;
+    if (p.tick <= 0) {
+      p.tick = 0.6;
+      const reach = (p.r || 22) + h.r * 0.8;
+      if ((h.x - p.x) ** 2 + (h.y - p.y) ** 2 <= reach * reach) {
+        hurtHero(world, p.dmg || 6, data, p.x, p.y, 'رد آتشین دیو');
+      }
     }
     pools[wp++] = p;
   }

@@ -4,6 +4,7 @@ import { TAU } from '../core/engine.js';
 import { killEnemy, spawnEnemy, emit, burst, resolveWorldBounds, addDecal, addDebris, addMuzzleFlash, addCameraKick } from './world.js';
 import { hurtHero } from './hero.js';
 import { waveFor } from './waves.js';
+import { isOnIcePatch } from './hazards.js';
 
 function moveTowards(e, tx, ty, speed, dt) {
   const dx = tx - e.x;
@@ -52,6 +53,9 @@ export function updateEnemies(world, dt, data) {
       e.slowTimer = Math.max(0, e.slowTimer - dt);
       e.speed *= 0.5;
     }
+    e.speed *= (world.fogEnemySlow || 1) * (e.cmdSpd || 1);
+    const prevEx = e.x;
+    const prevEy = e.y;
     if (e.sweep) {
       e.x += e.sweep.vx * dt;
       e.y += e.sweep.vy * dt;
@@ -62,6 +66,15 @@ export function updateEnemies(world, dt, data) {
     else if (e.exploder) updateBomber(world, e, dt, d, dx / d, dy / d, data);
     else if (e.flank) updateFlanker(world, e, dt, d);
     else moveTowards(e, h.x, h.y, e.speed, dt);
+    if (!e.boss && isOnIcePatch(world, prevEx, prevEy) && dt > 0) {
+      const wantVx = (e.x - prevEx) / dt;
+      const wantVy = (e.y - prevEy) / dt;
+      const lerp = Math.min(1, dt * 1.8);
+      e.iceVx = (Number(e.iceVx) || wantVx * 0.5) + (wantVx - (Number(e.iceVx) || wantVx * 0.5)) * lerp;
+      e.iceVy = (Number(e.iceVy) || wantVy * 0.5) + (wantVy - (Number(e.iceVy) || wantVy * 0.5)) * lerp;
+      e.x = prevEx + e.iceVx * dt;
+      e.y = prevEy + e.iceVy * dt;
+    }
     e.speed = baseSpeed;
 
     // Keep enemies inside optional bounded arena only; infinite mode lets them roam freely.
@@ -89,9 +102,9 @@ export function updateEnemies(world, dt, data) {
     }
     if (e.shockwave) updateShockwave(world, e, phaseDt, data);
 
-    // contact damage (uses scaled e.damage locked at spawn)
+    // contact damage (uses scaled e.damage locked at spawn + commander aura)
     if (!e.exploder && d < e.r + h.r && e.charge?.state !== 'windup') {
-      hurtHero(world, e.damage ?? e.def.damage, data, e.x, e.y, e.def?.name);
+      hurtHero(world, Math.round((e.damage ?? e.def.damage) * (e.cmdDmg || 1)), data, e.x, e.y, e.def?.name);
     }
   }
   world.enemies = world.enemies.filter((e) => !e.dead);

@@ -143,6 +143,7 @@ function sanitizeSettings(raw) {
     screenShake: typeof src.screenShake === 'boolean' ? src.screenShake : true,
     lowHpFx: typeof src.lowHpFx === 'boolean' ? src.lowHpFx : true,
     minimap: typeof src.minimap === 'boolean' ? src.minimap : true,
+    envHazards: typeof src.envHazards === 'boolean' ? src.envHazards : true,
     mockAds: typeof src.mockAds === 'boolean' ? src.mockAds : false,
   };
 }

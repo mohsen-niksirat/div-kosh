@@ -3,6 +3,7 @@
 import { TAU, makeRng } from '../core/engine.js';
 import { hasArcana, normalizeModifiers } from './arcana.js';
 import { difficultyDef, difficultyEnemyMultAt, emptyFeather } from './economy.js';
+import { rollAffixes, applyAffixesToEnemy, onAffixEliteDeath } from './affixes.js';
 
 export const ARENA_RADIUS = 720; // single source of truth for world boundary & renderer
 export const PILLAR_RADIUS = 22; // collision radius for the 4 diagonal sandstone pillars
@@ -223,10 +224,19 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     unlockedRelicsRun: [],
     weaponDamage: {},
     _activeWeaponId: null,
+    brokenProps: new Set(),
+    destructibles: [],
+    propBreaks: 0,
+    propCoins: 0,
+    hazard: null,
+    nextHazardAt: NaN,
+    fogEnemySlow: 1,
+    enemyFirePools: [],
+    affixKills: 0,
     stage: stage || null,
     difficulty: diff,
     feather: feat,
-    settings: settings && typeof settings === 'object' ? { ...settings } : { damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true },
+    settings: settings && typeof settings === 'object' ? { ...settings } : { damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, envHazards: true },
     magnetDropsTriggered: {},
     milestonesSeen: new Set(),
     defeatedBosses: [],
@@ -621,6 +631,12 @@ export function spawnEnemy(world, def, x, y, opts = null) {
       ? { orbit: def.flank.orbit, speed: def.flank.speed, state: 'circle', timer: 2, angle: Math.atan2(y - world.hero.y, x - world.hero.x) }
       : null,
   };
+  if (def.miniboss && !opts?.noAffix) {
+    const rolled = Array.isArray(opts?.affixes)
+      ? opts.affixes
+      : rollAffixes(world.time, diff.level, world.rng || Math.random);
+    if (rolled.length) applyAffixesToEnemy(e, rolled);
+  }
   world.enemies.push(e);
   if (def.boss) emit(world, 'bossSpawn', { name: def.name, x: e.x, y: e.y });
   return e;
@@ -784,7 +800,7 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
     !opts?.skipCrit &&
     hasArcana(world, 'mehr_div_sepid') &&
     (world.rng || Math.random)() < 0.18;
-  const dmg = amount * mult * heroMods(world, data).damage * (isCrit ? 1.6 : 1);
+  const dmg = amount * mult * heroMods(world, data).damage * (e.affixDmgTaken || 1) * (isCrit ? 1.6 : 1);
   if (isCrit) e.slowTimer = Math.max(e.slowTimer || 0, 1.5);
   e.hp -= dmg;
   e.flash = 0.085;
@@ -846,7 +862,7 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
     }
   }
 
-  if (knockback) {
+  if (knockback && !e.affixKbImmune) {
     // Stage 1 knockback resistance & repeated-hit decay (prevents permanent safe bubble).
     const minute = Math.max(0, (Number(world.time) || 0) / 60);
     const kbResist = e.boss || e.miniboss ? 0.7 : Math.min(0.4, (minute / 5) * 0.4);
@@ -950,6 +966,7 @@ export function killEnemy(world, e, data, hitDx = 1, hitDy = 0, weight = 1) {
     const chestR = Number(data?.chests?.chestRadius) || 12;
     addDropPickup(world, 'chest', e.x, e.y, chestMin, chestR);
   }
+  if (e.affixes?.length) onAffixEliteDeath(world, e, data, rnd);
   maybeSpawnDrop(world, e, data);
 
   const isHeavy = e.def.xp >= 4;
