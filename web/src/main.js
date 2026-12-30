@@ -662,6 +662,7 @@ async function main(data) {
       relics: runMode === 'daily' ? 0 : (save.relics?.[hero.id] || 0),
       difficulty: chosenDiff,
       feather: runMode === 'daily' ? null : (save.feathers?.[hero.id] || null),
+      settings: save.settings,
     });
     const run = createRunContext({ id: ++runSeq, mode: runMode, dailyCfg: cfg, world: w });
     run.seed = runSeed;
@@ -714,12 +715,19 @@ async function main(data) {
         stepWorld(run.world, dt, data, input());
         updateCamera(camera, run.world.hero, dt, { maxSpeed: run.world.hero.speed });
         const bossAlive = run.world.enemies.some((e) => e.boss);
+        const eventActive = Boolean(
+          Array.isArray(run.world.activeWarnings) && run.world.activeWarnings.length > 0
+        ) || (run.world.time - (run._ringIntensityUntil ?? -999) < 0);
+        const waveCfg = run.world.waves?.minutes?.[run.world.waveIdx || 0];
+        const breatherNow = Boolean(waveCfg && Number(waveCfg.minEnemies) <= 45 && run.world.time >= 235 && run.world.time < 295);
         const mix = musicMix({
           elapsedSec: run.world.time,
           enemiesAlive: run.world.enemies.length,
           bossActive: bossAlive,
           screen: bossAlive ? 'boss' : 'battle',
           prevIntensity: Boolean(run._musicIntensity),
+          eventIntensity: eventActive,
+          breather: breatherNow,
         });
         run._musicIntensity = mix.intensityActive;
         music.setState(bossAlive ? 'boss' : 'battle');
@@ -796,8 +804,11 @@ async function main(data) {
                   run.chestOpen = true;
                   const metaEntry = run.world.pendingChestQueue?.[0] || {};
                   const reward = rollChestReward(run.world, data, { minCount: metaEntry.minCount || 0 });
+                  const canSkipChest = (Number(save.chestsSeen) || 0) >= 5;
+                  save.chestsSeen = Math.min(100000, Math.floor(Number(save.chestsSeen) || 0) + 1);
+                  writeSave(save);
                   if (audioOn) sfx.chestOpen?.(reward.count);
-                  await ui.showChest?.(reward, { reducedMotion: Boolean(motionMq?.matches) });
+                  await ui.showChest?.(reward, { reducedMotion: Boolean(motionMq?.matches), canSkip: canSkipChest });
                   if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
                   applyChestReward(run.world, reward, data);
                 }
@@ -851,6 +862,19 @@ async function main(data) {
             chargingBosses.delete(e);
           }
         }
+        // Kill milestones: 100 / 500 / 1000 / 5000
+        run.world.milestonesSeen ||= new Set();
+        for (const ms of [100, 500, 1000, 5000]) {
+          if (run.world.kills >= ms && !run.world.milestonesSeen.has(ms)) {
+            run.world.milestonesSeen.add(ms);
+            ui.showMilestone?.(`${ms.toLocaleString('fa-IR')} کشته!`);
+            if (audioOn) sfx.milestone?.();
+          }
+        }
+        // Subtle danger heartbeat below 30% HP
+        if (audioOn && save.settings?.lowHpFx !== false && run.world.hero.hp > 0 && run.world.hero.hp / Math.max(1, run.world.hero.maxHp) < 0.3) {
+          sfx.heartbeat?.();
+        }
         for (const ev of run.world.events) {
           if (ev.type === 'bossWarning') {
             ui.showBossWarning?.(ev.name, true);
@@ -859,9 +883,11 @@ async function main(data) {
             if (bossVerse) showBossBanner(bossVerse, { title: ev.name, bossId, durationMs: 2500 });
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'ringWarning' || ev.type === 'swarmWarning') {
+            run._ringIntensityUntil = run.world.time + 18;
             ui.showBossWarning?.(ev.type === 'ringWarning' ? 'حلقه‌ی محاصره‌ی دیوها!' : 'موج خطی دیوها!', true);
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'ringSpawn' || ev.type === 'swarmSpawn') {
+            run._ringIntensityUntil = run.world.time + 16;
             ui.showBossWarning?.('', false);
             shockAtWorld(run.world.hero.x, run.world.hero.y, 0.5);
           } else if (ev.type === 'bossEnrage') {
@@ -871,8 +897,12 @@ async function main(data) {
             ui.showBossWarning?.('', false);
             const boss = run.world.enemies.find((e) => e.boss && e.def?.name === ev.name);
             shockAtWorld(boss ? boss.x : run.world.hero.x, boss ? boss.y : run.world.hero.y, 0.7);
-            if (audioOn) sfx.boss();
+            if (audioOn) {
+              sfx.boss();
+              sfx.bossRoar?.();
+            }
           } else if (ev.type === 'bossKill') {
+            if (save.settings?.screenShake !== false) run.world.shake = Math.max(run.world.shake || 0, 0.9);
             shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.9);
           } else if (ev.type === 'minibossSpawn') {
             shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.45);
@@ -883,6 +913,7 @@ async function main(data) {
             if (ev.boss) shockAtWorld(ev.x ?? run.world.hero.x, ev.y ?? run.world.hero.y, 0.9);
             if (audioOn) sfx.finisher?.(Boolean(ev.boss));
           } else if (ev.type === 'evolution') {
+            if (save.settings?.screenShake !== false) run.world.shake = Math.max(run.world.shake || 0, 0.5);
             shockAtWorld(run.world.hero.x, run.world.hero.y, 0.75);
             if (audioOn) sfx.evolution?.();
           } else if (ev.type === 'fury' || ev.type === 'charge' || ev.type === 'shield' || ev.type === 'firewalk' || ev.type === 'simorghCall' || ev.type === 'borderArrow' || ev.type === 'kavehBanner' || ev.type === 'rooyinBody' || ev.type === 'moonGaze' || ev.type === 'battleLeap' || ev.type === 'doubleVolley' || ev.type === 'lionRush') {
@@ -903,9 +934,9 @@ async function main(data) {
             else if (ev.type === 'magnet') sfx.magnet?.();
             else if (ev.type === 'heal') sfx.heal?.();
             else if (ev.type === 'purge') sfx.purge?.();
-            else if (ev.type === 'chest') sfx.pickup();
-            else if (ev.type === 'gold') sfx.pickup();
-            else if (ev.type === 'pickup') sfx.pickup();
+            else if (ev.type === 'chest') sfx.pickup('chest');
+            else if (ev.type === 'gold') sfx.pickup('gold');
+            else if (ev.type === 'pickup') sfx.pickup(ev.kind || 'xp');
           }
           if (ev.type === 'death' || ev.type === 'victory') {
             endRun(run);
@@ -1056,6 +1087,11 @@ async function main(data) {
 
   window.__game = {
     camera, // exposed for debugging/tests
+    syncSettings: (next) => {
+      if (activeRun?.world && next && typeof next === 'object') {
+        activeRun.world.settings = { ...next };
+      }
+    },
     activateFury: () => (canActivateSpecial(activeRun) ? activateFury(activeRun.world) : false),
     // used by the HUD special button: runs whichever special the active hero has
     activateSpecial: () => {

@@ -19,6 +19,8 @@ let ambientNextBar = 0;
 let listenersBound = false;
 
 const throttles = Object.create(null);
+let xpChain = 0;
+let lastXpAt = 0;
 
 function canPlay() {
   return !!ctx && !muted && ctx.state === 'running';
@@ -389,10 +391,30 @@ export const sfx = {
   },
   levelup() {
     if (!canPlay()) return;
-    // Scheduled directly on ctx.currentTime (zero setTimeout jitter).
-    tone(587.33, 0.14, { type: 'triangle', gain: 0.055, delay: 0.0 });
-    tone(783.99, 0.16, { type: 'triangle', gain: 0.055, delay: 0.11 });
-    tone(880.0, 0.26, { type: 'triangle', gain: 0.06, delay: 0.22 });
+    // Daf thump + short rising Persian fanfare scheduled directly on ctx.currentTime.
+    tone(104, 0.24, { type: 'sine', gain: 0.065, slide: -48 });
+    noiseBurst(0.065, { gain: 0.028, filterType: 'bandpass', freq: 980, q: 2.0, delay: 0.005 });
+    tone(587.33, 0.14, { type: 'triangle', gain: 0.055, delay: 0.02 });
+    tone(739.99, 0.15, { type: 'triangle', gain: 0.055, delay: 0.1 });
+    tone(880.0, 0.28, { type: 'triangle', gain: 0.062, delay: 0.19 });
+    tone(1174.66, 0.34, { type: 'sine', gain: 0.042, delay: 0.24 });
+  },
+  bossRoar() {
+    if (!canPlay()) return;
+    tone(61.7, 0.65, { type: 'sawtooth', gain: 0.08, slide: -18, filterFreq: 320 });
+    tone(92.5, 0.58, { type: 'triangle', gain: 0.05, slide: -22, delay: 0.05, filterFreq: 420 });
+    noiseBurst(0.45, { gain: 0.055, filterType: 'bandpass', freq: 240, q: 1.4, delay: 0.02 });
+  },
+  heartbeat() {
+    if (!allowThrottled('heartbeat', 0.85)) return;
+    tone(58, 0.11, { type: 'sine', gain: 0.052, slide: -14 });
+    tone(52, 0.12, { type: 'sine', gain: 0.036, slide: -12, delay: 0.16 });
+  },
+  milestone() {
+    if (!canPlay()) return;
+    tone(523.25, 0.16, { type: 'triangle', gain: 0.05, delay: 0 });
+    tone(659.25, 0.18, { type: 'triangle', gain: 0.05, delay: 0.07 });
+    tone(1046.5, 0.28, { type: 'sine', gain: 0.048, delay: 0.14 });
   },
   evolution() {
     if (!canPlay()) return;
@@ -402,8 +424,17 @@ export const sfx = {
     tone(659.25, 0.56, { type: 'triangle', gain: 0.07, delay: 0.18 });
     tone(880.0, 0.62, { type: 'sine', gain: 0.05, delay: 0.22 });
   },
-  pickup() {
-    if (!allowThrottled('pickup', 0.08)) return;
+  pickup(kind = 'coin') {
+    if (!allowThrottled('pickup', kind === 'xp' ? 0.055 : 0.08)) return;
+    if (kind === 'xp') {
+      const now = ctx ? ctx.currentTime : 0;
+      if (now - lastXpAt > 0.85) xpChain = 0;
+      else xpChain = Math.min(12, xpChain + 1);
+      lastXpAt = now;
+      const mult = Math.pow(1.048, xpChain);
+      tone(Math.min(1580, 740 * mult), 0.075, { type: 'sine', gain: 0.055, slide: 210 });
+      return;
+    }
     tone(vary(880, 0.08), 0.07, { type: 'sine', gain: 0.06, slide: 290 });
   },
   magnet() {

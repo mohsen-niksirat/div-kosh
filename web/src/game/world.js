@@ -15,6 +15,8 @@ export const PILLARS = Object.freeze([
 ]);
 
 export const HARD_ENEMY_CAP = 140; // Stage 1 density ceiling
+export const MAX_WEAPONS = 5; // Stage 3 build tension cap (includes meta second_weapon)
+export const MAX_PASSIVES = 5; // Stage 3 build tension cap
 export const MAX_PICKUPS = 160; // cap XP gems by merging into the nearest orb
 export const MAX_PARTICLES = 240; // strict particle cap for smooth 140-enemy peak density
 export const MAX_DECALS = 220; // persistent ground/wall scar ring buffer
@@ -181,7 +183,7 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const rng = makeRng(numericSeed);
   const diff = difficultyDef(difficulty);
@@ -202,6 +204,9 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     stage: stage || null,
     difficulty: diff,
     feather: feat,
+    settings: settings && typeof settings === 'object' ? { ...settings } : { damageNumbers: true, screenShake: true, lowHpFx: true },
+    magnetDropsTriggered: {},
+    milestonesSeen: new Set(),
     defeatedBosses: [],
     relics: relicCount,
     arcanaEnabled: Boolean(arcanaEnabled),
@@ -596,7 +601,7 @@ export function spawnEnemy(world, def, x, y, opts = null) {
 }
 
 export function addWeapon(world, id, def = null) {
-  if (!id || world.hero.weapons.some((w) => w && w.id === id)) return false;
+  if (!id || world.hero.weapons.length >= MAX_WEAPONS || world.hero.weapons.some((w) => w && w.id === id)) return false;
   const rnd = world.rng || Math.random;
   world.hero.weapons.push({ id, level: 1, timer: 0, angle: rnd() * TAU, hitSet: new Set(), hitTimes: new Map() });
   if (def && Number(def.frontReduce) > 0) {
@@ -790,12 +795,21 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
   }
 
   const prev = e.floater;
-  if (prev && world.time - prev.t0 < 0.15) {
+  if (prev && !isCrit && !prev.crit && world.time - prev.t0 < 0.15) {
     prev.text = String(Math.round((Number(prev.text) || 0) + dmg));
     prev.t = 0;
     prev.t0 = world.time;
   } else {
-    e.floater = { x: e.x, y: e.y - e.r, text: String(Math.round(dmg)), t: 0, t0: world.time, color: blocked ? '#93c5fd' : '#f8fafc', dmg: true };
+    e.floater = {
+      x: e.x,
+      y: e.y - e.r,
+      text: String(Math.round(dmg)),
+      t: 0,
+      t0: world.time,
+      color: isCrit ? '#f5c15d' : blocked ? '#93c5fd' : '#f8fafc',
+      dmg: true,
+      crit: isCrit,
+    };
     world.floaters.push(e.floater);
   }
 

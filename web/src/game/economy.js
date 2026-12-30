@@ -13,10 +13,10 @@ export const FEATHER_BOOSTS = Object.freeze([
 
 export const STAGE_DIFFICULTIES = Object.freeze([
   Object.freeze({ level: 1, label: 'درجه‌ی ۱', enemyMult: 1.0, rewardMult: 1.0, bonusPct: 0 }),
-  Object.freeze({ level: 2, label: 'درجه‌ی ۲', enemyMult: 1.12, rewardMult: 1.25, bonusPct: 25 }),
-  Object.freeze({ level: 3, label: 'درجه‌ی ۳', enemyMult: 1.26, rewardMult: 1.5, bonusPct: 50 }),
-  Object.freeze({ level: 4, label: 'درجه‌ی ۴', enemyMult: 1.4, rewardMult: 1.8, bonusPct: 80 }),
-  Object.freeze({ level: 5, label: 'درجه‌ی ۵', enemyMult: 1.6, rewardMult: 2.2, bonusPct: 120 }),
+  Object.freeze({ level: 2, label: 'درجه‌ی ۲', enemyMult: 1.2, rewardMult: 1.25, bonusPct: 25 }),
+  Object.freeze({ level: 3, label: 'درجه‌ی ۳', enemyMult: 1.55, rewardMult: 1.6, bonusPct: 60 }),
+  Object.freeze({ level: 4, label: 'درجه‌ی ۴', enemyMult: 2.0, rewardMult: 2.0, bonusPct: 100 }),
+  Object.freeze({ level: 5, label: 'درجه‌ی ۵', enemyMult: 2.6, rewardMult: 2.5, bonusPct: 150 }),
 ]);
 
 const DEFAULT_MULT_BY_MAX = Object.freeze({
@@ -115,13 +115,20 @@ export function rollFeatherBoost(rng = Math.random) {
   return FEATHER_BOOSTS[idx];
 }
 
-/** Spend 5,000 coins to grant one permanent Simorgh feather boost to `heroId`. */
+/** Escalating Simorgh feather cost: 5000 * (1 + 0.5 * n) where n = feathers already owned by hero. */
+export function simorghFeatherCost(save, heroId) {
+  const n = Math.max(0, Math.floor(Number(save?.feathers?.[heroId]?.count) || 0));
+  return Math.round(FEATHER_COST * (1 + 0.5 * n));
+}
+
+/** Spend escalating coins to grant one permanent Simorgh feather boost to `heroId`. */
 export function buySimorghFeather(save, heroId, rng = Math.random) {
   if (!save || typeof save !== 'object' || typeof heroId !== 'string' || !heroId) return null;
+  const cost = simorghFeatherCost(save, heroId);
   const coins = Math.floor(Number(save.coins) || 0);
-  if (coins < FEATHER_COST) return null;
+  if (coins < cost) return null;
   const boost = rollFeatherBoost(rng);
-  save.coins = coins - FEATHER_COST;
+  save.coins = coins - cost;
   if (!save.feathers || typeof save.feathers !== 'object' || Array.isArray(save.feathers)) {
     save.feathers = {};
   }
@@ -137,5 +144,5 @@ export function buySimorghFeather(save, heroId, rng = Math.random) {
     recovery: Math.round(((Number(cur.recovery) || 0) + (boost.stat === 'recovery' ? boost.amount : 0)) * 100) / 100,
   };
   save.feathers[heroId] = next;
-  return { heroId, boost, feather: next, cost: FEATHER_COST };
+  return { heroId, boost, feather: next, cost };
 }

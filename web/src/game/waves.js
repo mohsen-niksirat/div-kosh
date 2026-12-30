@@ -3,7 +3,7 @@
 // and releases bosses/elites on schedule.
 
 import { TAU } from '../core/engine.js';
-import { HARD_ENEMY_CAP, spawnAtEdge, spawnEnemy, emit, resolveWorldBounds } from './world.js';
+import { HARD_ENEMY_CAP, addDropPickup, spawnAtEdge, spawnEnemy, emit, resolveWorldBounds } from './world.js';
 import { dailySpawnHook } from './daily.js';
 
 /** Returns info for a boss approaching within `lead` seconds, or null. */
@@ -169,6 +169,20 @@ export function updateWaves(world, dt, data, rng = world.rng || Math.random) {
 
   // Scripted forced-movement events (exempt from maxEnemies hard cap)
   updateScriptedEvents(world, dt, data, rng);
+
+  // Guaranteed map-wide magnet drops at ~240s and ~480s (movement rewards XP comeback).
+  world.magnetDropsTriggered ||= {};
+  for (const at of [240, 480]) {
+    if (world.time >= at && !world.magnetDropsTriggered[at]) {
+      world.magnetDropsTriggered[at] = true;
+      const ang = rng() * TAU;
+      const pt = { x: world.hero.x + Math.cos(ang) * 110, y: world.hero.y + Math.sin(ang) * 110 };
+      resolveWorldBounds(pt, 12);
+      addDropPickup(world, 'magnet', pt.x, pt.y, 0, data?.drops?.magnet?.radius || 10);
+      (world.floaters ||= []).push({ x: pt.x, y: pt.y - 12, text: 'آهنربا!', t: 0, color: '#38bdf8' });
+      emit(world, 'magnetSpawn', { x: pt.x, y: pt.y, at });
+    }
+  }
 
   // Main bosses
   const duration = Number(world.waves?.duration) || 600;

@@ -295,10 +295,11 @@ export function createRenderer(canvas) {
 
     const zoom = camera.zoom || 1;
     const reduced = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-    const shakeX = !reduced && world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
-    const shakeY = !reduced && world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
-    const kickX = !reduced ? Number(world.camKickX) || 0 : 0;
-    const kickY = !reduced ? Number(world.camKickY) || 0 : 0;
+    const shakeOn = world.settings?.screenShake !== false;
+    const shakeX = !reduced && shakeOn && world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
+    const shakeY = !reduced && shakeOn && world.shake > 0 ? (Math.random() - 0.5) * world.shake * 14 : 0;
+    const kickX = !reduced && shakeOn ? Number(world.camKickX) || 0 : 0;
+    const kickY = !reduced && shakeOn ? Number(world.camKickY) || 0 : 0;
     const ox = w / 2 + shakeX - kickX;
     const oy = h / 2 + shakeY - kickY;
 
@@ -418,8 +419,10 @@ export function createRenderer(canvas) {
       }
     }
 
-    // bullets
-    for (const b of world.bullets) drawBullet(ctx, b);
+    // friendly bullets beneath effects so hostile projectiles always stay readable above player VFX
+    for (const b of world.bullets) {
+      if (!b.hostile) drawBullet(ctx, b);
+    }
 
     // Crisp weapon release / muzzle flashes
     drawMuzzleFlashes(ctx, world.muzzleFlashes || []);
@@ -456,15 +459,26 @@ export function createRenderer(canvas) {
     }
     ctx.globalAlpha = 1;
 
-    // floaters (Persian digits)
+    // Red line: hostile enemy projectiles ALWAYS render ABOVE player effects for crisp readability.
+    for (const b of world.bullets) {
+      if (b.hostile) drawBullet(ctx, b);
+    }
+
+    // floaters (Persian digits; toggleable damage numbers, larger golden crits)
+    const showDmgNums = world.settings?.damageNumbers !== false;
     ctx.textAlign = 'center';
     for (const f of world.floaters) {
+      if (f.dmg && !showDmgNums) continue;
       ctx.globalAlpha = Math.min(1, 2 - f.t / 0.45);
-      ctx.font = f.dmg ? 'bold 12px "Vazirmatn", system-ui, sans-serif' : 'bold 13px "Vazirmatn", system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(13,11,16,0.65)';
+      ctx.font = f.crit
+        ? 'bold 17px "Vazirmatn", system-ui, sans-serif'
+        : f.dmg
+          ? 'bold 12px "Vazirmatn", system-ui, sans-serif'
+          : 'bold 13px "Vazirmatn", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(13,11,16,0.75)';
       const txt = toFaDigits(f.text);
       ctx.fillText(txt, f.x + 1, f.y + 1);
-      ctx.fillStyle = f.color;
+      ctx.fillStyle = f.crit ? '#f5c15d' : f.color;
       ctx.fillText(txt, f.x, f.y);
     }
     ctx.globalAlpha = 1;

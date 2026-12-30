@@ -286,21 +286,27 @@ export function renderCodex(save, mountEl, data = null) {
   const weaponCards = weapons
     .map((w) => {
       const found = discW.has(w.id);
+      const evo = evos.find((e) => e.weapon === w.id);
+      const evoHint = evo
+        ? discE.has(evo.id)
+          ? `تکامل: ${escapeHtml(evo.name)} (${escapeHtml(passiveName(evo.passive))})`
+          : `جفت تکامل: ${escapeHtml(passiveName(evo.passive))}`
+        : '';
       if (!found) {
-        return '<div class="codex-card is-hidden"><strong>???</strong><span>در نبرد کشف کن</span></div>';
+        return `<div class="codex-card is-hidden"><strong>???</strong><span>${evoHint || 'در نبرد کشف کن'}</span></div>`;
       }
       const desc = escapeHtml(w.summary || 'سلاح پهلوانی');
-      return `<div class="codex-card is-found"><strong>${escapeHtml(w.name || w.id)}</strong><span>${desc}</span></div>`;
+      return `<div class="codex-card is-found"><strong>${escapeHtml(w.name || w.id)}</strong><span>${desc}</span>${evoHint ? `<small style="display:block;color:var(--accent-2,#f5c15d);margin-top:3px">${evoHint}</small>` : ''}</div>`;
     })
     .join('');
 
   const evoCards = evos
     .map((e) => {
       const found = discE.has(e.id);
-      if (!found) {
-        return '<div class="codex-card is-evo is-hidden"><strong>???</strong><span>سطح ۵ یک سلاح + توانایی هم‌جفت</span></div>';
-      }
       const pair = `${wName(e.weapon)} + ${passiveName(e.passive)}`;
+      if (!found) {
+        return `<div class="codex-card is-evo is-hidden"><strong>???</strong><span>دستور: ${escapeHtml(pair)}</span></div>`;
+      }
       return `<div class="codex-card is-evo is-found"><strong>${escapeHtml(e.name || e.id)}</strong><span>${escapeHtml(pair)}</span></div>`;
     })
     .join('');
@@ -308,10 +314,10 @@ export function renderCodex(save, mountEl, data = null) {
   const unionCards = unions
     .map((u) => {
       const found = discU.has(u.id);
-      if (!found) {
-        return '<div class="codex-card is-union is-hidden"><strong>???</strong><span>دو سلاح هم‌جفت در سطح ۵</span></div>';
-      }
       const pair = Array.isArray(u.sources) ? u.sources.map(wName).join(' + ') : '';
+      if (!found) {
+        return `<div class="codex-card is-union is-hidden"><strong>???</strong><span>دستور: ${escapeHtml(pair || 'دو سلاح هم‌جفت در سطح ۵')}</span></div>`;
+      }
       return `<div class="codex-card is-union is-found"><strong>${escapeHtml(u.name || u.id)}</strong><span>${escapeHtml(pair)}</span></div>`;
     })
     .join('');

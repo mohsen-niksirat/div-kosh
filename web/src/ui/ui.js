@@ -8,6 +8,7 @@ import {
   metaUpgradeCost,
   isMetaUnlocked,
   isDifficultyUnlocked,
+  simorghFeatherCost,
   buySimorghFeather,
 } from '../game/economy.js';
 import { renderRecords, renderCodex } from './records.js';
@@ -428,9 +429,25 @@ export function createUI({
 
   function ensureSettings() {
     if (!save.settings || typeof save.settings !== 'object' || Array.isArray(save.settings)) {
-      save.settings = { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9 };
+      save.settings = { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true };
     }
     return save.settings;
+  }
+
+  function updateJuiceButtons() {
+    const s = ensureSettings();
+    const specs = [
+      ['btn-pause-dmgnums', 'damageNumbers', 'عدد آسیب'],
+      ['btn-pause-shake', 'screenShake', 'لرزش صفحه'],
+      ['btn-pause-lowhp', 'lowHpFx', 'هشدار خطر'],
+    ];
+    for (const [id, key, label] of specs) {
+      const btn = $(id);
+      if (!btn) continue;
+      const on = s[key] !== false;
+      btn.textContent = label;
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
   }
 
   function updateMusicControls() {
@@ -605,7 +622,8 @@ export function createUI({
       if (f.armor > 0) parts.push(`+${fmtDecimal(f.armor)} زره`);
       if (f.recovery > 0) parts.push(`+${fmtDecimal(f.recovery)} بازیابی`);
       const summary = parts.length ? parts.join(' · ') : 'هنوز پری برای این قهرمان ثبت نشده است.';
-      const canBuy = !readOnly && save.coins >= FEATHER_COST;
+      const fCost = simorghFeatherCost(save, hid);
+      const canBuy = !readOnly && save.coins >= fCost;
       featherWrap.innerHTML = `<div class="meta-feather-card">
         <div class="meta-feather-info">
           <strong>پر سیمرغ (${hName} · مجموع: ${fmt(f.count || 0)})</strong>
@@ -613,7 +631,7 @@ export function createUI({
           ${lastFeatherMsg ? `<span class="meta-feather-note">${lastFeatherMsg}</span>` : ''}
         </div>
         <div class="meta-feather-buy">
-          <button type="button" id="btn-buy-feather" class="btn small primary" ${canBuy ? '' : 'disabled'}>${fmt(FEATHER_COST)} سکه</button>
+          <button type="button" id="btn-buy-feather" class="btn small primary" ${canBuy ? '' : 'disabled'}>${fmt(fCost)} سکه</button>
         </div>
       </div>`;
       const fb = $('btn-buy-feather');
@@ -1050,9 +1068,15 @@ export function createUI({
     $('hud-score').textContent = fmt(Math.floor(world.score));
     $('hud-coins').textContent = fmt(world.coins);
     const h = world.hero;
-    $('hud-hp').style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
+    const hpRatio = h.hp / Math.max(1, h.maxHp);
+    $('hud-hp').style.width = `${Math.max(0, hpRatio * 100)}%`;
     $('hud-xp').style.width = `${Math.min(100, (h.xp / h.xpNext) * 100)}%`;
     $('hud-level').textContent = fmt(h.level);
+    const dv = $('danger-vignette');
+    if (dv) {
+      const showDanger = hpRatio > 0 && hpRatio < 0.3 && !world.over && ensureSettings().lowHpFx !== false;
+      dv.hidden = !showDanger;
+    }
     const f = h.fury;
     // special button adapts to all 12 Shahnameh heroes
     const match = SPECIAL_SPECS.find(([key]) => Boolean(h[key]));
@@ -1322,7 +1346,8 @@ export function createUI({
                   : 'توانایی';
         const pairLabel = c.evoPair?.label || 'جفت تکامل';
         const pairHtml = c.evoPair?.name ? `<span class="choice-evo-pair">${pairLabel}: ${c.evoPair.name}</span>` : '';
-        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${kindLabel}</span><strong>${c.name}</strong><span>${c.desc}</span>${pairHtml}`;
+        const readyHtml = c.readyEvo ? '<span class="choice-evo-ready">آماده‌ی تکامل</span>' : '';
+        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${kindLabel}</span><strong>${c.name}</strong><span>${c.desc}</span>${pairHtml}${readyHtml}`;
         let picked = false;
         let armed = false;
         let lastPointerUp = 0;
@@ -1618,12 +1643,15 @@ export function createUI({
     if (itemsBox) itemsBox.innerHTML = '';
     const skipBtn = $('btn-chest-skip');
     const okBtn = $('btn-chest-ok');
-
+    const fwEl = modal.querySelector?.('.chest-fireworks');
+    const canSkipCeremony = opts?.canSkip === true;
     const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
     const reduced =
       opts?.reducedMotion === true ||
       !isBrowser ||
       (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (fwEl) fwEl.hidden = !(items.length >= 3 && !reduced);
+    const stepDelayMs = items.length >= 5 ? 440 : items.length >= 3 ? 600 : 400;
     const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 400 : 0);
     const requirePointerDown = typeof opts?.requirePointerDown === 'boolean' ? opts.requirePointerDown : (isBrowser || graceMs > 0);
 
@@ -1711,7 +1739,7 @@ export function createUI({
         appendItem(items[revealed++]);
         if (revealed >= items.length) finishReveal();
         else scheduleNext();
-      }, 280);
+      }, stepDelayMs);
     };
 
     return new Promise((resolve) => {
@@ -1780,7 +1808,7 @@ export function createUI({
         revealAllNow();
       } else {
         appendItem(items[revealed++]);
-        if (skipBtn) skipBtn.hidden = false;
+        if (skipBtn) skipBtn.hidden = !canSkipCeremony;
         scheduleNext();
       }
 
@@ -2348,9 +2376,21 @@ export function createUI({
     bindRange('pause-music-volume', 'musicVolume', 0.35, onMusicVolume);
     bindRange('sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
     bindRange('pause-sfx-volume', 'sfxVolume', 0.9, onSfxVolume);
+    for (const [id, key] of [['btn-pause-dmgnums', 'damageNumbers'], ['btn-pause-shake', 'screenShake'], ['btn-pause-lowhp', 'lowHpFx']]) {
+      const el = $(id);
+      if (!el) continue;
+      el.onclick = () => {
+        const s = ensureSettings();
+        s[key] = s[key] === false;
+        writeSave(save);
+        updateJuiceButtons();
+        window.__game?.syncSettings?.(s);
+      };
+    }
     updateSoundButton();
     updateVerseCardsButton();
     updateMusicControls();
+    updateJuiceButtons();
     onTap($('hud-fury'), () => window.__game?.activateSpecial?.(), { cooldownMs: 250 });
     // Home tablist clicks + RTL keyboard navigation (ArrowLeft moves visually left = next tab)
     TAB_IDS.forEach((tid, idx) => {
@@ -2373,5 +2413,21 @@ export function createUI({
     registerServiceWorker();
   }
 
-  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showChest, cancelChest, chooseArcana, cancelArcana, setActiveArcana, showResult, showPause, showError, showBossWarning, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
+  let milestoneTimer = null;
+  function showMilestone(text) {
+    const el = $('milestone-badge');
+    if (!el) return;
+    if (milestoneTimer !== null) {
+      clearTimeout(milestoneTimer);
+      milestoneTimer = null;
+    }
+    el.textContent = text;
+    el.hidden = false;
+    milestoneTimer = setTimeout(() => {
+      milestoneTimer = null;
+      el.hidden = true;
+    }, 1800);
+  }
+
+  return { show, renderHome, renderHud, choose, cancelChoose, showLevelUp, showChest, cancelChest, chooseArcana, cancelArcana, setActiveArcana, showResult, showPause, showError, showBossWarning, showMilestone, setPostFxState, setPostFxSupported, setTab, bind, fmt, clock };
 }

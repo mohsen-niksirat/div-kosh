@@ -59,6 +59,9 @@ function sanitizeSettings(raw) {
     music: typeof src.music === 'boolean' ? src.music : true,
     musicVolume,
     sfxVolume,
+    damageNumbers: typeof src.damageNumbers === 'boolean' ? src.damageNumbers : true,
+    screenShake: typeof src.screenShake === 'boolean' ? src.screenShake : true,
+    lowHpFx: typeof src.lowHpFx === 'boolean' ? src.lowHpFx : true,
   };
 }
 
@@ -178,11 +181,12 @@ const DEFAULT_SAVE = {
   achievements: {},
   relics: {},
   feathers: {},
+  chestsSeen: 0,
   stageClears: {},
   selectedDifficulty: 1,
   modifiers: emptyModifiers(),
   seenStages: [],
-  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9 },
+  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 
@@ -280,6 +284,7 @@ export function migrateSave(parsed) {
     achievements: sanitizeAchievements(src.achievements),
     relics: sanitizeRelics(src.relics),
     feathers: sanitizeFeathers(src.feathers),
+    chestsSeen: Math.min(100000, Math.floor(num(src.chestsSeen))),
     stageClears: sanitizeStageClears(src.stageClears),
     selectedDifficulty: Math.max(1, Math.min(5, Math.floor(Number(src.selectedDifficulty) || 1))),
     modifiers: normalizeModifiers(src.modifiers),
@@ -426,6 +431,7 @@ export function loadSave() {
       if (!feathers[k] || (v?.count || 0) >= (feathers[k]?.count || 0)) feathers[k] = v;
     }
     merged.feathers = sanitizeFeathers(feathers);
+    merged.chestsSeen = Math.min(100000, Math.max(a.chestsSeen || 0, b.chestsSeen || 0));
     const clears = { ...b.stageClears };
     for (const [k, v] of Object.entries(a.stageClears || {})) {
       clears[k] = Math.max(clears[k] || 0, v);

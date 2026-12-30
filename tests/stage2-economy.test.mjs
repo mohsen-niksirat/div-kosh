@@ -133,14 +133,16 @@ test('save migration preserves old ranks, refund returns exact coins without loc
   assert.equal(old.meta.vitality, undefined);
   assert.equal(old.meta.unlock_sohrab, 1, 'hero unlock preserved on reset');
 
-  old.coins = FEATHER_COST * 2;
+  old.coins = 5000 + 7500;
   const r1 = buySimorghFeather(old, 'rostam', makeRng(11));
   const r2 = buySimorghFeather(old, 'rostam', makeRng(22));
-  assert.ok(r1 && r2, 'two feathers bought');
+  assert.ok(r1 && r2, 'two feathers bought with escalating price');
+  assert.equal(r1.cost, 5000, 'first feather costs 5000');
+  assert.equal(r2.cost, 7500, 'second feather costs 7500');
   assert.equal(old.coins, 0);
   assert.equal(old.feathers.rostam.count, 2);
   const rFail = buySimorghFeather(old, 'rostam', makeRng(33));
-  assert.equal(rFail, null, 'cannot buy feather without 5000 coins');
+  assert.equal(rFail, null, 'cannot buy feather without 10000 coins');
 
   const reloaded = migrateSave(old);
   assert.equal(reloaded.feathers.rostam.count, 2, 'feathers survive migrateSave');
@@ -217,7 +219,7 @@ test('stage difficulties 2-5 unlock sequentially, multiply enemy/rewards, and st
     return sum;
   };
   assert.ok(totalXp(w5) > totalXp(w1) * 3, `XP rewards stack difficulty 5 x curse 5 (${totalXp(w5)} vs ${totalXp(w1)})`);
-  assert.equal(difficultyDef(5).rewardMult, 2.2);
+  assert.equal(difficultyDef(5).rewardMult, 2.5);
 
   // Curse increases wave spawn ceiling/floor
   w5.time = 10;

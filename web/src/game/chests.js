@@ -2,7 +2,7 @@
 // Supports 1 / 3 / 5 item tiers weighted by luck, boss tier guarantees,
 // slot-0 evolution priority, virtual maxLevel capping, and coin fallbacks.
 
-import { addWeapon, burst, emit, heroMods, unionDefFor } from './world.js';
+import { addWeapon, burst, emit, heroMods, unionDefFor, MAX_WEAPONS, MAX_PASSIVES } from './world.js';
 import { applyPassive, eligibleUnions, applyUnion } from './step.js';
 
 const DEFAULT_TIERS = [
@@ -107,19 +107,20 @@ export function rollChestReward(world, data, opts = {}) {
         pool.push({ type: 'weapon', id, name: def.name, desc: `ارتقا به سطح ${Number(lv + 1).toLocaleString('fa-IR')}`, weight: 3 });
       }
     }
-    if (vWeaponLv.size + vUnions.size < 4) {
+    if (vWeaponLv.size + vUnions.size < MAX_WEAPONS) {
       for (const [id, def] of Object.entries(data?.weapons || {})) {
         if (!vWeaponLv.has(id) && !vConsumed.has(id) && !banished.has(id)) {
-          pool.push({ type: 'new-weapon', id, name: def.name, desc: def.summary || 'سلاح جدید', weight: 2 });
+          pool.push({ type: 'new-weapon', id, name: def.name, desc: def.summary || 'سلاح جدید', weight: 2.5 });
         }
       }
     }
+    const ownedPassives = Object.values(vPassiveLv).filter((v) => Number(v) > 0).length;
     for (const p of data?.upgrades?.passives || []) {
       if (banished.has(p.id)) continue;
       const lv = vPassiveLv[p.id] || 0;
-      if (lv < p.maxLevel) {
-        pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1.5 });
-      }
+      if (lv >= p.maxLevel) continue;
+      if (lv === 0 && ownedPassives >= MAX_PASSIVES) continue;
+      pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: lv > 0 ? 2.2 : 1.2 });
     }
 
     if (!pool.length) {
@@ -183,7 +184,7 @@ export function applyChestReward(world, reward, data) {
       const w = h.weapons.find((it) => it.id === item.id);
       if (w && def && w.level < def.maxLevel) w.level++;
     } else if (item.type === 'new-weapon') {
-      if (h.weapons.length < 4 && !h.weapons.some((it) => it.id === item.id)) {
+      if (h.weapons.length < MAX_WEAPONS && !h.weapons.some((it) => it.id === item.id)) {
         addWeapon(world, item.id, data?.weapons?.[item.id] || null);
       }
     } else if (item.type === 'passive') {

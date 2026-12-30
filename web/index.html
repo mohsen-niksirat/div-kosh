@@ -147,6 +147,8 @@
       </div>
       <canvas id="game"></canvas>
       <canvas id="postfx" class="postfx-canvas" aria-hidden="true"></canvas>
+      <div id="danger-vignette" class="danger-vignette" aria-hidden="true" hidden></div>
+      <div id="milestone-badge" class="milestone-badge" role="status" aria-live="polite" hidden></div>
       <div class="hud top">
         <div class="hud-meters">
           <div class="hud-bars">
@@ -197,6 +199,7 @@
       </div>
       <div id="modal-chest" class="modal modal-chest" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden>
         <div class="chest-card">
+          <div class="chest-fireworks" aria-hidden="true" hidden></div>
           <div class="chest-head">
             <span id="chest-icon" class="chest-icon" aria-hidden="true"></span>
             <h2 id="chest-title">صندوقچه‌ی گنج</h2>
@@ -241,6 +244,11 @@
               <button type="button" id="btn-pause-sfx" class="btn small" aria-pressed="true">صدا</button>
               <button type="button" id="btn-pause-music" class="btn small" aria-pressed="true">موسیقی</button>
               <button type="button" id="btn-pause-verse" class="btn small" aria-pressed="true">کارت شعر</button>
+            </div>
+            <div class="pause-toggles pause-juice-toggles">
+              <button type="button" id="btn-pause-dmgnums" class="btn small" aria-pressed="true">عدد آسیب</button>
+              <button type="button" id="btn-pause-shake" class="btn small" aria-pressed="true">لرزش صفحه</button>
+              <button type="button" id="btn-pause-lowhp" class="btn small" aria-pressed="true">هشدار خطر</button>
             </div>
             <div class="music-volume-row">
               <label for="pause-music-volume" class="music-volume-label">حجم موسیقی</label>

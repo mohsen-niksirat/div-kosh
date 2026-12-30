@@ -2213,6 +2213,89 @@ button:disabled { cursor: not-allowed; }
   border-color: rgba(239, 68, 68, 0.75);
 }
 
+/* Stage 3: danger vignette, kill milestone badge, chest fireworks, evo-ready badge, choice glint */
+.danger-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: radial-gradient(circle at 50% 50%, rgba(185, 28, 28, 0) 42%, rgba(185, 28, 28, 0.48) 100%);
+  animation: dangerPulse 0.9s ease-in-out infinite;
+}
+.danger-vignette[hidden] { display: none; }
+@keyframes dangerPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.92; }
+}
+.milestone-badge {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 1.5px solid var(--accent-2);
+  background: rgba(13, 11, 16, 0.88);
+  color: var(--accent-2);
+  font-weight: 800;
+  font-size: 1rem;
+  box-shadow: 0 6px 24px rgba(245, 193, 93, 0.28);
+}
+.milestone-badge[hidden] { display: none; }
+.choice {
+  position: relative;
+  overflow: hidden;
+}
+.choice::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(245, 193, 93, 0.16) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: choiceGlint 2.6s ease-in-out infinite;
+}
+@keyframes choiceGlint {
+  0%, 55% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+.choice-evo-ready {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 193, 93, 0.22);
+  border: 1px solid var(--accent-2);
+  color: var(--accent-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.chest-card {
+  position: relative;
+  overflow: hidden;
+}
+.chest-fireworks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 20% 22%, rgba(245, 193, 93, 0.35) 0 3px, transparent 16%),
+    radial-gradient(circle at 80% 18%, rgba(251, 146, 60, 0.32) 0 3px, transparent 16%),
+    radial-gradient(circle at 50% 14%, rgba(254, 240, 138, 0.4) 0 4px, transparent 18%);
+  animation: fwBurst 0.9s ease-out infinite alternate;
+}
+.chest-fireworks[hidden] { display: none; }
+@keyframes fwBurst {
+  from { opacity: 0.2; transform: scale(0.92); }
+  to { opacity: 0.95; transform: scale(1.06); }
+}
+.pause-juice-toggles {
+  margin-top: 6px;
+}
+
 /* accessibility: honor prefers-reduced-motion (R-39) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

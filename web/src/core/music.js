@@ -101,6 +101,8 @@ export function musicMix({
   bossActive = false,
   screen = 'menu',
   prevIntensity = false,
+  eventIntensity = false,
+  breather = false,
 } = {}) {
   const inBattle = screen === 'battle' || screen === 'boss' || screen === 'game';
   if (!inBattle) {
@@ -109,10 +111,13 @@ export function musicMix({
   const t = Math.max(0, Number(elapsedSec) || 0);
   const alive = Math.max(0, Math.floor(Number(enemiesAlive) || 0));
   const wasOn = Boolean(prevIntensity);
+  const forceOn = Boolean(bossActive || screen === 'boss' || eventIntensity);
   const intensityActive =
-    t >= MUSIC_CONFIG.intensityElapsedSec ||
-    alive >= MUSIC_CONFIG.intensityEnemiesOn ||
-    (wasOn && alive >= MUSIC_CONFIG.intensityEnemiesOff);
+    forceOn ||
+    (!breather &&
+      (t >= MUSIC_CONFIG.intensityElapsedSec ||
+        alive >= MUSIC_CONFIG.intensityEnemiesOn ||
+        (wasOn && alive >= MUSIC_CONFIG.intensityEnemiesOff)));
 
   if (bossActive || screen === 'boss') {
     return {

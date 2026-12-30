@@ -6,7 +6,7 @@ import { updateWaves, upcomingBoss } from './waves.js';
 import { updateEnemies } from './enemies.js';
 import { updateWeapons } from './weapons.js';
 import { updateBullets, updatePickups, updateEffects, addDust, addEmbers } from './effects.js';
-import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, ARENA_RADIUS, resolveWorldBounds } from './world.js';
+import { emit, addWeapon, burst, damageEnemy, unionDefFor, weaponDefFor, heroMods, ARENA_RADIUS, MAX_WEAPONS, MAX_PASSIVES, resolveWorldBounds } from './world.js';
 import { ARCANA_TIMES, MAX_ARCANA, hasArcana } from './arcana.js';
 
 export { ARENA_RADIUS };
@@ -276,6 +276,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
         weaponId: evo.weapon,
         name: evo.name,
         desc: evo.desc,
+        readyEvo: true,
         weight: 99,
       });
     }
@@ -292,26 +293,31 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
   for (const w of h.weapons) {
     if (w.union || banished.has(w.id)) continue;
     const def = weaponDefFor(data, w.id);
-    if (def && w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 3 });
+    if (def && w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 4 });
   }
   const owned = new Set(h.weapons.map((w) => w.id));
   const newWeapons = [];
-  if (h.weapons.length < 4) {
+  if (h.weapons.length < MAX_WEAPONS) {
     for (const id of Object.keys(data.weapons)) {
       if (!owned.has(id) && !consumedSources.has(id) && !banished.has(id)) {
         const wDef = data.weapons[id];
-        newWeapons.push({ type: 'new-weapon', id, name: wDef.name, desc: wDef.summary || 'سلاح جدید', weight: 2 });
+        newWeapons.push({ type: 'new-weapon', id, name: wDef.name, desc: wDef.summary || 'سلاح جدید', weight: 2.5 });
       }
     }
     pool.push(...newWeapons);
   }
+  const ownedPassiveCount = Object.values(h.passives || {}).filter((v) => Number(v) > 0).length;
   for (const p of data.upgrades.passives) {
     if (banished.has(p.id)) continue;
     const lv = h.passives[p.id] || 0;
-    if (lv < p.maxLevel) pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: 1 });
+    if (lv >= p.maxLevel) continue;
+    if (lv === 0 && ownedPassiveCount >= MAX_PASSIVES) continue;
+    pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: lv > 0 ? 2.2 : 1.2 });
   }
 
-  const targetCount = hasArcana(world, 'kherad_bozorgmehr') ? 4 : 3;
+  const luckBonus = Math.max(0, (heroMods(world, data).luck || 1) - 1);
+  const luckFourth = luckBonus > 0 && rng() < Math.min(0.65, luckBonus * 0.75);
+  const targetCount = hasArcana(world, 'kherad_bozorgmehr') || luckFourth ? 4 : 3;
   const out = [];
   const copy = pool.slice();
   if (unionOffers.length) {
@@ -370,7 +376,15 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
   for (const c of out) {
     if (c.type === 'evolution' || c.type === 'union' || c.type === 'limit-break') continue;
     const pair = evolutionHintForChoice(world, c, data);
-    if (pair) c.evoPair = pair;
+    if (pair) {
+      c.evoPair = pair;
+      if (c.type === 'passive') {
+        const evoMatch = evolutionList(data).find((ev) => ev.id === pair.id);
+        const wOwned = evoMatch ? h.weapons.find((it) => it.id === evoMatch.weapon && !it.evolved && !it.union) : null;
+        const wDef = evoMatch ? data.weapons?.[evoMatch.weapon] : null;
+        if (wOwned && wDef && wOwned.level >= wDef.maxLevel) c.readyEvo = true;
+      }
+    }
   }
   return out;
 }
