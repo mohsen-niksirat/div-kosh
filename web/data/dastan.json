@@ -1,0 +1,321 @@
+{
+  "stories": [
+    {
+      "id": "haft_khan",
+      "title": "هفت‌خوان رستم",
+      "subtitle": "سفر رستم برای رهایی کاووس از بند دیوان مازندران",
+      "hero": "rostam",
+      "stage": "mazandaran",
+      "enabled": true,
+      "reward": {
+        "arcanaId": "gorz_sam",
+        "arcanaName": "گرز سام",
+        "coins": 1500,
+        "desc": "آرکانای «گرز سام»، ۱۵۰۰ سکه و بازشدن حالت آزاد هفت‌خوان"
+      },
+      "khans": [
+        {
+          "id": "hk_1",
+          "index": 1,
+          "title": "خوان نخست: شیر ژیان",
+          "goalType": "kill_boss_timed",
+          "goalLabel": "شیر ژیان را پیش از سپیده‌دم شکست بده",
+          "durationSec": 300,
+          "difficultyScale": 0.72,
+          "waveFloor": 10,
+          "waveCap": 28,
+          "mix": { "div_light": 6, "div_stalker": 4 },
+          "boss": {
+            "id": "khan_lion",
+            "spriteId": "div_heavy",
+            "name": "شیر ژیان",
+            "spawnAt": 75,
+            "hp": 460,
+            "speed": 74,
+            "damage": 12,
+            "radius": 26,
+            "score": 450,
+            "xp": 40,
+            "color": "#d97706",
+            "stroke": "#fef08a"
+          },
+          "rules": {},
+          "startVerse": [
+            "نخستین که رستم به راه اندر است",
+            "به شیر و به دیو و به چاه اندر است"
+          ],
+          "endVerse": [
+            "برآمد خروش از بن مرغزار",
+            "بشد شیر در چنگ رخش سوار"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "hk_2",
+          "index": 2,
+          "title": "خوان دوم: بیابان بی‌آب",
+          "goalType": "reach_and_defend",
+          "goalLabel": "با قطب‌نما به چشمه برس و ۳۰ ثانیه از آن دفاع کن",
+          "durationSec": 330,
+          "difficultyScale": 0.80,
+          "waveFloor": 14,
+          "waveCap": 38,
+          "mix": { "div_light": 5, "div_stalker": 3, "div_archer": 2 },
+          "rules": {
+            "thirstDrainPerSec": 1.35,
+            "springDist": 1450,
+            "springRadius": 115,
+            "defendSec": 30
+          },
+          "startVerse": [
+            "بیابان و گرما و راه دراز",
+            "نه آب و نه سایه، نه جای نماز"
+          ],
+          "endVerse": [
+            "به چشمه رسید آن گو سرفراز",
+            "بیاسود و برداشت دست نیاز"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "hk_3",
+          "index": 3,
+          "title": "خوان سوم: اژدهای دشت",
+          "goalType": "kill_boss_timed",
+          "goalLabel": "اژدهای دشت را همراه با رخش شکست بده",
+          "durationSec": 360,
+          "difficultyScale": 0.86,
+          "waveFloor": 16,
+          "waveCap": 42,
+          "mix": { "div_light": 4, "div_heavy": 3, "div_archer": 3 },
+          "boss": {
+            "id": "khan_dragon",
+            "spriteId": "desert_dragon",
+            "name": "اژدهای دشت",
+            "spawnAt": 85,
+            "hp": 860,
+            "speed": 60,
+            "damage": 16,
+            "radius": 38,
+            "score": 850,
+            "xp": 80,
+            "color": "#dc2626",
+            "stroke": "#f5c15d"
+          },
+          "rules": {
+            "rakhshCompanion": true,
+            "rakhshHp": 240,
+            "rakhshDamage": 28,
+            "dragonFireTrail": true,
+            "dragonBreathCooldown": 5.5
+          },
+          "startVerse": [
+            "برآمد یکی اژدهای دژم",
+            "که از دم همی سوختی بیشه هم"
+          ],
+          "endVerse": [
+            "به شمشیر ببرید سر زان نهنگ",
+            "زمین شد سراسر به خونش چو رنگ"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "hk_4",
+          "index": 4,
+          "title": "خوان چهارم: زن جادو",
+          "goalType": "kill_target",
+          "goalLabel": "در مه مازندران زن جادو را بیاب و نابود کن",
+          "durationSec": 360,
+          "difficultyScale": 0.90,
+          "waveFloor": 16,
+          "waveCap": 42,
+          "mix": { "div_forest": 5, "spider_black": 1, "div_stalker": 3 },
+          "boss": {
+            "id": "khan_witch",
+            "spriteId": "ifrit_mirage",
+            "name": "زن جادو",
+            "spawnAt": 85,
+            "hp": 760,
+            "speed": 66,
+            "damage": 16,
+            "radius": 30,
+            "score": 900,
+            "xp": 85,
+            "color": "#7c3aed",
+            "stroke": "#e9d5ff"
+          },
+          "rules": {
+            "stealthEnemies": true,
+            "stealthRevealRadius": 185,
+            "permanentFog": true
+          },
+          "startVerse": [
+            "چو آواز طنبور بشنید شیر",
+            "بدانست کآن هست جادو و نیر"
+          ],
+          "endVerse": [
+            "به نام خداوند برتر بگفت",
+            "بشد رنگ جادو، سیه شد نهفت"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "hk_5",
+          "index": 5,
+          "title": "خوان پنجم: اولاد",
+          "goalType": "escort",
+          "goalLabel": "اولاد را زنده تا اردوگاه اسکورت کن",
+          "durationSec": 390,
+          "difficultyScale": 0.94,
+          "waveFloor": 18,
+          "waveCap": 48,
+          "mix": { "div_forest": 4, "div_light": 4, "div_shield": 2 },
+          "rules": {
+            "escortName": "اولاد",
+            "escortHp": 320,
+            "escortSpeed": 94,
+            "campDist": 1650
+          },
+          "startVerse": [
+            "ببست آن کمرگاه اولاد را",
+            "ره آورد بر دشت و بیداد را"
+          ],
+          "endVerse": [
+            "بدو گفت اولاد کای پهلوان",
+            "ازین پس منم رهبرت در جهان"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "hk_6",
+          "index": 6,
+          "title": "خوان ششم: ارژنگ دیو",
+          "goalType": "kill_boss_timed",
+          "goalLabel": "ارژنگ دیو و لشکر فرمانده‌دارش را درهم بشکن",
+          "durationSec": 420,
+          "difficultyScale": 1.18,
+          "waveFloor": 28,
+          "waveCap": 72,
+          "mix": { "div_forest": 4, "div_heavy": 3, "div_shield": 2, "div_archer": 2 },
+          "boss": {
+            "id": "arzhang_div",
+            "spriteId": "arzhang_div",
+            "name": "ارژنگ دیو",
+            "spawnAt": 95,
+            "hp": 1950,
+            "speed": 62,
+            "damage": 25,
+            "radius": 40,
+            "score": 1300,
+            "xp": 120,
+            "color": "#115e59",
+            "stroke": "#f5c15d"
+          },
+          "rules": {
+            "commanderWaves": true,
+            "affixElites": true
+          },
+          "startVerse": [
+            "چو ارژنگ دیو آمد اندر میان",
+            "برآشفت رستم چو شیر ژیان"
+          ],
+          "endVerse": [
+            "سرش را بکند از تن پرگناه",
+            "بیفکند در پیش دیوان به راه"
+          ],
+          "verseVerify": true
+        },
+        {
+          "id": "hk_7",
+          "index": 7,
+          "title": "خوان هفتم: دیو سپید",
+          "goalType": "kill_boss_timed",
+          "goalLabel": "دیو سپید را در غار تاریک شکست بده",
+          "durationSec": 480,
+          "difficultyScale": 1.32,
+          "waveFloor": 34,
+          "waveCap": 86,
+          "mix": { "div_forest": 3, "div_heavy": 3, "div_shield": 2, "div_stalker": 2, "div_bomber": 1 },
+          "boss": {
+            "id": "div_sepid",
+            "spriteId": "div_sepid",
+            "name": "دیو سپید",
+            "spawnAt": 100,
+            "hp": 2650,
+            "speed": 62,
+            "damage": 28,
+            "radius": 38,
+            "score": 1800,
+            "xp": 160,
+            "color": "#e5e7eb",
+            "stroke": "#374151"
+          },
+          "rules": {
+            "bossPhase2HpRatio": 0.30,
+            "bossPhase2SpeedMult": 1.35,
+            "bossPhase2SummonCooldown": 6.5
+          },
+          "startVerse": [
+            "چو دیو سپید آمد اندر میان",
+            "برآشفت رستم چو شیر ژیان"
+          ],
+          "endVerse": [
+            "بزد دست و بگرفتش اندر میان",
+            "بیفکند بر خاک شیر ژیان"
+          ],
+          "verseVerify": true
+        }
+      ]
+    },
+    {
+      "id": "kaveh_uprising",
+      "title": "قیام کاوه",
+      "subtitle": "درفش کاویانی و به بند کشیدن ضحاک در دماوند",
+      "hero": "kaveh",
+      "stage": "damavand",
+      "enabled": false,
+      "comingSoon": true,
+      "khans": []
+    },
+    {
+      "id": "siavash_fire",
+      "title": "سیاوش و آتش",
+      "subtitle": "گذر بی‌گناهی از کوه آتش تا سیاوش‌گرد",
+      "hero": "siavash",
+      "stage": "glacier",
+      "enabled": false,
+      "comingSoon": true,
+      "khans": []
+    },
+    {
+      "id": "rostam_sohrab",
+      "title": "رستم و سهراب",
+      "subtitle": "نبرد تراژیک پدر و پسر در دشت توران",
+      "hero": "rostam",
+      "stage": "desert",
+      "enabled": false,
+      "comingSoon": true,
+      "khans": []
+    },
+    {
+      "id": "bijan_manijeh",
+      "title": "بیژن و منیژه",
+      "subtitle": "از گرازهای ارمان تا رهایی از چاه تاریک",
+      "hero": "bijan",
+      "stage": "glacier",
+      "enabled": false,
+      "comingSoon": true,
+      "khans": []
+    },
+    {
+      "id": "arash_archer",
+      "title": "آرش کمانگیر",
+      "subtitle": "صعود به دماوند و تیر مرزگشای ایران",
+      "hero": "arash",
+      "stage": "damavand_peak",
+      "enabled": false,
+      "comingSoon": true,
+      "khans": []
+    }
+  ]
+}

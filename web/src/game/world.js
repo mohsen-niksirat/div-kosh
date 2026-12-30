@@ -193,7 +193,7 @@ export function applyHeroRecoil(world, aimAngle, dist = 1.6) {
   }
 }
 
-export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null, bounded = false, worldRelics = [] }) {
+export function createWorld({ hero, waves, upgrades, meta, weapons = null, goldenHands = false, rerolls = 0, seed = Date.now(), stage = null, arcanaEnabled = false, modifiers = null, relics = 0, difficulty = 1, feather = null, settings = null, bounded = false, worldRelics = [], unlockedCampaignArcana = [] }) {
   const numericSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : 1;
   const rng = makeRng(numericSeed);
   const diff = difficultyDef(difficulty);
@@ -215,6 +215,8 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     viewDiag: 735,
     minimapPois: [],
     worldRelics: Array.isArray(worldRelics) ? [...worldRelics] : [],
+    unlockedCampaignArcana: Array.isArray(unlockedCampaignArcana) ? [...unlockedCampaignArcana] : [],
+    campaign: null,
     landmarks: [],
     landmarksFound: 0,
     freeFeathersEarned: 0,
@@ -535,10 +537,12 @@ export function heroMods(world, data) {
   const bloodBonus = lowHpRatio < 0.3 ? metaVal('hero_blood') : 0;
   const ftDmg = world.inFireTemple ? 1.3 : 1;
   const ftSpd = world.inFireTemple ? 1.22 : 1;
+  const gorzDmg = hasArcana(world, 'gorz_sam') ? 1.35 : 1;
+  const gorzSpd = hasArcana(world, 'gorz_sam') ? 0.88 : 1;
   return {
     maxHp: (1 + metaVal('vitality') + passiveVal('max_hp', 0.15)) * relicMult,
-    damage: (1 + metaVal('might') + (Number(feat.damage) || 0) + passiveVal('damage', 0.1) + (pand.damage || 0)) * (1 + bloodBonus) * furyMult * bannerMult * relicMult * ftDmg,
-    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult * ftSpd,
+    damage: (1 + metaVal('might') + (Number(feat.damage) || 0) + passiveVal('damage', 0.1) + (pand.damage || 0)) * (1 + bloodBonus) * furyMult * bannerMult * relicMult * ftDmg * gorzDmg,
+    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult * ftSpd * gorzSpd,
     magnet: 1 + metaVal('magnet') + passiveVal('magnet', 0.2),
     cooldown: Math.max(0.32, (1 - metaVal('cooldown') - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult * lionCd),
     armor: metaVal('armor') + (Number(feat.armor) || 0),
@@ -577,7 +581,8 @@ export function spawnEnemy(world, def, x, y, opts = null) {
   const heroLv = Math.max(1, Number(world.hero?.level) || 1);
   // Stage 1 HP scaling (locked at spawn) stacked with Stage 2/4 ramped difficulty + curse:
   const levelScale = isEliteOrBoss ? (0.6 + 0.09 * heroLv) : 1;
-  const hpScale = (1 + 0.16 * minute + tier * 0.35) * levelScale * (1 + 0.1 * totalCurse) * diffEnemyMult * (1 + 0.35 * loop);
+  const campScale = Number(world.campaign?.difficultyScale) > 0 ? Number(world.campaign.difficultyScale) : 1;
+  const hpScale = (1 + 0.16 * minute + tier * 0.35) * levelScale * (1 + 0.1 * totalCurse) * diffEnemyMult * (1 + 0.35 * loop) * campScale;
 
   // Stage 1 speed scaling: 0.82x hero early -> 0.95x min 6 -> fast types up to 1.02x late.
   const heroBaseSpd = Math.max(60, Number(world.hero?.speed) || 120);
@@ -596,7 +601,7 @@ export function spawnEnemy(world, def, x, y, opts = null) {
     ? (Number(def.damage) || 16) * (1 + 0.08 * tier)
     : Math.max(Number(def.damage) || 1, 100 * baseFrac * dmgArch);
   const hsDmgMult = world.weeklyRule === 'high_stakes' ? 1.25 : 1;
-  const contactDmg = Math.max(1, Math.round(rawDmg * diffEnemyMult * (1 + 0.08 * modCurse) * hsDmgMult));
+  const contactDmg = Math.max(1, Math.round(rawDmg * diffEnemyMult * (1 + 0.08 * modCurse) * hsDmgMult * campScale));
 
   const e = {
     id: def.id,
@@ -863,6 +868,7 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
   }
 
   if (knockback && !e.affixKbImmune) {
+    const gorzKb = hasArcana(world, 'gorz_sam') ? 1.5 : 1;
     // Stage 1 knockback resistance & repeated-hit decay (prevents permanent safe bubble).
     const minute = Math.max(0, (Number(world.time) || 0) / 60);
     const kbResist = e.boss || e.miniboss ? 0.7 : Math.min(0.4, (minute / 5) * 0.4);
@@ -872,7 +878,7 @@ export function damageEnemy(world, e, amount, data, srcX, srcY, knockback = 0, o
     e.lastKbAt = world.time;
     const scaled = Math.min(
       340,
-      knockback * massScaleFor(e) * (1 - kbResist) * repeatDecay * (blocked ? 0.55 : 1)
+      knockback * gorzKb * massScaleFor(e) * (1 - kbResist) * repeatDecay * (blocked ? 0.55 : 1)
     );
     e.kbx = e.kbx * 0.35 + hx * scaled;
     e.kby = e.kby * 0.35 + hy * scaled;

@@ -35,7 +35,12 @@ export function hasArcana(world, id) {
 export function rollArcanaChoices(world, data, count = 3) {
   const all = Array.isArray(data?.arcana) ? data.arcana : [];
   const owned = new Set(Array.isArray(world?.arcana) ? world.arcana : []);
-  const pool = all.filter((c) => c && typeof c.id === 'string' && !owned.has(c.id));
+  const unlockedCamp = new Set(Array.isArray(world?.unlockedCampaignArcana) ? world.unlockedCampaignArcana : []);
+  const pool = all.filter((c) => {
+    if (!c || typeof c.id !== 'string' || owned.has(c.id)) return false;
+    if (c.unlockCampaign && !unlockedCamp.has(c.id)) return false;
+    return true;
+  });
   const rnd = world?.rng || Math.random;
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));

@@ -12,6 +12,7 @@ import { updateLandmarks, hasWorldRelic } from './landmarks.js';
 import { updateProps } from './props.js';
 import { updateHazards } from './hazards.js';
 import { updateAffixes } from './affixes.js';
+import { updateCampaign } from './dastan.js';
 import { hurtHero } from './hero.js';
 import { ARCANA_TIMES, MAX_ARCANA, hasArcana } from './arcana.js';
 import { MELEE_WEAPONS } from './weekly.js';
@@ -91,6 +92,8 @@ export function stepWorld(world, dt, data, input) {
   updateWaves(world, dt, data, world.rng || Math.random);
   updateLandmarks(world, dt, data, world._saveRef || null);
   updateHazards(world, dt, data);
+  updateCampaign(world, dt, data);
+  if (world.over) return;
   updateAffixes(world, dt, data);
   updateEnemies(world, dt, data);
   updateWeapons(world, dt, data);
@@ -109,8 +112,8 @@ export function stepWorld(world, dt, data, input) {
   if (Math.abs(world.camKickY) < 0.05) world.camKickY = 0;
   world.score += dt * 2; // survival time component
 
-  // End of run: survived the full duration and killed the final boss
-  if (world.time >= world.waves.duration && world.bossKills >= world.waves.bosses.length) {
+  // End of run: survived the full duration and killed the final boss (free play only; campaign resolves inside updateCampaign).
+  if (!world.campaign && world.time >= world.waves.duration && world.bossKills >= world.waves.bosses.length) {
     if (world.modifiers?.endless) {
       if ((world.endlessLoop || 0) === 0) {
         world.endlessLoop = 1;

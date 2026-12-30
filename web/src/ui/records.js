@@ -305,12 +305,32 @@ export function renderCodex(save, mountEl, data = null) {
     })
     .join('');
 
+  const campVersesMap = save?.campaign?.verses && typeof save.campaign.verses === 'object' ? save.campaign.verses : {};
+  const campStories = Array.isArray(data?.dastan?.stories) ? data.dastan.stories.filter((s) => s && s.enabled && Array.isArray(s.khans)) : [];
+  let campVersesFound = 0;
+  let campVersesTotal = 0;
+  const campVerseCardsHtml = campStories
+    .flatMap((st) =>
+      st.khans.map((k) => {
+        campVersesTotal++;
+        const saved = campVersesMap[k.id];
+        if (saved && (Array.isArray(saved.endVerse) || Array.isArray(saved.startVerse))) {
+          campVersesFound++;
+          const c = saved.endVerse || saved.startVerse;
+          return `<div class="codex-card is-found"><strong>${escapeHtml(k.title)}</strong><span class="nastaliq" style="font-size:15px;line-height:1.7;color:var(--text,#efe6d5)">${escapeHtml(c[0] || '')}<br>${escapeHtml(c[1] || '')}</span></div>`;
+        }
+        return `<div class="codex-card is-hidden"><strong>${escapeHtml(k.title)}</strong><span>با پایان این خوان در کدکس ثبت می‌شود</span></div>`;
+      })
+    )
+    .join('');
+
   const foundCount =
     weapons.filter((w) => discW.has(w.id)).length +
     evos.filter((e) => discE.has(e.id)).length +
     unions.filter((u) => discU.has(u.id)).length +
-    versesFound;
-  const totalCount = weapons.length + evos.length + unions.length + versesTotal;
+    versesFound +
+    campVersesFound;
+  const totalCount = weapons.length + evos.length + unions.length + versesTotal + campVersesTotal;
 
   const weaponCards = weapons
     .map((w) => {
@@ -361,6 +381,7 @@ export function renderCodex(save, mountEl, data = null) {
       ${evos.length ? `<h4 class="codex-subhead">تکامل‌های افسانه‌ای${hasMohre ? ' (مهره‌ی رستم فعال)' : ''}</h4><div class="codex-grid">${evoCards}</div>` : ''}
       ${unions.length ? `<h4 class="codex-subhead">ترکیب‌های دو سلاحی (Union)</h4><div class="codex-grid">${unionCards}</div>` : ''}
       ${versesTotal > 0 ? `<h4 class="codex-subhead">بیت‌های یافته‌شده (${fa(versesFound)} از ${fa(versesTotal)})</h4><div class="codex-grid">${verseCardsHtml}</div>` : ''}
+      ${campVersesTotal > 0 ? `<h4 class="codex-subhead">بیت‌های داستان‌ها (${fa(campVersesFound)} از ${fa(campVersesTotal)})</h4><div class="codex-grid">${campVerseCardsHtml}</div>` : ''}
     </div>
   </details>`;
 }

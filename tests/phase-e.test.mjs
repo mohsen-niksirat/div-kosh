@@ -88,7 +88,7 @@ await test('arcana.json defines all 8 valid Shahnameh Arcana cards with zero em 
   const raw = readFileSync(u, 'utf8');
   assert.ok(!raw.includes('\u2014'), 'em dash in arcana.json');
   const list = JSON.parse(raw);
-  assert.ok(Array.isArray(list) && list.length === 8, 'expected 8 Arcana cards');
+  assert.ok(Array.isArray(list) && list.length >= 8, 'expected at least 8 Arcana cards');
   for (const id of EXPECTED_ARCANA) {
     const c = list.find((it) => it.id === id);
     assert.ok(c && typeof c.name === 'string' && c.name.length > 0 && typeof c.desc === 'string' && c.desc.length > 0, `valid card ${id}`);

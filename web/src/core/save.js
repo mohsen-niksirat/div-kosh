@@ -7,6 +7,7 @@
 import { defaultStreak, cleanStreak, liveCurrent, dayKeyFromDate } from './time.js';
 import { emptyModifiers, normalizeModifiers } from '../game/arcana.js';
 import { metaUpgradeCost } from '../game/economy.js';
+import { defaultCampaignSave, sanitizeCampaignSave } from '../game/dastan.js';
 
 const FORBIDDEN_META_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -276,9 +277,11 @@ const DEFAULT_SAVE = {
   seenStages: [],
   worldRelics: [],
   foundVerses: {},
-  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, mockAds: false },
+  campaign: null,
+  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, envHazards: true, mockAds: false },
 };
 DEFAULT_SAVE.streak = defaultStreak();
+DEFAULT_SAVE.campaign = defaultCampaignSave();
 
 /** Build a run record from a finished world (and the coins it earned). DOM-free. */
 export function makeRun(world, coinsEarned = 0) {
@@ -386,6 +389,7 @@ export function migrateSave(parsed) {
     seenStages: sanitizeSeenStages(src.seenStages),
     worldRelics: sanitizeWorldRelics(src.worldRelics),
     foundVerses: sanitizeFoundVerses(src.foundVerses),
+    campaign: sanitizeCampaignSave(src.campaign),
     settings: sanitizeSettings(src.settings),
   };
   // keep legacy aggregate fields and personalBests consistent

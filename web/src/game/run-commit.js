@@ -9,6 +9,7 @@ import { applyRunToStreak, streakKey } from './streak.js';
 import { evaluateAchievements } from './achievements.js';
 import { emptyModifiers } from './arcana.js';
 import { metaUpgradeCost, isMetaUnlocked, difficultyDef } from './economy.js';
+import { recordCampaignOutcome } from './dastan.js';
 
 export function createRunContext({ id, mode = 'normal', dailyCfg = null, world = null } = {}) {
   return {
@@ -120,14 +121,19 @@ export function commitRunResult(
     const prevClear = Math.max(0, Math.floor(Number(save.stageClears[sid]) || 0));
     if (dLv > prevClear) save.stageClears[sid] = Math.min(5, dLv);
   }
+  let campaignOutcome = null;
+  if (w.campaign) {
+    campaignOutcome = recordCampaignOutcome(save, w, data?.dastan);
+  }
   evaluateAchievements(save, w, data);
   write(save);
 
-  run.coinsEarned = coinsEarned;
+  run.coinsEarned = coinsEarned + (campaignOutcome?.bonusCoins || 0);
   run.score = score;
   run.isBest = isBest;
   run.relicAwarded = relicAwarded;
-  return { rawScore, score, coinsEarned, isBest, relicAwarded, daily: run.dailyCfg };
+  run.campaignOutcome = campaignOutcome;
+  return { rawScore, score, coinsEarned: run.coinsEarned, isBest, relicAwarded, campaignOutcome, daily: run.dailyCfg };
 }
 
 export function canActivateSpecial(run) {

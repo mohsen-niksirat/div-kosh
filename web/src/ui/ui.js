@@ -22,6 +22,7 @@ import { computePatrol, initPatrolIfMissing, claimPatrol } from '../game/patrol.
 import { isAdsEnabled, canShowRewardedAd, showRewardedAd } from '../core/ads.js';
 import { selectEndingVerse, cancelVerseCard, hideBossBanner } from './verse-card.js';
 import { resolveArtSrc } from './art.js';
+import { clearedKhansOf, isKhanUnlocked, isFreeHeroUnlocked } from '../game/dastan.js';
 import {
   coinSvg,
   soundSvg,
@@ -102,7 +103,7 @@ const SPECIAL_SPECS = [
   ['whirl', 'سپر گردان گردآفرید', 2, 'shield'],
   ['charge', 'یال‌تازان سهراب', 3, 'horse'],
 ];
-const TAB_IDS = ['play', 'meta', 'quests', 'records'];
+const TAB_IDS = ['play', 'dastan', 'meta', 'quests', 'records'];
 const MAX_FURY_CHARGES = 3;
 
 export function createUI({
@@ -118,6 +119,7 @@ export function createUI({
   getModifiers = null,
   onChangeModifiers = null,
   onPlay,
+  onStartCampaign = null,
   onSoundToggle,
   onSfxVolume = null,
   onMusicToggle = null,
@@ -513,6 +515,11 @@ export function createUI({
   }
 
   function hideBossHud() {
+    const campHud = $('hud-campaign');
+    if (campHud) {
+      campHud.hidden = true;
+      campHud.textContent = '';
+    }
     const bossHud = $('boss-hud');
     if (!bossHud) return;
     bossHud.hidden = true;
@@ -836,8 +843,96 @@ export function createUI({
     }
     renderAchievements(viewSave);
     renderWorldRelics(viewSave);
+    renderDastan(viewSave, { readOnly });
     updateQuestsBadge(viewSave);
     setTab(activeTab);
+  }
+
+  let dastanFreeHero = '';
+
+  function renderDastan(src = save, { readOnly = false } = {}) {
+    const box = $('dastan-list');
+    if (!box) return;
+    const stories = Array.isArray(data?.dastan?.stories) ? data.dastan.stories : [];
+    if (!stories.length) {
+      box.innerHTML = '';
+      return;
+    }
+    const unlockedHeroes = orderedHeroes().filter((h) => isHeroUnlocked(h.id));
+    box.innerHTML = stories
+      .map((st) => {
+        const portraitSrc = resolveArtSrc({ kind: 'heroes', id: st.hero });
+        const imgHtml = portraitSrc
+          ? `<img class="dastan-portrait" src="${portraitSrc}" alt="" width="512" height="512" loading="lazy" decoding="async" />`
+          : '';
+        if (!st.enabled) {
+          return `<article class="dastan-card is-soon">
+            <div class="dastan-head">
+              ${imgHtml}
+              <div class="dastan-meta"><strong>${st.title}</strong><span>${st.subtitle || ''}</span></div>
+              <span class="dastan-soon-badge">به‌زودی</span>
+            </div>
+          </article>`;
+        }
+        const khans = Array.isArray(st.khans) ? st.khans : [];
+        const cleared = new Set(clearedKhansOf(src, st.id));
+        const freeOpen = isFreeHeroUnlocked(src, data.dastan, st.id);
+        const freeBar = freeOpen
+          ? `<div class="dastan-free-bar">
+              <span>حالت آزاد باز است · قهرمان:</span>
+              <select id="dastan-free-hero-${st.id}" class="dastan-free-select" aria-label="انتخاب قهرمان حالت آزاد">
+                <option value="">قهرمان اصلی (${data.heroes?.[st.hero]?.name || st.hero})</option>
+                ${unlockedHeroes.map((h) => `<option value="${h.id}"${dastanFreeHero === h.id ? ' selected' : ''}>${h.name}</option>`).join('')}
+              </select>
+            </div>`
+          : '';
+        const rows = khans
+          .map((k, idx) => {
+            const open = isKhanUnlocked(src, data.dastan, st.id, idx);
+            const done = cleared.has(k.id);
+            const btnTxt = !open ? 'قفل' : done ? 'تکرار' : 'شروع';
+            return `<div class="khan-row${done ? ' is-cleared' : ''}${open ? '' : ' is-locked'}">
+              <div class="khan-info">
+                <strong>${done ? '✓ ' : ''}${k.title}</strong>
+                <span>${k.goalLabel || ''}</span>
+              </div>
+              <button type="button" class="btn small${open && !done ? ' primary' : ''} khan-btn" data-story-id="${st.id}" data-khan-idx="${idx}" ${!open || readOnly ? 'disabled' : ''}>${btnTxt}</button>
+            </div>`;
+          })
+          .join('');
+        const rewardHtml = st.reward?.desc ? `<div class="dastan-reward-line">پاداش پایان داستان: ${st.reward.desc}</div>` : '';
+        return `<article class="dastan-card">
+          <div class="dastan-head">
+            ${imgHtml}
+            <div class="dastan-meta"><strong>${st.title}</strong><span>${st.subtitle || ''}</span></div>
+            <span class="dastan-prog">${fmt(cleared.size)} از ${fmt(khans.length)}</span>
+          </div>
+          ${rewardHtml}
+          ${freeBar}
+          <div class="khan-list">${rows}</div>
+        </article>`;
+      })
+      .join('');
+    box.querySelectorAll?.('.dastan-portrait').forEach((img) => {
+      img.onerror = () => img.remove?.();
+    });
+    box.querySelectorAll?.('.dastan-free-select').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        dastanFreeHero = sel.value || '';
+      });
+    });
+    if (!readOnly && typeof onStartCampaign === 'function') {
+      box.querySelectorAll?.('.khan-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.disabled || nav?.current?.() === 'game') return;
+          const sid = btn.getAttribute('data-story-id');
+          const kIdx = Number(btn.getAttribute('data-khan-idx'));
+          if (!sid || !Number.isFinite(kIdx)) return;
+          lastMode = 'campaign';
+          onStartCampaign(sid, kIdx, dastanFreeHero || null);
+        });
+      });
+    }
   }
 
   function renderWorldRelics(src = save) {
@@ -1248,6 +1343,17 @@ export function createUI({
             return `<span class="hud-weapon${cls}">${w.evolvedName || weaponName(w.id)} <b>سطح ${fmt(w.level)}${lb}</b></span>`;
           })
           .join('');
+      }
+    }
+    // campaign objective bar above boss HUD
+    const campEl = $('hud-campaign');
+    if (campEl) {
+      if (world.campaign) {
+        campEl.hidden = false;
+        campEl.textContent = `${world.campaign.khanTitle} · ${world.campaign.hudText || world.campaign.goalLabel || ''}`;
+      } else {
+        campEl.hidden = true;
+        campEl.textContent = '';
       }
     }
     // active boss health bar
@@ -2385,6 +2491,29 @@ export function createUI({
       } else {
         dblBtn.hidden = true;
         dblBtn.onclick = null;
+      }
+    }
+    const nextKhanBtn = $('btn-next-khan');
+    if (nextKhanBtn) {
+      if (opts.campaign?.hasNextKhan && typeof opts.campaign.onNextKhan === 'function') {
+        nextKhanBtn.hidden = false;
+        nextKhanBtn.onclick = () => {
+          lastMode = 'campaign';
+          opts.campaign.onNextKhan();
+        };
+      } else {
+        nextKhanBtn.hidden = true;
+        nextKhanBtn.onclick = null;
+      }
+    }
+    const backDastanBtn = $('btn-back-dastan');
+    if (backDastanBtn) {
+      if (opts.campaign && typeof opts.campaign.onBackDastan === 'function') {
+        backDastanBtn.hidden = false;
+        backDastanBtn.onclick = () => opts.campaign.onBackDastan();
+      } else {
+        backDastanBtn.hidden = true;
+        backDastanBtn.onclick = null;
       }
     }
     const bestEl = $('res-best');

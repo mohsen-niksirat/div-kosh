@@ -353,6 +353,7 @@ export function createRenderer(canvas) {
     }
     // Landmark ground interaction zones (drawn below units so hero stands visibly inside)
     drawLandmarkZones(ctx, world.landmarks, world.time, inView);
+    if (world.campaign) drawCampaignGround(ctx, world.campaign, world.time, inView);
     // Forced-movement event telegraphs (encircling ring / linear swarm wave)
     if (Array.isArray(world.activeWarnings) && world.activeWarnings.length) {
       for (const warn of world.activeWarnings) {
@@ -438,12 +439,14 @@ export function createRenderer(canvas) {
         else drawPillar25D(ctx, item.p, item.i, world.time);
       } else if (item.kind === 'enemy') {
         const e = item.e;
-        const kind = e.boss ? 'bosses' : 'enemies';
-        const spRec = sprites.get(kind, e.id);
+        const spId = e.spriteId || e.id;
+        const spKind = e.boss && sprites.get('bosses', spId) ? 'bosses' : e.boss ? 'enemies' : 'enemies';
+        const spRec = sprites.get(spKind, spId);
         const sRx = spRec ? (e.boss ? 46 : Math.max(16, e.r * 1.45)) : e.r * 1.15;
         const sRy = spRec ? (e.boss ? 16 : Math.max(6, e.r * 0.56)) : e.r * 0.48;
-        drawShadow(item.pos.x, item.pos.y + e.r * 0.78, sRx, sRy, e.boss ? 0.88 : 0.68);
-        drawEnemy(ctx, e, item.pos, world.hero, world.time, spRec);
+        const shAlpha = (e.boss ? 0.88 : 0.68) * (Number.isFinite(e.stealthAlpha) ? e.stealthAlpha : 1);
+        drawShadow(item.pos.x, item.pos.y + e.r * 0.78, sRx, sRy, shAlpha);
+        drawEnemy(ctx, e, item.pos, world.hero, world.time, spRec, spKind);
       } else {
         // simorgh: orbiting bird (body + wing triangles)
         for (const wp of world.hero.weapons) {
@@ -504,6 +507,7 @@ export function createRenderer(canvas) {
 
     // Landmark emblems & soft halo (above units/ground for readability, strictly below hostile bullets)
     drawLandmarkEmblems(ctx, world.landmarks, world.time, inView);
+    if (world.campaign) drawCampaignActors(ctx, world.campaign, world.time, inView);
 
     // Red line: hostile enemy projectiles ALWAYS render ABOVE player effects for crisp readability.
     for (const b of world.bullets) {
@@ -582,7 +586,7 @@ export function createRenderer(canvas) {
       drawEdgeArrow(ctx, toScreenX(pos.x), toScreenY(pos.y), w, h, '#f5c15d', world.time);
     }
     // Optional landmark compass chevron (only moving within 2x diag, or always with Tir-e Arash relic)
-    const compassTarget = nearestUndiscoveredCompass(world, Math.hypot(viewW, viewH));
+    const compassTarget = world.campaign?.compassTarget || nearestUndiscoveredCompass(world, Math.hypot(viewW, viewH));
     if (compassTarget) {
       drawCompassChevron(ctx, toScreenX(compassTarget.x), toScreenY(compassTarget.y), w, h, compassTarget.color, world.time);
     }
@@ -2444,23 +2448,177 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  function drawEnemyBody(ctx, e, hero, time, r, fill, stroke, spRec = null) {
+  function drawCampaignGround(ctx, cp, time, inView) {
+    if (cp.spring && inView(cp.spring.x, cp.spring.y, cp.spring.r + 24)) {
+      const sp = cp.spring;
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.arc(0, 0, sp.r, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, sp.r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (sp.defendTimer > 0) {
+        const pct = clamp01(sp.defendTimer / Math.max(1, sp.defendGoal || 30));
+        ctx.strokeStyle = '#f5c15d';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.r + 6, -Math.PI * 0.5, -Math.PI * 0.5 + pct * TAU);
+        ctx.stroke();
+      }
+      ctx.font = 'bold 12px "Vazirmatn", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillText('چشمه‌ی آب', 0, -sp.r - 10);
+      ctx.restore();
+    }
+    if (cp.camp && inView(cp.camp.x, cp.camp.y, cp.camp.r + 24)) {
+      const c = cp.camp;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.arc(0, 0, c.r, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, c.r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = 'bold 12px "Vazirmatn", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#dcfce7';
+      ctx.fillText('اردوگاه', 0, -c.r - 10);
+      ctx.restore();
+    }
+    if (cp.dragonBreathTelegraph) {
+      const tg = cp.dragonBreathTelegraph;
+      const pulse = 0.45 + 0.4 * Math.sin(time * 18);
+      ctx.save();
+      ctx.translate(tg.x, tg.y);
+      ctx.rotate(tg.angle);
+      ctx.globalAlpha = 0.25 + 0.2 * pulse;
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, tg.range || 260, -0.26, 0.26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawCampaignActors(ctx, cp, time, inView) {
+    // Rakhsh companion (Khan 3)
+    if (cp.rakhsh && !cp.rakhsh.down && inView(cp.rakhsh.x, cp.rakhsh.y, 40)) {
+      const rk = cp.rakhsh;
+      const bob = Math.sin(time * 10) * 2;
+      drawShadow(rk.x, rk.y + 12, 18, 7, 0.72);
+      ctx.save();
+      ctx.translate(rk.x, rk.y + bob);
+      ctx.fillStyle = 'rgba(13,11,16,0.9)';
+      ctx.strokeStyle = '#f5c15d';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f5c15d';
+      ctx.scale(rk.facing || 1, 1);
+      ctx.beginPath();
+      ctx.moveTo(-7, 6); ctx.lineTo(-4, -5); ctx.lineTo(3, -8); ctx.lineTo(8, -2); ctx.lineTo(4, 1); ctx.lineTo(5, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      drawMiniActorBar(ctx, rk.x, rk.y, rk.hp, rk.maxHp, 'رخش', '#f5c15d');
+    }
+    // Olad escort NPC (Khan 5)
+    if (cp.escort && cp.escort.hp > 0 && inView(cp.escort.x, cp.escort.y, 40)) {
+      const esc = cp.escort;
+      const bob = Math.sin(time * 8.5) * 1.8;
+      drawShadow(esc.x, esc.y + 12, 16, 6.5, 0.72);
+      ctx.save();
+      ctx.translate(esc.x, esc.y + bob);
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#14532d';
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f2e3c6';
+      ctx.beginPath();
+      ctx.arc(0, -3.5, 4.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#86efac';
+      ctx.beginPath();
+      ctx.arc(0, 7, 7, Math.PI, 0);
+      ctx.fill();
+      ctx.restore();
+      drawMiniActorBar(ctx, esc.x, esc.y, esc.hp, esc.maxHp, esc.name || 'اولاد', '#4ade80');
+    }
+  }
+
+  function drawMiniActorBar(ctx, x, y, hp, maxHp, label, color) {
+    const bw = 42;
+    const ratio = clamp01(hp / Math.max(1, maxHp));
+    ctx.save();
+    ctx.fillStyle = 'rgba(13,11,16,0.88)';
+    roundRectPath(ctx, x - bw * 0.5 - 1, y + 17, bw + 2, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = ratio < 0.3 ? '#ef4444' : color;
+    roundRectPath(ctx, x - bw * 0.5, y + 18, bw * ratio, 4, 2);
+    ctx.fill();
+    ctx.font = 'bold 10.5px "Vazirmatn", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(13,11,16,0.88)';
+    ctx.fillText(label, x + 1, y - 19);
+    ctx.fillStyle = color;
+    ctx.fillText(label, x, y - 20);
+    ctx.restore();
+  }
+
+  function drawEnemyBody(ctx, e, hero, time, r, fill, stroke, spRec = null, spKind = null) {
     if (spRec && spRec.ready) {
-      const kind = e.boss ? 'bosses' : 'enemies';
+      const kind = spKind || (e.boss ? 'bosses' : 'enemies');
+      const spId = e.spriteId || e.id;
       const dirX = hero && hero.x < e.x ? -1 : 1;
       const moveMag = e.stun > 0 ? 0 : e.charge?.state === 'windup' || e.shockwave?.state === 'windup' ? 0.25 : 1;
       const freq = e.boss ? 6.2 : 9.2;
       const phase = time * freq + (e.def?.hp || 10) * 0.37 + r * 0.71;
-      const drawnH = drawCachedSprite(ctx, spRec, kind, e.id, r, dirX, moveMag, phase, r * 0.84, e.flash > 0);
+      const drawnH = drawCachedSprite(ctx, spRec, kind, spId, r, dirX, moveMag, phase, r * 0.84, e.flash > 0);
       if (drawnH > 0) return drawnH;
     }
     drawDemon(ctx, e, hero, time, r, fill, stroke);
     return 0;
   }
 
-  function drawEnemy(ctx, e, pos, hero, time, spRec = null) {
+  function drawEnemy(ctx, e, pos, hero, time, spRec = null, spKind = null) {
     ctx.save();
     ctx.translate(pos.x, pos.y);
+    if (Number.isFinite(e.stealthAlpha)) ctx.globalAlpha *= clamp01(e.stealthAlpha);
     const flash = e.flash > 0;
     const fill = flash ? '#ffffff' : e.def.color;
     const stroke = flash ? '#9ca3af' : e.def.stroke || (e.id === 'div_light' ? '#1f2937' : 'rgba(0,0,0,0.5)');
@@ -2479,7 +2637,7 @@ export function createRenderer(canvas) {
       ctx.stroke();
       ctx.restore();
     }
-    const drawnH = drawEnemyBody(ctx, e, hero, time, r, fill, stroke, spRec);
+    const drawnH = drawEnemyBody(ctx, e, hero, time, r, fill, stroke, spRec, spKind);
     if (e.exploder?.fuse >= 0) {
       const k = 1 - e.exploder.fuse / 0.6;
       ctx.strokeStyle = `rgba(217,72,72,${0.5 + k * 0.5})`;

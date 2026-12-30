@@ -23,6 +23,16 @@ import { createMusicEngine, musicMix, MUSIC_CONFIG } from './core/music.js';
 import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
 import { getWeeklyChallenge, applyWeeklyRun } from './game/weekly.js';
 import { spawnLandmarks, hasWorldRelic } from './game/landmarks.js';
+import {
+  getStory,
+  getKhan,
+  isKhanUnlocked,
+  isFreeHeroUnlocked,
+  capCampaignMeta,
+  buildCampaignWaves,
+  initCampaignWorld,
+  getUnlockedCampaignArcana,
+} from './game/dastan.js';
 import { canShowRewardedAd, isAdsEnabled, AD_CAPS } from './core/ads.js';
 import {
   createRunContext,
@@ -110,6 +120,7 @@ const INDEX = [
   'verses.json',
   'music.json',
   'landmarks.json',
+  'dastan.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
@@ -161,7 +172,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana' || dir === 'verses' || dir === 'music' || dir === 'landmarks') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana' || dir === 'verses' || dir === 'music' || dir === 'landmarks' || dir === 'dastan') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -475,6 +486,7 @@ async function main(data) {
       ui.renderHome();
     },
     onPlay: startRun,
+    onStartCampaign: (storyId, khanIndex, freeHeroId = null) => startRun('campaign', { storyId, khanIndex, freeHeroId }),
     onPauseToggle: () => togglePause(),
     renderHeroPortrait: renderHeroPortraitCanvas,
     postfxEnabled: save.postfx !== false,
@@ -609,24 +621,36 @@ async function main(data) {
   }
 
 
-  function startRun(mode = 'normal') {
-    const runMode = mode === 'daily' ? 'daily' : mode === 'weekly' ? 'weekly' : 'normal';
+  let lastCampaignReq = null;
+
+  function startRun(mode = 'normal', campOpts = null) {
+    const runMode = mode === 'campaign' ? 'campaign' : mode === 'daily' ? 'daily' : mode === 'weekly' ? 'weekly' : 'normal';
     abandonActiveRun();
     seenSwings = new WeakSet();
     seenArrows = new WeakSet();
     chargingBosses = new WeakSet();
     sfx.setInGame?.(true);
     sfx.setPaused?.(false);
+    const campReq = runMode === 'campaign' ? (campOpts || lastCampaignReq || { storyId: 'haft_khan', khanIndex: 0 }) : null;
+    if (campReq) lastCampaignReq = { ...campReq };
+    const campStory = campReq ? getStory(data.dastan, campReq.storyId) : null;
+    const campKhan = campStory ? getKhan(data.dastan, campStory.id, campReq.khanIndex || 0) : null;
     const cfg = runMode === 'daily' ? dailyOfToday() : null;
     const weeklyCfg = runMode === 'weekly' ? getWeeklyChallenge() : null;
     // Daily challenge and invite URLs may loan a hero temporarily without permanently unlocking it.
     const dailyHero = cfg && data.heroes[cfg.hero] ? data.heroes[cfg.hero] : null;
     const weeklyHero = weeklyCfg && data.heroes[weeklyCfg.hero] ? data.heroes[weeklyCfg.hero] : null;
+    const campHeroId = campStory
+      ? (campReq?.freeHeroId && isFreeHeroUnlocked(save, data.dastan, campStory.id) && data.heroes[campReq.freeHeroId]
+          ? campReq.freeHeroId
+          : campStory.hero)
+      : null;
+    const campHero = campHeroId && data.heroes[campHeroId] ? data.heroes[campHeroId] : null;
     const challengeHero =
       pendingChallenge.hero && data.heroes[pendingChallenge.hero]
         ? data.heroes[pendingChallenge.hero]
         : null;
-    const hero = (runMode === 'weekly' ? weeklyHero : runMode === 'daily' ? challengeHero || dailyHero : challengeHero) || heroDef();
+    const hero = (runMode === 'campaign' ? campHero : runMode === 'weekly' ? weeklyHero : runMode === 'daily' ? challengeHero || dailyHero : challengeHero) || heroDef();
     const runSeed =
       weeklyCfg
         ? weeklyCfg.seed
@@ -638,27 +662,43 @@ async function main(data) {
     const runOpts =
       runMode === 'daily'
         ? buildDailyOptions()
-        : {
-            meta: save.meta,
-            goldenHands: save.goldenHands,
-            rerolls: save.rerolls,
-            secondWeapon: Boolean(save.meta.second_weapon),
-          };
+        : runMode === 'campaign'
+          ? {
+              meta: capCampaignMeta(save.meta),
+              goldenHands: save.goldenHands,
+              rerolls: save.rerolls,
+              secondWeapon: Boolean(save.meta.second_weapon),
+            }
+          : {
+              meta: save.meta,
+              goldenHands: save.goldenHands,
+              rerolls: save.rerolls,
+              secondWeapon: Boolean(save.meta.second_weapon),
+            };
     const selectedStage =
-      runMode === 'weekly'
-        ? data.stages?.[weeklyCfg.stage] || data.stages?.damavand || null
-        : runMode === 'daily'
-          ? data.stages?.damavand || null
-          : data.stages?.[stageId] || data.stages?.damavand || null;
+      runMode === 'campaign'
+        ? data.stages?.[campStory?.stage || 'mazandaran'] || data.stages?.mazandaran || null
+        : runMode === 'weekly'
+          ? data.stages?.[weeklyCfg.stage] || data.stages?.damavand || null
+          : runMode === 'daily'
+            ? data.stages?.damavand || null
+            : data.stages?.[stageId] || data.stages?.damavand || null;
     const chosenDiff =
-      runMode === 'weekly'
-        ? weeklyCfg.difficulty
-        : runMode === 'daily'
-          ? 1
-          : isDifficultyUnlocked(save, selectedStage?.id || 'damavand', save.selectedDifficulty || 1)
-            ? Math.max(1, Math.min(5, Math.floor(Number(save.selectedDifficulty) || 1)))
-            : 1;
-    const runWaves = selectedStage && Array.isArray(selectedStage.minutes) ? selectedStage : data.waves;
+      runMode === 'campaign'
+        ? 1
+        : runMode === 'weekly'
+          ? weeklyCfg.difficulty
+          : runMode === 'daily'
+            ? 1
+            : isDifficultyUnlocked(save, selectedStage?.id || 'damavand', save.selectedDifficulty || 1)
+              ? Math.max(1, Math.min(5, Math.floor(Number(save.selectedDifficulty) || 1)))
+              : 1;
+    const runWaves =
+      runMode === 'campaign' && campKhan
+        ? buildCampaignWaves(campKhan)
+        : selectedStage && Array.isArray(selectedStage.minutes)
+          ? selectedStage
+          : data.waves;
     const w = createWorld({
       hero,
       waves: runWaves,
@@ -669,16 +709,19 @@ async function main(data) {
       rerolls: runOpts.rerolls,
       seed: runSeed,
       stage: selectedStage,
-      arcanaEnabled: runMode === 'weekly' ? weeklyCfg.rule.id !== 'no_arcana' : runMode !== 'daily',
-      modifiers: runMode === 'daily' ? emptyModifiers() : save.modifiers,
-      relics: runMode === 'daily' ? 0 : (save.relics?.[hero.id] || 0),
+      arcanaEnabled: runMode === 'campaign' ? true : runMode === 'weekly' ? weeklyCfg.rule.id !== 'no_arcana' : runMode !== 'daily',
+      modifiers: runMode === 'daily' || runMode === 'campaign' ? emptyModifiers() : save.modifiers,
+      relics: runMode === 'daily' || runMode === 'campaign' ? 0 : (save.relics?.[hero.id] || 0),
       difficulty: chosenDiff,
-      feather: runMode === 'daily' ? null : (save.feathers?.[hero.id] || null),
+      feather: runMode === 'daily' || runMode === 'campaign' ? null : (save.feathers?.[hero.id] || null),
       settings: save.settings,
       worldRelics: runMode === 'daily' ? [] : (save.worldRelics || []),
+      unlockedCampaignArcana: getUnlockedCampaignArcana(save),
     });
     w._saveRef = save;
-    if (runMode !== 'daily' && data.landmarks) {
+    if (runMode === 'campaign' && campStory && campKhan) {
+      initCampaignWorld(w, campStory, campKhan, data);
+    } else if (runMode !== 'daily' && data.landmarks) {
       spawnLandmarks(w, selectedStage?.id || 'damavand', data, save, w.rng);
     }
     if (weeklyCfg) {
@@ -962,6 +1005,15 @@ async function main(data) {
               shockAtWorld(run.world.hero.x, run.world.hero.y, 0.6);
             }
             if (audioOn) sfx.evolution?.();
+          } else if (ev.type === 'campaignBossSpawn') {
+            ui.showBossWarning?.(`${ev.name} پدیدار شد!`, true);
+            if (audioOn) {
+              sfx.boss?.();
+              sfx.bossRoar?.();
+            }
+          } else if (ev.type === 'rakhshDown') {
+            ui.showMilestone?.('رخش زخمی شد و عقب کشید!');
+            if (audioOn) sfx.hit?.();
           } else if (ev.type === 'propBreak') {
             if (audioOn) sfx.propBreak?.(ev.sfx || 'clay');
           } else if (ev.type === 'hazardWarning') {
@@ -1081,15 +1133,25 @@ async function main(data) {
     });
     };
 
-    const verseQueue = selectRunVerses({
-      heroId: hero.id,
-      stageId: selectedStage?.id || '',
-      seenStages: save.seenStages,
-      settings: save.settings,
-      verses: data.verses,
-      heroName: hero.name,
-      stageName: selectedStage?.name || '',
-    });
+    const verseQueue =
+      runMode === 'campaign' && campKhan && Array.isArray(campKhan.startVerse)
+        ? [{
+            kind: 'dastan',
+            id: campKhan.id,
+            title: campKhan.title,
+            verse: campKhan.startVerse,
+            intro: campKhan.goalLabel,
+            durationMs: 3500,
+          }]
+        : selectRunVerses({
+            heroId: hero.id,
+            stageId: selectedStage?.id || '',
+            seenStages: save.seenStages,
+            settings: save.settings,
+            verses: data.verses,
+            heroName: hero.name,
+            stageName: selectedStage?.name || '',
+          });
     music.setState('battle');
     if (verseQueue.length > 0) {
       run.verseOpen = true;
@@ -1211,15 +1273,34 @@ async function main(data) {
     }
 
     clearResultTimer();
-    resultTimer = setTimeout(() => {
+    resultTimer = setTimeout(async () => {
       resultTimer = null;
       if (!canShowRunResult(run, lastEndedRunId)) return;
       run.resultShown = true;
+      if (w.campaign && w.won && Array.isArray(w.campaign.endVerse) && w.campaign.endVerse.length === 2) {
+        try {
+          await showVerseCard({
+            kind: 'dastan',
+            id: w.campaign.khanId,
+            title: `${w.campaign.khanTitle} (پیروزی)`,
+            verse: w.campaign.endVerse,
+            intro: summary.campaignOutcome?.storyCompletedNow
+              ? 'داستان به پایان رسید! آرکانای «گرز سام» و حالت آزاد باز شد.'
+              : 'خوان با پیروزی پشت سر گذاشته شد.',
+            onShow: () => { if (audioOn) sfx.daf?.(); },
+          });
+        } catch {
+          /* never block result display */
+        }
+      }
       const baseUrl =
         typeof location !== 'undefined' && location.origin && location.pathname
           ? location.origin + location.pathname
           : '';
       const canDouble = canShowRewardedAd('double_coins', { save, run }) && summary.coinsEarned > 0;
+      const cp = w.campaign;
+      const nextIdx = cp ? cp.khanIndex + 1 : -1;
+      const hasNextKhan = Boolean(cp && w.won && isKhanUnlocked(save, data.dastan, cp.storyId, nextIdx));
       ui.showResult(w, summary.coinsEarned, summary.isBest, {
         daily: summary.daily,
         score: summary.score,
@@ -1231,6 +1312,23 @@ async function main(data) {
         affixKills: w.affixKills || 0,
         propBreaks: w.propBreaks || 0,
         weaponDamage: hasWorldRelic(save, 'jam_jam') || hasWorldRelic(w, 'jam_jam') ? (w.weaponDamage || {}) : null,
+        campaign: cp
+          ? {
+              storyId: cp.storyId,
+              storyTitle: cp.storyTitle,
+              khanTitle: cp.khanTitle,
+              khanIndex: cp.khanIndex,
+              hasNextKhan,
+              storyCompletedNow: Boolean(summary.campaignOutcome?.storyCompletedNow),
+              onNextKhan: hasNextKhan
+                ? () => startRun('campaign', { storyId: cp.storyId, khanIndex: nextIdx, freeHeroId: lastCampaignReq?.freeHeroId || null })
+                : null,
+              onBackDastan: () => {
+                ui.setTab?.('dastan');
+                nav.home();
+              },
+            }
+          : null,
         onDoubleCoins: canDouble
           ? async () => {
               const adRes = await ui.showAdWithUi?.('double_coins', { save, run });
@@ -1247,6 +1345,7 @@ async function main(data) {
   window.__game = {
     camera, // exposed for debugging/tests
     startWeekly: () => startRun('weekly'),
+    startCampaign: (storyId = 'haft_khan', khanIndex = 0, freeHeroId = null) => startRun('campaign', { storyId, khanIndex, freeHeroId }),
     syncSettings: (next) => {
       if (activeRun?.world && next && typeof next === 'object') {
         activeRun.world.settings = { ...next };
