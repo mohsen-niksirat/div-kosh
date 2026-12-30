@@ -18,6 +18,7 @@ import { createUI } from './ui/ui.js';
 import { selectRunVerses, selectBossVerse, showVerseCard, cancelVerseCard, showBossBanner, hideBossBanner } from './ui/verse-card.js';
 import { resolveArtSrc, clampParallax } from './ui/art.js';
 import { initAudio, sfx } from './core/audio.js';
+import { createMusicEngine, musicMix, MUSIC_CONFIG } from './core/music.js';
 import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
 import {
   createRunContext,
@@ -103,6 +104,7 @@ const INDEX = [
   'achievements.json',
   'arcana.json',
   'verses.json',
+  'music.json',
 ];
 
 const HERO_KEY = 'divkosh.heroId';
@@ -154,7 +156,7 @@ async function loadData() {
       if (!res.ok) throw new Error(`missing data/${p}`);
       const j = await res.json();
       const [dir, file] = p.replace('.json', '').split('/');
-      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana' || dir === 'verses') data[dir] = j;
+      if (dir === 'waves' || dir === 'upgrades' || dir === 'meta' || dir === 'daily' || dir === 'shop' || dir === 'evolutions' || dir === 'unions' || dir === 'drops' || dir === 'chests' || dir === 'achievements' || dir === 'arcana' || dir === 'verses' || dir === 'music') data[dir] = j;
       else if (dir === 'heroes') loadedHeroes[file] = j;
       else data[dir][file] = j;
     })
@@ -259,7 +261,7 @@ async function main(data) {
     backdropImg.src = src;
   }
 
-  function abandonActiveRun({ hidePostfx = false } = {}) {
+  function abandonActiveRun({ hidePostfx = false, returnToMenu = false } = {}) {
     clearResultTimer();
     const run = activeRun;
     activeRun = null;
@@ -287,6 +289,8 @@ async function main(data) {
     if (hidePostfx && postfxCanvas) postfxCanvas.hidden = true;
     sfx.setInGame?.(false);
     sfx.setPaused?.(false);
+    music.setDucked(false);
+    if (returnToMenu) music.setState('menu');
   }
 
   function handleVisibilityOrBlur() {
@@ -365,6 +369,19 @@ async function main(data) {
   sfx.setMuted?.(!audioOn);
   sfx.setInGame?.(false);
   sfx.setPaused?.(false);
+  const music = createMusicEngine({
+    available: data.music?.available || [],
+    enabled: save.settings?.music !== false,
+    volume: save.settings?.musicVolume ?? MUSIC_CONFIG.defaultVolume,
+  });
+  const unlockMusicOnGesture = () => {
+    music.unlock();
+    if (!document.hidden && nav.current() === 'home' && !activeRun) {
+      music.setState('menu');
+    }
+  };
+  document.addEventListener('pointerdown', unlockMusicOnGesture, { passive: true });
+  document.addEventListener('keydown', unlockMusicOnGesture, { passive: true });
   let heroId = loadHeroId();
   let stageId = loadStageId();
   const isUnlocked = (id) => checkHeroUnlocked(save, id, data);
@@ -378,7 +395,7 @@ async function main(data) {
     onScreen: (name) => {
       ui.show(name);
       if (name === 'home') {
-        abandonActiveRun({ hidePostfx: true });
+        abandonActiveRun({ hidePostfx: true, returnToMenu: true });
         ui.renderHome();
       }
     },
@@ -444,16 +461,27 @@ async function main(data) {
       ? (scope = 'weekly', mode = 'normal') => tg.leaderboard({ scope, mode })
       : null,
     onHome: () => {
-      abandonActiveRun({ hidePostfx: true });
+      abandonActiveRun({ hidePostfx: true, returnToMenu: true });
       nav.home();
     },
     onSoundToggle: (on) => {
       audioOn = on;
       sfx.setMuted?.(!on);
     },
+    onMusicToggle: (on) => {
+      music.setEnabled(on);
+    },
+    onMusicVolume: (vol) => {
+      music.setVolume(vol);
+    },
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) handleVisibilityOrBlur();
+    if (document.hidden) {
+      music.suspend();
+      handleVisibilityOrBlur();
+    } else {
+      music.resume();
+    }
   });
   window.addEventListener('blur', handleVisibilityOrBlur);
   window.addEventListener('keydown', (e) => {
@@ -620,6 +648,7 @@ async function main(data) {
     const startCombatLoop = () => {
       if (activeRun !== run || run.abandoned || run.ended) return;
       run.verseOpen = false;
+      music.setDucked(false);
       pointer.reset?.();
       keys.clear();
       run.loop = startLoop({
@@ -627,6 +656,17 @@ async function main(data) {
         if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) return;
         stepWorld(run.world, dt, data, input());
         updateCamera(camera, run.world.hero, dt, { maxSpeed: run.world.hero.speed });
+        const bossAlive = run.world.enemies.some((e) => e.boss);
+        const mix = musicMix({
+          elapsedSec: run.world.time,
+          enemiesAlive: run.world.enemies.length,
+          bossActive: bossAlive,
+          screen: bossAlive ? 'boss' : 'battle',
+          prevIntensity: Boolean(run._musicIntensity),
+        });
+        run._musicIntensity = mix.intensityActive;
+        music.setState(bossAlive ? 'boss' : 'battle');
+        music.updateMix(mix);
         if (
           !run.levelingUp &&
           !run.chestOpen &&
@@ -835,8 +875,10 @@ async function main(data) {
       heroName: hero.name,
       stageName: selectedStage?.name || '',
     });
+    music.setState('battle');
     if (verseQueue.length > 0) {
       run.verseOpen = true;
+      music.setDucked(true);
       (async () => {
         try {
           for (const card of verseQueue) {
@@ -854,10 +896,13 @@ async function main(data) {
           }
         } catch {
           /* verse cards must never block starting combat */
+        } finally {
+          music.setDucked(false);
         }
         startCombatLoop();
       })();
     } else {
+      music.setDucked(false);
       startCombatLoop();
     }
   }
@@ -874,6 +919,12 @@ async function main(data) {
     ui.showBossWarning?.('', false);
     sfx.setInGame?.(false);
     sfx.setPaused?.(false);
+    music.setDucked(false);
+    music.playStinger(run.world.won ? 'victory' : 'defeat', {
+      onDone: () => {
+        if (!activeRun && nav.current() === 'result') music.setState('menu');
+      },
+    });
 
     // Atomic synchronous commit BEFORE the 900ms result delay so Back/Home never drops data.
     const summary = commitRunResult(save, run, data);

@@ -43,8 +43,15 @@ function sanitizeSeenStages(raw) {
 
 function sanitizeSettings(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const rawVol = src.musicVolume;
+  const musicVolume =
+    typeof rawVol === 'number' && Number.isFinite(rawVol)
+      ? Math.max(0, Math.min(1, rawVol))
+      : 0.6;
   return {
     verseCards: typeof src.verseCards === 'boolean' ? src.verseCards : true,
+    music: typeof src.music === 'boolean' ? src.music : true,
+    musicVolume,
   };
 }
 
@@ -129,7 +136,7 @@ const DEFAULT_SAVE = {
   relics: {},
   modifiers: emptyModifiers(),
   seenStages: [],
-  settings: { verseCards: true },
+  settings: { verseCards: true, music: true, musicVolume: 0.6 },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 

@@ -107,6 +107,8 @@ export function createUI({
   onChangeModifiers = null,
   onPlay,
   onSoundToggle,
+  onMusicToggle = null,
+  onMusicVolume = null,
   onPauseToggle,
   onHome,
   renderHeroPortrait,
@@ -397,6 +399,32 @@ export function createUI({
     btn.setAttribute('aria-label', on ? 'خاموش کردن کارت شعر' : 'روشن کردن کارت شعر');
   }
 
+  function ensureSettings() {
+    if (!save.settings || typeof save.settings !== 'object' || Array.isArray(save.settings)) {
+      save.settings = { verseCards: true, music: true, musicVolume: 0.6 };
+    }
+    return save.settings;
+  }
+
+  function updateMusicControls() {
+    const s = ensureSettings();
+    const on = s.music !== false;
+    const vol = typeof s.musicVolume === 'number' && Number.isFinite(s.musicVolume)
+      ? Math.max(0, Math.min(1, s.musicVolume))
+      : 0.6;
+    const pct = Math.round(vol * 100);
+    const btn = $('btn-music');
+    if (btn) {
+      btn.textContent = 'موسیقی';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.setAttribute('aria-label', on ? 'خاموش کردن موسیقی' : 'روشن کردن موسیقی');
+    }
+    const slider = $('music-volume');
+    if (slider) slider.value = String(pct);
+    const valEl = $('music-volume-val');
+    if (valEl) valEl.textContent = `${fmt(pct)}٪`;
+  }
+
   function hideBossHud() {
     const bossHud = $('boss-hud');
     if (!bossHud) return;
@@ -468,6 +496,7 @@ export function createUI({
     renderStagePicker();
     renderModifiers();
     updateDailyNote();
+    updateMusicControls();
     const list = $('meta-list');
     list.innerHTML = '';
     const appendMetaRow = (u) => {
@@ -2074,13 +2103,38 @@ export function createUI({
     const verseBtn = $('btn-verse-cards');
     if (verseBtn) {
       verseBtn.onclick = () => {
-        save.settings = save.settings && typeof save.settings === 'object' ? save.settings : { verseCards: true };
-        save.settings.verseCards = !(save.settings.verseCards !== false);
+        const s = ensureSettings();
+        s.verseCards = !(s.verseCards !== false);
         writeSave(save);
         updateVerseCardsButton();
       };
       updateVerseCardsButton();
     }
+    const musicBtn = $('btn-music');
+    if (musicBtn) {
+      musicBtn.onclick = () => {
+        const s = ensureSettings();
+        s.music = !(s.music !== false);
+        writeSave(save);
+        updateMusicControls();
+        onMusicToggle?.(s.music);
+      };
+    }
+    const musicSlider = $('music-volume');
+    if (musicSlider) {
+      const applyVol = () => {
+        const s = ensureSettings();
+        const raw = Number(musicSlider.value);
+        const vol = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw / 100)) : 0.6;
+        s.musicVolume = vol;
+        writeSave(save);
+        updateMusicControls();
+        onMusicVolume?.(vol);
+      };
+      musicSlider.addEventListener('input', applyVol);
+      musicSlider.addEventListener('change', applyVol);
+    }
+    updateMusicControls();
     onTap($('hud-fury'), () => window.__game?.activateSpecial?.(), { cooldownMs: 250 });
     // Home tablist clicks + RTL keyboard navigation (ArrowLeft moves visually left = next tab)
     TAB_IDS.forEach((tid, idx) => {

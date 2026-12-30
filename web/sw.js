@@ -1,6 +1,6 @@
 // Offline-first Service Worker for div-kosh.
 // CACHE_NAME and ASSETS are deterministically stamped by `npm run sw:bump` (scripts/sw-bump.mjs).
-const CACHE_NAME = 'divkosh-3b9a68c4dde8';
+const CACHE_NAME = 'divkosh-d7cc568e4101';
 const ASSETS = [
   './',
   './art/bosses/div_sepid.webp',
@@ -59,6 +59,7 @@ const ASSETS = [
   './data/heroes/tahmineh.json',
   './data/heroes/zal.json',
   './data/meta.json',
+  './data/music.json',
   './data/quests.json',
   './data/shop.json',
   './data/stages/damavand.json',
@@ -100,6 +101,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './src/core/audio.js',
   './src/core/engine.js',
+  './src/core/music.js',
   './src/core/nav.js',
   './src/core/save.js',
   './src/core/tg.js',

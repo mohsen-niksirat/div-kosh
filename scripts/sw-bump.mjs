@@ -23,6 +23,8 @@ const INCLUDE_EXT = new Set([
   '.webp',
   '.ico',
   '.webmanifest',
+  '.m4a',
+  '.mp3',
 ]);
 const TEXT_EXT = new Set(['.html', '.css', '.js', '.json', '.svg', '.webmanifest']);
 // Social preview image is hashed for versioning, excluded from pre-cache to keep 3G install lean.

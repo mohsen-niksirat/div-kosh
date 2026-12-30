@@ -63,8 +63,14 @@
             </span>
           </div>
           <div class="topbar-actions">
+            <button type="button" id="btn-music" class="btn small" aria-pressed="true">موسیقی</button>
             <button type="button" id="btn-verse-cards" class="btn small" aria-pressed="true">کارت شعر</button>
             <button type="button" id="btn-sound" class="btn small" aria-pressed="true">صدا</button>
+          </div>
+          <div class="music-volume-row">
+            <label for="music-volume" class="music-volume-label">حجم موسیقی</label>
+            <input type="range" id="music-volume" class="music-volume-slider" min="0" max="100" step="5" value="60" />
+            <span id="music-volume-val" class="music-volume-val">۶۰٪</span>
           </div>
         </div>
 
