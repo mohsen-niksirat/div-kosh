@@ -844,6 +844,7 @@ async function main(data) {
                   if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
                   if (!picked) break;
                   applyArcana(run.world, picked.id);
+                  ui.renderHud(run.world);
                 } else if (run.world.pendingLevelUps > 0) {
                   run.arcanaOpen = false;
                   run.levelingUp = true;
@@ -885,6 +886,7 @@ async function main(data) {
                   if (choice.action === 'skip') skipChoice(run.world);
                   else if (choice.action === 'banish') banishChoice(run.world, choice.choice);
                   else applyChoice(run.world, choice, data);
+                  ui.renderHud(run.world);
                 } else if (run.world.pendingChests > 0) {
                   run.arcanaOpen = false;
                   run.levelingUp = false;
@@ -898,6 +900,7 @@ async function main(data) {
                   await ui.showChest?.(reward, { reducedMotion: Boolean(motionMq?.matches), canSkip: canSkipChest });
                   if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) break;
                   applyChestReward(run.world, reward, data);
+                  ui.renderHud(run.world);
                 }
               }
             } finally {

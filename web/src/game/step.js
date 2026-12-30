@@ -176,14 +176,21 @@ function updateEnemyFirePools(world, dt, data) {
   pools.length = wp;
 }
 
-export function applyPassive(world, id) {
-  world.hero.passives[id] = (world.hero.passives[id] || 0) + 1;
+export function applyPassive(world, id, data = null) {
+  if (!world?.hero || !id) return false;
+  const passivesList = data?.upgrades?.passives || world?.upgrades?.passives || [];
+  const pDef = Array.isArray(passivesList) ? passivesList.find((p) => p && p.id === id) : null;
+  const maxLv = Math.max(1, Math.floor(Number(pDef?.maxLevel) || 5));
+  const cur = Math.max(0, Math.floor(Number(world.hero.passives[id]) || 0));
+  if (cur >= maxLv) return false;
+  world.hero.passives[id] = cur + 1;
   if (id === 'max_hp') {
     const base = world.hero.baseMaxHp || world.hero.maxHp;
-    const inc = base * 0.15;
+    const inc = base * (Number(pDef?.value) || 0.15);
     world.hero.maxHp += inc;
-    world.hero.hp += inc;
+    world.hero.hp = Math.min(world.hero.maxHp, world.hero.hp + inc);
   }
+  return true;
 }
 
 function evolutionList(data) {
@@ -257,17 +264,95 @@ const LB_LIMITS = Object.freeze({
   countMax: 2,
 });
 
+const COUNT_LB_KINDS = new Set([
+  'projectile-nearest',
+  'projectile-aimed',
+  'orbit',
+  'spear-thrust',
+  'lance-shield',
+  'fire-ring',
+  'twin-darts',
+  'boomerang',
+  'meteor-rain',
+  'union-horizon-arrow',
+  'union-phoenix',
+  'union-turan-rain',
+  'union-peyk-farrokh',
+]);
+
+function faNum(n) {
+  return Number(n || 0).toLocaleString('fa-IR');
+}
+
 function faPct(ratio) {
   return `${Math.round(ratio).toLocaleString('fa-IR')}٪`;
 }
 
+export function levelTransitionText(cur, next, max) {
+  const c = Math.max(0, Math.floor(Number(cur) || 0));
+  const n = Math.max(1, Math.floor(Number(next) || c + 1));
+  const m = Math.max(n, Math.floor(Number(max) || 5));
+  if (c <= 0) return `جدید · سطح ${faNum(n)} از ${faNum(m)}`;
+  if (n >= m) return `سطح ${faNum(c)} به ${faNum(n)} (کامل)`;
+  return `سطح ${faNum(c)} به ${faNum(n)} از ${faNum(m)}`;
+}
+
+export function passiveProgressDesc(p, nextLv) {
+  const stepVal = Number(p?.value) || 0;
+  const baseDesc = p?.desc || '';
+  if (stepVal <= 0) return baseDesc;
+  const totalPct = Math.round(stepVal * Math.max(1, nextLv) * 100);
+  return `${baseDesc} (مجموع: +${faPct(totalPct)})`;
+}
+
+export function weaponUpgradeDesc(def, curLv, nextLv) {
+  const levels = Array.isArray(def?.levels) ? def.levels : null;
+  if (!levels || curLv < 1 || nextLv > levels.length) {
+    return `ارتقا به سطح ${faNum(nextLv)}`;
+  }
+  const a = levels[curLv - 1];
+  const b = levels[nextLv - 1];
+  if (!a || !b) return `ارتقا به سطح ${faNum(nextLv)}`;
+  const parts = [];
+  if (Number(b.damage) !== Number(a.damage) && Number.isFinite(Number(b.damage))) {
+    parts.push(`آسیب ${faNum(a.damage)} به ${faNum(b.damage)}`);
+  }
+  if (Number(b.count) !== Number(a.count) && Number.isFinite(Number(b.count))) {
+    parts.push(`شمار ${faNum(a.count)} به ${faNum(b.count)}`);
+  }
+  if (Number(b.pierce) !== Number(a.pierce) && Number.isFinite(Number(b.pierce))) {
+    parts.push(`نفوذ ${faNum(a.pierce)} به ${faNum(b.pierce)}`);
+  }
+  const ar = a.range ?? a.radius;
+  const br = b.range ?? b.radius;
+  if (Number(br) !== Number(ar) && Number.isFinite(Number(br)) && parts.length < 3) {
+    parts.push(`برد ${faNum(ar)} به ${faNum(br)}`);
+  }
+  if (Number(b.knockback) !== Number(a.knockback) && Number.isFinite(Number(b.knockback)) && parts.length < 2) {
+    parts.push(`عقب‌زنی ${faNum(a.knockback)} به ${faNum(b.knockback)}`);
+  }
+  return parts.length ? parts.join(' · ') : `ارتقا به سطح ${faNum(nextLv)}`;
+}
+
 function applyLimitBreak(w, stat) {
   const lb = (w.lbMods ||= { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 });
+  if (stat === 'damage') {
+    if (lb.damageMult >= LB_LIMITS.damageMax - 1e-6) return false;
+    lb.damageMult = Math.min(LB_LIMITS.damageMax, Math.round((lb.damageMult + LB_LIMITS.damageStep) * 100) / 100);
+  } else if (stat === 'range') {
+    if (lb.rangeMult >= LB_LIMITS.rangeMax - 1e-6) return false;
+    lb.rangeMult = Math.min(LB_LIMITS.rangeMax, Math.round((lb.rangeMult + LB_LIMITS.rangeStep) * 100) / 100);
+  } else if (stat === 'cooldown') {
+    if (lb.cooldownMult <= LB_LIMITS.cooldownMin + 1e-6) return false;
+    lb.cooldownMult = Math.max(LB_LIMITS.cooldownMin, Math.round(lb.cooldownMult * LB_LIMITS.cooldownFactor * 1000) / 1000);
+  } else if (stat === 'count') {
+    if ((lb.extraCount || 0) >= LB_LIMITS.countMax) return false;
+    lb.extraCount = Math.min(LB_LIMITS.countMax, (lb.extraCount || 0) + 1);
+  } else {
+    return false;
+  }
   w.limitBreak = (w.limitBreak || 0) + 1;
-  if (stat === 'damage') lb.damageMult = Math.min(LB_LIMITS.damageMax, Math.round((lb.damageMult + LB_LIMITS.damageStep) * 100) / 100);
-  else if (stat === 'range') lb.rangeMult = Math.min(LB_LIMITS.rangeMax, Math.round((lb.rangeMult + LB_LIMITS.rangeStep) * 100) / 100);
-  else if (stat === 'cooldown') lb.cooldownMult = Math.max(LB_LIMITS.cooldownMin, Math.round(lb.cooldownMult * LB_LIMITS.cooldownFactor * 1000) / 1000);
-  else if (stat === 'count') lb.extraCount = Math.min(LB_LIMITS.countMax, (lb.extraCount || 0) + 1);
+  return true;
 }
 
 /**
@@ -309,23 +394,28 @@ export function evolutionHintForChoice(world, choice, data) {
   return null;
 }
 
-/** Build the 3 offered choices for a level-up. */
+/** Build the 3 (or 4 with luck/arcana) offered choices for a level-up. */
 export function rollChoices(world, data, rng = world.rng || Math.random) {
   const h = world.hero;
   const pool = [];
+  const banished = world.banished instanceof Set ? world.banished : new Set();
 
   // Slot-0 priority: eligible cross-weapon Unions first, then single evolutions.
-  const unionOffers = eligibleUnions(world, data).map((u) => ({
-    type: 'union',
-    id: u.id,
-    name: u.name,
-    desc: u.desc,
-    sources: u.sources,
-    weight: 120,
-  }));
+  const unionOffers = eligibleUnions(world, data)
+    .filter((u) => !banished.has(u.id))
+    .map((u) => ({
+      type: 'union',
+      id: u.id,
+      name: u.name,
+      desc: u.desc,
+      sources: u.sources,
+      levelText: 'ترکیب افسانه‌ای',
+      weight: 120,
+    }));
 
   const eligibleEvos = [];
   for (const evo of evolutionList(data)) {
+    if (banished.has(evo.id) || banished.has(evo.weapon)) continue;
     const w = h.weapons.find((it) => it.id === evo.weapon);
     const def = data.weapons?.[evo.weapon];
     if (!w || !def || w.evolved || w.union) continue;
@@ -336,6 +426,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
         weaponId: evo.weapon,
         name: evo.name,
         desc: evo.desc,
+        levelText: 'تکامل افسانه‌ای',
         readyEvo: true,
         weight: 99,
       });
@@ -349,11 +440,24 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
     }
   }
 
-  const banished = world.banished instanceof Set ? world.banished : new Set();
   for (const w of h.weapons) {
     if (w.union || banished.has(w.id)) continue;
     const def = weaponDefFor(data, w.id);
-    if (def && w.level < def.maxLevel) pool.push({ type: 'weapon', id: w.id, name: def.name, desc: `ارتقا به سطح ${w.level + 1}`, weight: 4 });
+    const maxLv = def?.maxLevel || 5;
+    if (def && w.level < maxLv) {
+      const nextLv = w.level + 1;
+      pool.push({
+        type: 'weapon',
+        id: w.id,
+        name: def.name,
+        desc: weaponUpgradeDesc(def, w.level, nextLv),
+        curLevel: w.level,
+        nextLevel: nextLv,
+        maxLevel: maxLv,
+        levelText: levelTransitionText(w.level, nextLv, maxLv),
+        weight: 4,
+      });
+    }
   }
   const owned = new Set(h.weapons.map((w) => w.id));
   const meleeOnly = world.weeklyRule === 'melee_only';
@@ -364,7 +468,18 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
       if (meleeSet && !meleeSet.has(id)) continue;
       if (!owned.has(id) && !consumedSources.has(id) && !banished.has(id)) {
         const wDef = data.weapons[id];
-        newWeapons.push({ type: 'new-weapon', id, name: wDef.name, desc: wDef.summary || 'سلاح جدید', weight: 2.5 });
+        const maxLv = wDef.maxLevel || 5;
+        newWeapons.push({
+          type: 'new-weapon',
+          id,
+          name: wDef.name,
+          desc: wDef.summary || 'سلاح جدید',
+          curLevel: 0,
+          nextLevel: 1,
+          maxLevel: maxLv,
+          levelText: levelTransitionText(0, 1, maxLv),
+          weight: 2.5,
+        });
       }
     }
     pool.push(...newWeapons);
@@ -372,25 +487,46 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
   const ownedPassiveCount = Object.values(h.passives || {}).filter((v) => Number(v) > 0).length;
   for (const p of data.upgrades.passives) {
     if (banished.has(p.id)) continue;
-    const lv = h.passives[p.id] || 0;
-    if (lv >= p.maxLevel) continue;
+    const lv = Math.max(0, Math.floor(Number(h.passives[p.id]) || 0));
+    const maxLv = Math.max(1, Math.floor(Number(p.maxLevel) || 5));
+    if (lv >= maxLv) continue;
     if (lv === 0 && ownedPassiveCount >= MAX_PASSIVES) continue;
-    pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: lv > 0 ? 2.2 : 1.2 });
+    const nextLv = lv + 1;
+    pool.push({
+      type: 'passive',
+      id: p.id,
+      name: p.name,
+      desc: passiveProgressDesc(p, nextLv),
+      curLevel: lv,
+      nextLevel: nextLv,
+      maxLevel: maxLv,
+      levelText: levelTransitionText(lv, nextLv, maxLv),
+      weight: lv > 0 ? 2.2 : 1.2,
+    });
   }
 
   const luckBonus = Math.max(0, (heroMods(world, data).luck || 1) - 1);
   const luckFourth = luckBonus > 0 && rng() < Math.min(0.65, luckBonus * 0.75);
   const targetCount = hasArcana(world, 'kherad_bozorgmehr') || luckFourth ? 4 : 3;
   const out = [];
+  const seenKeys = new Set();
+  const pushUnique = (item) => {
+    if (!item) return false;
+    const key = `${item.type}:${item.id}`;
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    out.push(item);
+    return true;
+  };
   const copy = pool.slice();
   if (unionOffers.length) {
-    out.push(unionOffers[0]);
+    pushUnique(unionOffers[0]);
   } else if (eligibleEvos.length) {
-    out.push(eligibleEvos[0]);
+    pushUnique(eligibleEvos[0]);
   }
   if (out.length < targetCount && h.weapons.length < 3 && newWeapons.length) {
     const pick = newWeapons[Math.floor(rng() * newWeapons.length)];
-    out.push(pick);
+    pushUnique(pick);
     const idx = copy.indexOf(pick);
     if (idx >= 0) copy.splice(idx, 1);
   }
@@ -406,67 +542,75 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
         break;
       }
     }
-    out.push(copy.splice(pickIdx, 1)[0]);
+    pushUnique(copy.splice(pickIdx, 1)[0]);
   }
 
-  // Limit Break (فرّ بی‌پایان): offer ONLY uncapped stats whose text matches the real applied delta.
+  // Limit Break (فرّ بی‌پایان): offer ONLY uncapped, unbanished stats whose text matches the real applied delta.
   if (out.length < targetCount) {
     const lbCandidates = [];
     for (const w of h.weapons) {
+      if (banished.has(w.id)) continue;
       const def = weaponDefFor(data, w.id);
       if (!def || (!w.union && w.level < (def.maxLevel || 5))) continue;
       const lb = w.lbMods || { damageMult: 1, rangeMult: 1, cooldownMult: 1, extraCount: 0 };
       const label = w.evolvedName || def.name || w.id;
-      if (lb.damageMult < LB_LIMITS.damageMax - 1e-6) {
+      const nextLb = (w.limitBreak || 0) + 1;
+      const lbBadge = `فرّ +${faNum(nextLb)}`;
+      if (lb.damageMult < LB_LIMITS.damageMax - 1e-6 && !banished.has(`${w.id}:damage`)) {
         const curPct = Math.round((lb.damageMult - 1) * 100);
+        const nextPct = Math.round((Math.min(LB_LIMITS.damageMax, lb.damageMult + LB_LIMITS.damageStep) - 1) * 100);
         lbCandidates.push({
           type: 'limit-break', id: `${w.id}:damage`, weaponId: w.id, stat: 'damage', name: label,
-          desc: `فرّ بی‌پایان: آسیب +۸٪ (الان +${faPct(curPct)})`,
+          levelText: lbBadge,
+          desc: `آسیب +۸٪ (+${faPct(curPct)} به +${faPct(nextPct)})`,
         });
       }
-      if (lb.rangeMult < LB_LIMITS.rangeMax - 1e-6) {
+      if (lb.rangeMult < LB_LIMITS.rangeMax - 1e-6 && !banished.has(`${w.id}:range`)) {
         const curPct = Math.round((lb.rangeMult - 1) * 100);
+        const nextPct = Math.round((Math.min(LB_LIMITS.rangeMax, lb.rangeMult + LB_LIMITS.rangeStep) - 1) * 100);
         lbCandidates.push({
           type: 'limit-break', id: `${w.id}:range`, weaponId: w.id, stat: 'range', name: label,
-          desc: `فرّ بی‌پایان: برد +۶٪ (الان +${faPct(curPct)})`,
+          levelText: lbBadge,
+          desc: `برد +۶٪ (+${faPct(curPct)} به +${faPct(nextPct)})`,
         });
       }
-      if (lb.cooldownMult > LB_LIMITS.cooldownMin + 1e-6) {
+      if (lb.cooldownMult > LB_LIMITS.cooldownMin + 1e-6 && !banished.has(`${w.id}:cooldown`)) {
         const curPct = Math.round((1 - lb.cooldownMult) * 100);
+        const nextCd = Math.max(LB_LIMITS.cooldownMin, Math.round(lb.cooldownMult * LB_LIMITS.cooldownFactor * 1000) / 1000);
+        const nextPct = Math.round((1 - nextCd) * 100);
         lbCandidates.push({
           type: 'limit-break', id: `${w.id}:cooldown`, weaponId: w.id, stat: 'cooldown', name: label,
-          desc: `فرّ بی‌پایان: شتاب +۴٪ (الان +${faPct(curPct)})`,
+          levelText: lbBadge,
+          desc: `شتاب +۴٪ (+${faPct(curPct)} به +${faPct(nextPct)})`,
         });
       }
       if (
-        ['projectile-nearest', 'projectile-aimed', 'orbit', 'union-horizon-arrow', 'union-phoenix'].includes(def.kind) &&
-        (lb.extraCount || 0) < LB_LIMITS.countMax
+        COUNT_LB_KINDS.has(def.kind) &&
+        (lb.extraCount || 0) < LB_LIMITS.countMax &&
+        !banished.has(`${w.id}:count`)
       ) {
         lbCandidates.push({
           type: 'limit-break', id: `${w.id}:count`, weaponId: w.id, stat: 'count', name: label,
-          desc: `فرّ بی‌پایان: +۱ پرتابه / پرنده (${Number((lb.extraCount || 0) + 1).toLocaleString('fa-IR')}/${Number(LB_LIMITS.countMax).toLocaleString('fa-IR')})`,
+          levelText: lbBadge,
+          desc: `+۱ پرتابه / پرنده (${faNum((lb.extraCount || 0) + 1)} از ${faNum(LB_LIMITS.countMax)})`,
         });
       }
     }
-    const usedIds = new Set(out.map((c) => c.id));
     while (out.length < targetCount && lbCandidates.length) {
       const idx = Math.floor(rng() * lbCandidates.length);
       const pick = lbCandidates.splice(idx, 1)[0];
-      if (!usedIds.has(pick.id)) {
-        usedIds.add(pick.id);
-        out.push(pick);
-      }
+      pushUnique(pick);
     }
   }
 
   // Consolation fallback when all weapons & passives hit their hard caps (never offer dead zero-effect cards).
   const fallbackCards = [
-    { type: 'gold-bag', id: 'gold_bag', name: 'گنجینه‌ی سیمرغ', desc: '+۵۰ سکه‌ی فوری برای ارتقای دائمی' },
-    { type: 'heal-flask', id: 'heal_flask', name: 'مرهم سیمرغ', desc: 'بازیابی ۳۰٪ از جان پهلوان' },
+    { type: 'gold-bag', id: 'gold_bag', name: 'گنجینه‌ی سیمرغ', levelText: 'جایزه‌ی فوری', desc: '+۵۰ سکه‌ی فوری برای ارتقای دائمی' },
+    { type: 'heal-flask', id: 'heal_flask', name: 'مرهم سیمرغ', levelText: 'جایزه‌ی فوری', desc: 'بازیابی ۳۰٪ از جان پهلوان' },
   ];
   for (const fb of fallbackCards) {
     if (out.length >= targetCount) break;
-    if (!out.some((c) => c.id === fb.id)) out.push(fb);
+    pushUnique(fb);
   }
 
   for (const c of out) {
@@ -509,12 +653,14 @@ export function applyChoice(world, choice, data) {
       emit(world, 'evolution', { id: evo.id, weaponId: evo.weapon, name: evo.name });
     }
   } else if (choice.type === 'weapon') {
-    const w = h.weapons.find((w) => w.id === choice.id);
-    if (w) w.level++;
+    const w = h.weapons.find((it) => it.id === choice.id);
+    const def = weaponDefFor(data, choice.id);
+    const maxLv = def?.maxLevel || 5;
+    if (w && w.level < maxLv) w.level++;
   } else if (choice.type === 'new-weapon') {
     addWeapon(world, choice.id, data?.weapons?.[choice.id] || null);
   } else if (choice.type === 'passive') {
-    applyPassive(world, choice.id);
+    applyPassive(world, choice.id, data);
   } else if (choice.type === 'gold-bag') {
     const bonus = world.goldenHands ? 100 : 50;
     world.coins = (Number(world.coins) || 0) + bonus;
@@ -543,7 +689,7 @@ export function skipChoice(world, coinBonus = 20) {
  * Spend one banish token to exclude a choice id from future level-up & chest pools this run.
  */
 export function banishChoice(world, choice) {
-  if (!world || !choice?.id || !((world.banishes || 0) > 0)) return false;
+  if (!world || !choice?.id || choice.type === 'gold-bag' || choice.type === 'heal-flask' || !((world.banishes || 0) > 0)) return false;
   world.banishes = Math.max(0, world.banishes - 1);
   if (!(world.banished instanceof Set)) world.banished = new Set();
   world.banished.add(choice.id);

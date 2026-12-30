@@ -1345,6 +1345,23 @@ export function createUI({
           .join('');
       }
     }
+    // passive chips under the weapon chips (rebuilt only when passive levels change)
+    const pBox = $('hud-passives');
+    if (pBox) {
+      const pDefs = Array.isArray(data?.upgrades?.passives) ? data.upgrades.passives : [];
+      const ownedPassives = [];
+      for (const p of pDefs) {
+        const lv = Math.max(0, Math.floor(Number(h.passives?.[p.id]) || 0));
+        if (lv > 0) ownedPassives.push({ id: p.id, name: p.name || p.id, lv, max: Math.max(1, Math.floor(Number(p.maxLevel) || 5)) });
+      }
+      const pKey = ownedPassives.map((p) => `${p.id}:${p.lv}`).join('|');
+      if (pBox.dataset.key !== pKey) {
+        pBox.dataset.key = pKey;
+        pBox.innerHTML = ownedPassives
+          .map((p) => `<span class="hud-passive${p.lv >= p.max ? ' maxed' : ''}">${p.name} <b>${fmt(p.lv)}/${fmt(p.max)}</b></span>`)
+          .join('');
+      }
+    }
     // campaign objective bar above boss HUD
     const campEl = $('hud-campaign');
     if (campEl) {
@@ -1442,6 +1459,12 @@ export function createUI({
       banishBtn.hidden = true;
       banishBtn.classList?.remove?.('is-active');
       banishBtn.onclick = null;
+    }
+    const adRerollBtn = $('btn-ad-reroll');
+    if (adRerollBtn) {
+      adRerollBtn.hidden = true;
+      adRerollBtn.disabled = false;
+      adRerollBtn.onclick = null;
     }
     modal?.classList?.remove?.('is-banish-mode');
     const resolve = choiceResolve;
@@ -1543,9 +1566,49 @@ export function createUI({
       resolve?.(payload, currentChoices);
     };
 
+    const keyIndexForEvent = (e, maxCount) => {
+      const k = e?.key || '';
+      const code = e?.code || '';
+      let idx = -1;
+      if (k === '1' || k === '۱' || code === 'Digit1' || code === 'Numpad1') idx = 0;
+      else if (k === '2' || k === '۲' || code === 'Digit2' || code === 'Numpad2') idx = 1;
+      else if (k === '3' || k === '۳' || code === 'Digit3' || code === 'Numpad3') idx = 2;
+      else if (k === '4' || k === '۴' || code === 'Digit4' || code === 'Numpad4') idx = 3;
+      return idx >= 0 && idx < maxCount ? idx : -1;
+    };
+
+    const isBanishableChoice = (c) => Boolean(c && c.type !== 'gold-bag' && c.type !== 'heal-flask');
+
+    const updateLevelupSub = () => {
+      const subEl = $('levelup-sub');
+      if (!subEl) return;
+      if (banishMode) {
+        subEl.textContent = 'گزینه‌ای را برای تبعید دائمی در این دست انتخاب کن';
+        return;
+      }
+      subEl.textContent = currentChoices.length >= 4
+        ? 'یکی را انتخاب کن (کلیدهای ۱ تا ۴)'
+        : 'یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)';
+    };
+
+    const buildPipsHtml = (c) => {
+      const maxLv = Math.floor(Number(c?.maxLevel) || 0);
+      if (maxLv <= 1 || (c.type !== 'passive' && c.type !== 'weapon' && c.type !== 'new-weapon')) return '';
+      const curLv = Math.max(0, Math.min(maxLv, Math.floor(Number(c?.curLevel) || 0)));
+      const nextLv = Math.max(curLv + 1, Math.min(maxLv, Math.floor(Number(c?.nextLevel) || curLv + 1)));
+      let dots = '';
+      for (let step = 1; step <= maxLv; step++) {
+        const cls = step <= curLv ? 'choice-pip is-filled' : step === nextLv ? 'choice-pip is-next' : 'choice-pip';
+        dots += `<i class="${cls}"></i>`;
+      }
+      return `<span class="choice-pips" aria-hidden="true">${dots}</span>`;
+    };
+
     const finishPick = (i) => {
       if (banishMode && banishesLeft > 0) {
-        finishAction({ action: 'banish', choice: currentChoices[i] });
+        const target = currentChoices[i];
+        if (!isBanishableChoice(target)) return;
+        finishAction({ action: 'banish', choice: target });
         return;
       }
       finishAction(i);
@@ -1553,12 +1616,7 @@ export function createUI({
 
     const paintChoices = () => {
       startGraceWindow();
-      const subEl = $('levelup-sub');
-      if (subEl) {
-        subEl.textContent = currentChoices.length >= 4
-          ? 'یکی را انتخاب کن (کلیدهای ۱ تا ۴)'
-          : 'یکی را انتخاب کن (کلیدهای ۱، ۲ یا ۳)';
-      }
+      updateLevelupSub();
       box.classList?.toggle?.('is-four', currentChoices.length >= 4);
       box.innerHTML = '';
       pickFns = [];
@@ -1568,7 +1626,11 @@ export function createUI({
         const isUnion = c.type === 'union';
         const isLb = c.type === 'limit-break';
         const isEvo = c.type === 'evolution';
-        el.className = isUnion ? 'choice union' : isLb ? 'choice limit-break' : isEvo ? 'choice evolution' : 'choice';
+        const nonBanishable = banishMode && !isBanishableChoice(c);
+        el.className =
+          (isUnion ? 'choice union' : isLb ? 'choice limit-break' : isEvo ? 'choice evolution' : 'choice') +
+          (nonBanishable ? ' is-no-banish' : '');
+        el.disabled = nonBanishable;
         const kindLabel = isUnion
           ? 'ترکیب افسانه‌ای'
           : isLb
@@ -1584,15 +1646,31 @@ export function createUI({
                     : c.type === 'heal-flask'
                       ? 'مرهم'
                       : 'توانایی';
+        const fallbackLevelText =
+          c.type === 'new-weapon'
+            ? `جدید · سطح ${fmt(1)} از ${fmt(c.maxLevel || 5)}`
+            : c.type === 'weapon' || c.type === 'passive'
+              ? Number(c.curLevel) > 0
+                ? `سطح ${fmt(c.curLevel)} به ${fmt(c.nextLevel || Number(c.curLevel) + 1)} از ${fmt(c.maxLevel || 5)}`
+                : `جدید · سطح ${fmt(1)} از ${fmt(c.maxLevel || 5)}`
+              : '';
+        const levelBadgeText = typeof c.levelText === 'string' && c.levelText.trim() ? c.levelText.trim() : fallbackLevelText;
+        const showLevelPill = Boolean(levelBadgeText && levelBadgeText !== kindLabel);
+        const isNewPill = c.type === 'new-weapon' || (c.type === 'passive' && Number(c.curLevel || 0) === 0);
+        const isMaxPill = Number(c.maxLevel) > 0 && Number(c.nextLevel) >= Number(c.maxLevel);
+        const pillCls = isMaxPill ? 'choice-level-pill is-max' : isNewPill ? 'choice-level-pill is-new' : 'choice-level-pill';
+        const levelPillHtml = showLevelPill ? `<span class="${pillCls}">${levelBadgeText}</span>` : '';
+        const pipsHtml = buildPipsHtml(c);
         const pairLabel = c.evoPair?.label || 'جفت تکامل';
         const pairHtml = c.evoPair?.name ? `<span class="choice-evo-pair">${pairLabel}: ${c.evoPair.name}</span>` : '';
         const readyHtml = c.readyEvo ? '<span class="choice-evo-ready">آماده‌ی تکامل</span>' : '';
-        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · ${kindLabel}</span><strong>${c.name}</strong><span>${c.desc}</span>${pairHtml}${readyHtml}`;
+        el.innerHTML = `<div class="choice-head"><div class="choice-head-main"><span class="choice-kind">${kindLabel}</span>${levelPillHtml}</div><kbd class="choice-key" aria-hidden="true">کلید ${fmt(i + 1)}</kbd></div><div class="choice-title-row"><strong>${c.name}</strong>${pipsHtml}</div><span class="choice-desc">${c.desc || ''}</span>${pairHtml}${readyHtml}`;
         let picked = false;
         let armed = false;
         let lastPointerUp = 0;
         const pick = (e) => {
           if (picked || sid !== modalSession || inGrace()) return;
+          if (banishMode && !isBanishableChoice(c)) return;
           picked = true;
           e?.preventDefault?.();
           finishPick(i);
@@ -1680,7 +1758,8 @@ export function createUI({
         }
       }
       if (banishBtn) {
-        if (banishesLeft > 0) {
+        const hasBanishable = currentChoices.some((c) => isBanishableChoice(c));
+        if (banishesLeft > 0 && hasBanishable) {
           banishBtn.hidden = false;
           banishBtn.textContent = banishMode ? `لغو تبعید (${fmt(banishesLeft)})` : `تبعید (${fmt(banishesLeft)})`;
           banishBtn.classList?.toggle?.('is-active', banishMode);
@@ -1688,9 +1767,19 @@ export function createUI({
             if (sid !== modalSession || inGrace() || banishesLeft <= 0) return;
             banishMode = !banishMode;
             modal.classList?.toggle?.('is-banish-mode', banishMode);
+            updateLevelupSub();
+            currentChoices.forEach((c, idx) => {
+              const btn = box.children?.[idx];
+              if (!btn) return;
+              const blocked = banishMode && !isBanishableChoice(c);
+              btn.disabled = blocked;
+              btn.classList?.toggle?.('is-no-banish', blocked);
+            });
             updateRerollBtn();
           };
         } else {
+          banishMode = false;
+          modal.classList?.remove?.('is-banish-mode');
           banishBtn.hidden = true;
           banishBtn.onclick = null;
         }
@@ -1709,6 +1798,8 @@ export function createUI({
               const next = await onAdReroll(currentChoices);
               if (sid !== modalSession || !modal.classList.contains('active')) return;
               if (next && Array.isArray(next.choices) && next.choices.length) {
+                banishMode = false;
+                modal.classList?.remove?.('is-banish-mode');
                 currentChoices = next.choices;
                 adRerollsLeft = Number.isFinite(next.adRerollsLeft) ? Math.max(0, next.adRerollsLeft) : Math.max(0, adRerollsLeft - 1);
                 paintChoices();
@@ -1735,10 +1826,14 @@ export function createUI({
           const next = await onReroll(currentChoices);
           if (sid !== modalSession || !modal.classList.contains('active')) return;
           if (Array.isArray(next) && next.length) {
+            banishMode = false;
+            modal.classList?.remove?.('is-banish-mode');
             currentChoices = next;
             rerollsLeft = Math.max(0, rerollsLeft - 1);
             paintChoices();
           } else if (next && Array.isArray(next.choices) && next.choices.length) {
+            banishMode = false;
+            modal.classList?.remove?.('is-banish-mode');
             currentChoices = next.choices;
             rerollsLeft = Number.isFinite(next.rerolls) ? Math.max(0, next.rerolls) : Math.max(0, rerollsLeft - 1);
             paintChoices();
@@ -1780,13 +1875,13 @@ export function createUI({
         return;
       }
       if (e.repeat) {
-        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        if (isMoveOrSpace(e) || e.key === 'Enter' || keyIndexForEvent(e, 4) >= 0) {
           e.preventDefault?.();
         }
         return;
       }
       if (inGrace()) {
-        if (isMoveOrSpace(e) || e.key === 'Enter' || e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        if (isMoveOrSpace(e) || e.key === 'Enter' || keyIndexForEvent(e, 4) >= 0) {
           e.preventDefault?.();
         }
         return;
@@ -1799,7 +1894,7 @@ export function createUI({
         e.preventDefault?.();
         return;
       }
-      const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : e.key === '4' ? 3 : -1;
+      const idx = keyIndexForEvent(e, pickFns.length);
       if (idx >= 0 && pickFns[idx]) {
         e.preventDefault?.();
         pickFns[idx](e);
@@ -2311,7 +2406,16 @@ export function createUI({
           e.preventDefault?.();
           return;
         }
-        const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
+        const idx =
+          e.key === '1' || e.key === '۱' || e.code === 'Digit1' || e.code === 'Numpad1'
+            ? 0
+            : e.key === '2' || e.key === '۲' || e.code === 'Digit2' || e.code === 'Numpad2'
+              ? 1
+              : e.key === '3' || e.key === '۳' || e.code === 'Digit3' || e.code === 'Numpad3'
+                ? 2
+                : e.key === '4' || e.key === '۴' || e.code === 'Digit4' || e.code === 'Numpad4'
+                  ? 3
+                  : -1;
         if (idx >= 0 && pickFns[idx]) {
           e.preventDefault?.();
           pickFns[idx](e);

@@ -255,7 +255,7 @@ function fireNearest(world, w, def, s, data, mods = {}) {
       dmg,
       kb,
       weight: 0.9,
-      life: ((1.6 * (evo?.rangeMult || 1) * (mods.rangeMult || 1)) / (mods.projSpeedMult || 1)) * (mods.durationMult || 1),
+      life: ((1.6 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1)) / (mods.projSpeedMult || 1)) * (mods.durationMult || 1),
       pierce,
       hostile: false,
       color: gold ? '#ffd460' : '#fbbf24',
@@ -302,7 +302,7 @@ function fireAimed(world, w, def, s, data, mods = {}) {
       dmg,
       kb,
       weight: 0.72,
-      life: ((1.4 * (evo?.rangeMult || 1) * (mods.rangeMult || 1)) / (mods.projSpeedMult || 1)) * (mods.durationMult || 1),
+      life: ((1.4 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1)) / (mods.projSpeedMult || 1)) * (mods.durationMult || 1),
       pierce,
       hostile: false,
       color: gold ? '#f5c15d' : '#93c5fd',
@@ -687,7 +687,7 @@ function fireTwinDarts(world, w, def, s, data, mods = {}) {
   const evo = evoStats(w);
   const lb = lbOf(w);
   const gold = isGoldEvo(w);
-  const target = nearestEnemy(world, h.x, h.y, 440 * (mods.rangeMult || 1));
+  const target = nearestEnemy(world, h.x, h.y, 440 * (lb.rangeMult || 1) * (mods.rangeMult || 1));
   if (!target) return false;
   const base = Math.atan2(target.y - h.y, target.x - h.x);
   const pairs = s.count + (evo?.extraCount || 0) + (lb.extraCount || 0) + (mods.extraCount || 0);
@@ -700,7 +700,7 @@ function fireTwinDarts(world, w, def, s, data, mods = {}) {
       world.bullets.push({
         x: h.x + Math.cos(ang) * 8, y: h.y + Math.sin(ang) * 8,
         vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 4,
-        dmg, kb: 65, weight: 0.85, life: 1.2 * (mods.rangeMult || 1) * (mods.durationMult || 1),
+        dmg, kb: 65, weight: 0.85, life: 1.2 * (lb.rangeMult || 1) * (mods.rangeMult || 1) * (mods.durationMult || 1),
         pierce, hostile: false, color: gold ? '#ffd460' : '#fb7185',
         shape: 'spear', len: 24, angle: ang, trail: [], evolved: gold,
       });
@@ -715,12 +715,12 @@ function fireBoomerang(world, w, def, s, data, mods = {}) {
   const evo = evoStats(w);
   const lb = lbOf(w);
   const gold = isGoldEvo(w);
-  const target = nearestEnemy(world, h.x, h.y, 380 * (mods.rangeMult || 1));
+  const target = nearestEnemy(world, h.x, h.y, 380 * (lb.rangeMult || 1) * (mods.rangeMult || 1));
   if (!target) return false;
   const base = Math.atan2(target.y - h.y, target.x - h.x);
   const count = s.count + (evo?.extraCount || 0) + (lb.extraCount || 0) + (mods.extraCount || 0);
   const sp = s.speed * (mods.projSpeedMult || 1);
-  const life = (s.life || 0.9) * (evo?.rangeMult || 1) * (mods.rangeMult || 1) * (mods.durationMult || 1);
+  const life = (s.life || 0.9) * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1) * (mods.durationMult || 1);
   const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
   for (let i = 0; i < count; i++) {
     const a = base + (i - (count - 1) / 2) * 0.3;
@@ -788,7 +788,7 @@ function fireDrumPulse(world, w, def, s, data, mods = {}) {
 function fireTuranRain(world, w, def, s, data, mods = {}) {
   const h = world.hero;
   const lb = lbOf(w);
-  const target = nearestEnemy(world, h.x, h.y, 480 * (mods.rangeMult || 1));
+  const target = nearestEnemy(world, h.x, h.y, 480 * (lb.rangeMult || 1) * (mods.rangeMult || 1));
   if (!target) return false;
   const base = Math.atan2(target.y - h.y, target.x - h.x);
   const count = (def.count || 5) + (lb.extraCount || 0) + (mods.extraCount || 0);
@@ -799,7 +799,7 @@ function fireTuranRain(world, w, def, s, data, mods = {}) {
     world.bullets.push({
       x: h.x + Math.cos(a) * 10, y: h.y + Math.sin(a) * 10,
       vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 5,
-      dmg, kb: 90, weight: 1.0, life: 1.3 * (mods.rangeMult || 1) * (mods.durationMult || 1),
+      dmg, kb: 90, weight: 1.0, life: 1.3 * (lb.rangeMult || 1) * (mods.rangeMult || 1) * (mods.durationMult || 1),
       pierce: def.pierce || 4, hostile: false, color: '#ffd460',
       shape: 'spear', len: 30, angle: a, trail: [], evolved: true, union: true,
     });

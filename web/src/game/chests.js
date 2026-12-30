@@ -3,7 +3,7 @@
 // slot-0 evolution priority, virtual maxLevel capping, and coin fallbacks.
 
 import { addWeapon, burst, emit, heroMods, unionDefFor, MAX_WEAPONS, MAX_PASSIVES } from './world.js';
-import { applyPassive, eligibleUnions, applyUnion } from './step.js';
+import { applyPassive, eligibleUnions, applyUnion, levelTransitionText, passiveProgressDesc, weaponUpgradeDesc } from './step.js';
 
 const DEFAULT_TIERS = [
   { count: 1, weight: 70, coins: 25, label: 'صندوقچه‌ی معمولی' },
@@ -104,13 +104,26 @@ export function rollChestReward(world, data, opts = {}) {
       if (banished.has(id)) continue;
       const def = data?.weapons?.[id];
       if (def && lv < def.maxLevel) {
-        pool.push({ type: 'weapon', id, name: def.name, desc: `ارتقا به سطح ${Number(lv + 1).toLocaleString('fa-IR')}`, weight: 3 });
+        const nextLv = lv + 1;
+        pool.push({
+          type: 'weapon',
+          id,
+          name: def.name,
+          desc: `${levelTransitionText(lv, nextLv, def.maxLevel)} · ${weaponUpgradeDesc(def, lv, nextLv)}`,
+          weight: 3,
+        });
       }
     }
     if (vWeaponLv.size + vUnions.size < MAX_WEAPONS) {
       for (const [id, def] of Object.entries(data?.weapons || {})) {
         if (!vWeaponLv.has(id) && !vConsumed.has(id) && !banished.has(id)) {
-          pool.push({ type: 'new-weapon', id, name: def.name, desc: def.summary || 'سلاح جدید', weight: 2.5 });
+          pool.push({
+            type: 'new-weapon',
+            id,
+            name: def.name,
+            desc: `${levelTransitionText(0, 1, def.maxLevel || 5)} · ${def.summary || 'سلاح جدید'}`,
+            weight: 2.5,
+          });
         }
       }
     }
@@ -120,7 +133,14 @@ export function rollChestReward(world, data, opts = {}) {
       const lv = vPassiveLv[p.id] || 0;
       if (lv >= p.maxLevel) continue;
       if (lv === 0 && ownedPassives >= MAX_PASSIVES) continue;
-      pool.push({ type: 'passive', id: p.id, name: p.name, desc: p.desc, weight: lv > 0 ? 2.2 : 1.2 });
+      const nextLv = lv + 1;
+      pool.push({
+        type: 'passive',
+        id: p.id,
+        name: p.name,
+        desc: `${levelTransitionText(lv, nextLv, p.maxLevel)} · ${passiveProgressDesc(p, nextLv)}`,
+        weight: lv > 0 ? 2.2 : 1.2,
+      });
     }
 
     if (!pool.length) {
