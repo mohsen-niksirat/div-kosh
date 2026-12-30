@@ -552,12 +552,15 @@ await test('main.js auto-pauses on visibilitychange/blur, never auto-resumes, an
     assert.equal(env.els['screen-home'].classList.contains('active'), true, 'home active on boot');
     env.els['btn-play'].dispatch('click', {});
     assert.equal(env.els['screen-game'].classList.contains('active'), true, 'game active after Play');
-    // Skip pre-run stage/hero verse cards before exercising combat pause/resume.
+    // Skip pre-run stage/hero verse cards after guard using full pointerdown + pointerup.
     assert.equal(env.win.__game.activateSpecial(), false, 'activateSpecial blocked during verse card');
+    await new Promise((r) => setTimeout(r, 270));
+    env.els['modal-verse']?.dispatch?.('pointerdown', { pointerType: 'touch', button: 0, preventDefault() {} });
     env.els['modal-verse']?.dispatch?.('pointerup', { pointerType: 'touch', button: 0, preventDefault() {} });
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 270));
+    env.els['modal-verse']?.dispatch?.('pointerdown', { pointerType: 'touch', button: 0, preventDefault() {} });
     env.els['modal-verse']?.dispatch?.('pointerup', { pointerType: 'touch', button: 0, preventDefault() {} });
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 15));
 
     // Simulate held key and hidden tab
     env.win.dispatch('keydown', { code: 'KeyD', repeat: false, preventDefault() {} });

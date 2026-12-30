@@ -96,9 +96,10 @@ export function hideBossBanner() {
 
 /**
  * Show a full-screen Shahnameh verse card over the scene.
- * Auto-dismisses after `durationMs` or immediately on tap/click or fresh key press.
+ * Waits for explicit tap/click or fresh key press by default (autoDismiss: false),
+ * with a short guard so the opening tap cannot dismiss the card accidentally.
  */
-export function showVerseCard({ id = '', verse, title = '', intro = '', durationMs = 2500, kind = 'hero', onShow = null } = {}) {
+export function showVerseCard({ id = '', verse, title = '', intro = '', durationMs = 2500, autoDismiss = false, kind = 'hero', onShow = null } = {}) {
   cancelVerseCard();
   if (typeof document === 'undefined' || !Array.isArray(verse) || verse.length < 2) {
     return Promise.resolve();
@@ -167,6 +168,9 @@ export function showVerseCard({ id = '', verse, title = '', intro = '', duration
   return new Promise((resolve) => {
     let done = false;
     let timer = null;
+    let armed = false;
+    const openedAt = Date.now();
+    const inGuard = () => Date.now() - openedAt < 250;
 
     const finish = () => {
       if (done) return;
@@ -175,6 +179,8 @@ export function showVerseCard({ id = '', verse, title = '', intro = '', duration
         clearTimeout(timer);
         timer = null;
       }
+      el.removeEventListener?.('pointerdown', onPointerDown);
+      el.removeEventListener?.('pointercancel', onPointerCancel);
       el.removeEventListener?.('pointerup', onPointer);
       el.removeEventListener?.('click', onClick);
       window.removeEventListener?.('keydown', onKey);
@@ -184,26 +190,47 @@ export function showVerseCard({ id = '', verse, title = '', intro = '', duration
       resolve();
     };
 
+    const onPointerDown = (e) => {
+      if (inGuard() || (e?.pointerType === 'mouse' && e.button !== 0)) {
+        armed = false;
+        return;
+      }
+      armed = true;
+    };
+    const onPointerCancel = () => { armed = false; };
     const onPointer = (e) => {
-      if (e?.pointerType === 'mouse' && e.button !== 0) return;
+      if (inGuard() || (e?.pointerType === 'mouse' && e.button !== 0) || !armed) {
+        armed = false;
+        return;
+      }
+      armed = false;
       e?.preventDefault?.();
       finish();
     };
     const onClick = (e) => {
+      if (inGuard()) {
+        e?.preventDefault?.();
+        return;
+      }
+      // Synthetic clicks (accessibility Enter/Space or automated .click()) still dismiss cleanly.
       e?.preventDefault?.();
       finish();
     };
     const onKey = (e) => {
-      if (e?.repeat) return;
+      if (e?.repeat || inGuard()) return;
       e?.preventDefault?.();
       finish();
     };
 
     activeCardCleanup = finish;
+    el.addEventListener?.('pointerdown', onPointerDown);
+    el.addEventListener?.('pointercancel', onPointerCancel);
     el.addEventListener?.('pointerup', onPointer);
     el.addEventListener?.('click', onClick);
     window.addEventListener?.('keydown', onKey);
-    timer = setTimeout(finish, Math.max(200, Number(durationMs) || 2500));
+    if (autoDismiss) {
+      timer = setTimeout(finish, Math.max(200, Number(durationMs) || 2500));
+    }
   });
 }
 

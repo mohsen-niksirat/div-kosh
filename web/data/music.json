@@ -2,5 +2,11 @@
   "bpm": 100,
   "dastgah": "Shur",
   "meter": "6/8",
-  "available": []
+  "credit": "Made with ElevenMusic",
+  "available": [
+    "menu",
+    "battle-base",
+    "victory",
+    "defeat"
+  ]
 }
