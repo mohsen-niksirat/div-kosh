@@ -10,5 +10,13 @@
     "boss",
     "victory",
     "defeat"
+  ],
+  "extraTracks": [
+    {
+      "id": "battle-extra",
+      "file": "battle-extra.mp3",
+      "path": "./audio/music/battle-extra.mp3",
+      "label": "حماسی ۲ (ارکستر و دف)"
+    }
   ]
 }

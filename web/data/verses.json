@@ -35,5 +35,23 @@
   "endings": {
     "victory": ["به نام خداوند جان و خرد", "کزین برتر اندیشه برنگذرد"],
     "defeat":  ["چنین است رسم سرای سپنج", "گهی ناز و نوش و گهی درد و رنج"]
+  },
+  "voices": {
+    "boss_div_sepid": {
+      "file": "./audio/voices/boss-div-sepid.mp3",
+      "subtitle": ["چو دیو سپید آمد از کوهسار", "جهان شد ز فریاد او بی‌قرار"]
+    },
+    "victory": {
+      "file": "./audio/voices/victory.mp3",
+      "subtitle": ["به پیروزی آمد دلیر جهان", "ز دستش گریزان شدند دیوگان"]
+    },
+    "defeat": {
+      "file": "./audio/voices/defeat.mp3",
+      "subtitle": ["چو بخت از دلیر جهان برگشت", "دلش پر ز اندوه و جانش شکست"]
+    },
+    "hero_select_rostam": {
+      "file": "./audio/voices/rostam-warcry.mp3",
+      "subtitle": ["منم رستم زال، پهلوان ایران", "کزین دشت، دیوان گریزند حیران"]
+    }
   }
 }

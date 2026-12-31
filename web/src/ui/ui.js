@@ -124,6 +124,7 @@ export function createUI({
   onSfxVolume = null,
   onMusicToggle = null,
   onMusicVolume = null,
+  onBattleTrackChange = null,
   onPauseToggle,
   onHome,
   renderHeroPortrait,
@@ -515,6 +516,63 @@ export function createUI({
       const valEl = $(id);
       if (valEl) valEl.textContent = `${fmt(sfxPct)}٪`;
     }
+    const voiceOn = s.voiceStingers !== false;
+    for (const id of ['btn-voice', 'btn-pause-voice']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.textContent = voiceOn ? 'نقالی: روشن' : 'نقالی: خاموش';
+      btn.setAttribute('aria-pressed', voiceOn ? 'true' : 'false');
+    }
+    const isExtra = s.battleTrack === 'extra';
+    for (const id of ['btn-battle-track', 'btn-pause-battle-track']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.textContent = isExtra ? 'آهنگ نبرد: حماسی ۲' : 'آهنگ نبرد: اصلی';
+      btn.setAttribute('aria-pressed', isExtra ? 'true' : 'false');
+    }
+  }
+
+  const POSTER_LABELS = [
+    ['rostam-card', 'رستم دستان'],
+    ['gordafarid-card', 'گردآفرید'],
+    ['div-sepid-card', 'دیو سپید'],
+    ['akvan-card', 'اکوان دیو'],
+  ];
+
+  function renderPosters() {
+    const box = $('posters-gallery');
+    if (!box) return;
+    const items = POSTER_LABELS.map(([id, title]) => ({
+      id,
+      title,
+      src: resolveArtSrc({ kind: 'posters', id }),
+    })).filter((it) => Boolean(it.src));
+    if (!items.length) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = `<h3 class="section-title">نگارخانه‌ی پوسترها</h3><div class="posters-grid">${items
+      .map(
+        (it) => `<button type="button" class="poster-card" data-poster-src="${it.src}" data-poster-title="${it.title}">
+          <img src="${it.src}" alt="${it.title}" width="896" height="1200" loading="lazy" decoding="async" />
+          <span>${it.title}</span>
+        </button>`
+      )
+      .join('')}</div>`;
+    box.querySelectorAll?.('.poster-card')?.forEach?.((btn) => {
+      const img = btn.querySelector?.('img');
+      if (img) img.onerror = () => btn.remove?.();
+      btn.addEventListener('click', () => {
+        const modal = $('modal-poster');
+        const mImg = $('modal-poster-img');
+        const mTitle = $('modal-poster-title');
+        if (!modal || !mImg) return;
+        mImg.src = btn.getAttribute('data-poster-src') || '';
+        mImg.alt = btn.getAttribute('data-poster-title') || '';
+        if (mTitle) mTitle.textContent = btn.getAttribute('data-poster-title') || '';
+        modal.hidden = false;
+      });
+    });
   }
 
   function hideBossHud() {
@@ -596,6 +654,7 @@ export function createUI({
     renderModifiers();
     updateDailyNote();
     updateMusicControls();
+    renderPosters();
     // Weekly Challenge panel
     const weeklyBox = $('weekly-box');
     if (weeklyBox) {
@@ -2917,6 +2976,35 @@ export function createUI({
     for (const id of ['btn-music', 'btn-pause-music']) {
       const el = $(id);
       if (el) el.onclick = toggleMusic;
+    }
+    const toggleVoice = () => {
+      const s = ensureSettings();
+      s.voiceStingers = s.voiceStingers === false;
+      writeSave(save);
+      updateMusicControls();
+    };
+    for (const id of ['btn-voice', 'btn-pause-voice']) {
+      const el = $(id);
+      if (el) el.onclick = toggleVoice;
+    }
+    const toggleBattleTrack = () => {
+      const s = ensureSettings();
+      s.battleTrack = s.battleTrack === 'extra' ? 'default' : 'extra';
+      writeSave(save);
+      updateMusicControls();
+      onBattleTrackChange?.(s.battleTrack);
+    };
+    for (const id of ['btn-battle-track', 'btn-pause-battle-track']) {
+      const el = $(id);
+      if (el) el.onclick = toggleBattleTrack;
+    }
+    const posterClose = $('btn-poster-close');
+    const posterModal = $('modal-poster');
+    if (posterClose && posterModal) {
+      posterClose.onclick = () => { posterModal.hidden = true; };
+      posterModal.addEventListener?.('click', (e) => {
+        if (e?.target === posterModal) posterModal.hidden = true;
+      });
     }
     bindRange('music-volume', 'musicVolume', 0.35, onMusicVolume);
     bindRange('pause-music-volume', 'musicVolume', 0.35, onMusicVolume);

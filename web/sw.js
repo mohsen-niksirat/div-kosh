@@ -1,6 +1,6 @@
 // Offline-first Service Worker for div-kosh.
 // CACHE_NAME and ASSETS are deterministically stamped by `npm run sw:bump` (scripts/sw-bump.mjs).
-const CACHE_NAME = 'divkosh-0fce7f64860d';
+const CACHE_NAME = 'divkosh-41f3d0904134';
 const ASSETS = [
   './',
   './art/bosses/akvan.webp',
@@ -81,17 +81,26 @@ const ASSETS = [
   './art/heroes/sohrab.webp',
   './art/heroes/tahmineh.webp',
   './art/heroes/zal.webp',
+  './art/posters/akvan-card.webp',
+  './art/posters/div-sepid-card.webp',
+  './art/posters/gordafarid-card.webp',
+  './art/posters/rostam-card.webp',
   './art/stages/damavand.webp',
   './art/stages/damavand_peak.webp',
   './art/stages/desert.webp',
   './art/stages/glacier.webp',
   './art/stages/mazandaran.webp',
   './audio/music/battle-base.m4a',
+  './audio/music/battle-extra.mp3',
   './audio/music/battle-intensity.m4a',
   './audio/music/boss.m4a',
   './audio/music/defeat.m4a',
   './audio/music/menu.m4a',
   './audio/music/victory.m4a',
+  './audio/voices/boss-div-sepid.mp3',
+  './audio/voices/defeat.mp3',
+  './audio/voices/rostam-warcry.mp3',
+  './audio/voices/victory.mp3',
   './data/achievements.json',
   './data/arcana.json',
   './data/bosses/akvan.json',
@@ -222,6 +231,7 @@ const ASSETS = [
   './src/core/save.js',
   './src/core/tg.js',
   './src/core/time.js',
+  './src/core/voices.js',
   './src/game/achievements.js',
   './src/game/affixes.js',
   './src/game/arcana.js',

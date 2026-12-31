@@ -10,6 +10,7 @@ import {
   BOSS_ART_IDS,
   COMPANION_ART_IDS,
   CARD_ART_IDS,
+  POSTER_ART_IDS,
   ART_LIMITS,
   artPath,
   resolveArtSrc,
@@ -41,12 +42,13 @@ const isWebP = (buf) =>
   buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
   buf.subarray(8, 12).toString('ascii') === 'WEBP';
 
-test('art manifest covers exact hero, stage, boss, companion, and 54 card ids with no extras', () => {
+test('art manifest covers exact hero, stage, boss, companion, 54 card, and 4 poster ids with no extras', () => {
   assert.deepEqual([...HERO_ART_IDS].sort(), idsIn('web/data/heroes'));
   assert.deepEqual([...STAGE_ART_IDS].sort(), idsIn('web/data/stages'));
   assert.deepEqual([...BOSS_ART_IDS].sort(), idsIn('web/data/bosses'));
   assert.deepEqual([...COMPANION_ART_IDS].sort(), ['fereydun', 'rakhsh']);
   assert.equal(CARD_ART_IDS.length, 54);
+  assert.equal(POSTER_ART_IDS.length, 4);
 });
 
 test('all present web/art/*.webp files are valid WebP under individual and total caps', () => {
@@ -56,6 +58,7 @@ test('all present web/art/*.webp files are valid WebP under individual and total
     ['bosses', BOSS_ART_IDS, ART_LIMITS.portraitMaxBytes],
     ['companions', COMPANION_ART_IDS, ART_LIMITS.portraitMaxBytes],
     ['cards', CARD_ART_IDS, ART_LIMITS.cardMaxBytes],
+    ['posters', POSTER_ART_IDS, ART_LIMITS.posterMaxBytes],
   ];
   let totalBytes = 0;
   const present = [];

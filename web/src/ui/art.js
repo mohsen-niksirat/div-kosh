@@ -100,11 +100,19 @@ export const CARD_ART_IDS = Object.freeze([
   'wind_whip',
 ]);
 
+export const POSTER_ART_IDS = Object.freeze([
+  'akvan-card',
+  'div-sepid-card',
+  'gordafarid-card',
+  'rostam-card',
+]);
+
 export const ART_LIMITS = Object.freeze({
   portraitMaxBytes: 120 * 1024,
   backgroundMaxBytes: 250 * 1024,
   cardMaxBytes: 60 * 1024,
-  totalMaxBytes: 6 * 1024 * 1024,
+  posterMaxBytes: 500 * 1024,
+  totalMaxBytes: 8 * 1024 * 1024,
 });
 
 const ALLOW = Object.freeze({
@@ -113,6 +121,7 @@ const ALLOW = Object.freeze({
   bosses: new Set(BOSS_ART_IDS),
   companions: new Set(COMPANION_ART_IDS),
   cards: new Set(CARD_ART_IDS),
+  posters: new Set(POSTER_ART_IDS),
 });
 
 /** Canonical relative WebP path for an art asset, or null if not in the manifest. */

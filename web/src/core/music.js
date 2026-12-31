@@ -141,6 +141,8 @@ export function musicMix({
  */
 export function createMusicEngine({
   available = [],
+  extraBattlePath = null,
+  battleTrack = 'default',
   enabled = true,
   volume = MUSIC_CONFIG.defaultVolume,
   fadeSec = MUSIC_CONFIG.fadeSec,
@@ -156,6 +158,7 @@ export function createMusicEngine({
   let masterVolume = sanitizeMusicVolume(volume);
   let ducked = false;
   let state = 'menu';
+  let battleMode = battleTrack === 'extra' && extraBattlePath ? 'extra' : 'default';
   let lastMix = { base: 0, intensity: 0, boss: 0, intensityActive: false };
   let activeStinger = null;
   let stingerFallbackTimer = null;
@@ -164,11 +167,13 @@ export function createMusicEngine({
   const availableSet = new Set(
     (Array.isArray(available) ? available : []).filter((id) => TRACK_MAP.has(id))
   );
+  if (extraBattlePath) availableSet.add('battle-extra');
   const failed = new Set();
   const buffers = new Map();
   const inflight = new Map();
   const layers = new Map();
-  for (const id of LOOP_IDS) {
+  const ALL_LOOP_IDS = extraBattlePath ? [...LOOP_IDS, 'battle-extra'] : [...LOOP_IDS];
+  for (const id of ALL_LOOP_IDS) {
     layers.set(id, { gainNode: null, source: null, target: 0 });
   }
 
@@ -224,7 +229,7 @@ export function createMusicEngine({
       masterGain = ac.createGain();
       masterGain.gain.setValueAtTime(effectiveMasterTarget(), ac.currentTime);
       masterGain.connect(ac.destination);
-      for (const id of LOOP_IDS) {
+      for (const id of ALL_LOOP_IDS) {
         const g = ac.createGain();
         g.gain.setValueAtTime(0, ac.currentTime);
         g.connect(masterGain);
@@ -268,22 +273,26 @@ export function createMusicEngine({
 
   function desiredTargets() {
     if (state === 'menu') {
-      return { menu: 1, 'battle-base': 0, 'battle-intensity': 0, boss: 0 };
+      return { menu: 1, 'battle-base': 0, 'battle-intensity': 0, boss: 0, 'battle-extra': 0 };
     }
     if (state === 'battle' || state === 'boss') {
+      if (battleMode === 'extra' && extraBattlePath) {
+        return { menu: 0, 'battle-base': 0, 'battle-intensity': 0, boss: 0, 'battle-extra': 1 };
+      }
       return {
         menu: 0,
         'battle-base': clamp01(lastMix.base),
         'battle-intensity': clamp01(lastMix.intensity),
         boss: clamp01(lastMix.boss),
+        'battle-extra': 0,
       };
     }
-    return { menu: 0, 'battle-base': 0, 'battle-intensity': 0, boss: 0 };
+    return { menu: 0, 'battle-base': 0, 'battle-intensity': 0, boss: 0, 'battle-extra': 0 };
   }
 
   async function loadTrack(id) {
-    const track = TRACK_MAP.get(id);
-    if (!track || !unlocked || !ac) return null;
+    const trackPath = id === 'battle-extra' ? extraBattlePath : TRACK_MAP.get(id)?.path;
+    if (!trackPath || !unlocked || !ac) return null;
     if (!availableSet.has(id) || failed.has(id)) return null;
     if (buffers.has(id)) return buffers.get(id);
     if (inflight.has(id)) return inflight.get(id);
@@ -291,7 +300,7 @@ export function createMusicEngine({
     if (!fn) return null;
     const promise = (async () => {
       try {
-        const res = await fn(track.path);
+        const res = await fn(trackPath);
         if (!res || !res.ok) {
           failed.add(id);
           return null;
@@ -360,7 +369,7 @@ export function createMusicEngine({
     const targets = desiredTargets();
     const dur = immediate ? 0 : fadeSec;
     rampParam(masterGain.gain, effectiveMasterTarget(), immediate ? 0 : 0.08);
-    for (const id of LOOP_IDS) {
+    for (const id of ALL_LOOP_IDS) {
       const layer = layers.get(id);
       const want = isEnabled && !suspended ? clamp01(targets[id] || 0) : 0;
       if (want > 0) ensureLayerPlaying(id);
@@ -408,6 +417,11 @@ export function createMusicEngine({
       masterVolume = sanitizeMusicVolume(next, masterVolume);
       if (!ac || !masterGain) return;
       rampParam(masterGain.gain, effectiveMasterTarget(), 0.06);
+    },
+    setBattleTrack(mode) {
+      battleMode = mode === 'extra' && extraBattlePath ? 'extra' : 'default';
+      if (state === 'battle' || state === 'boss') applyTargets({ immediate: false });
+      return battleMode;
     },
     setDucked(next) {
       ducked = Boolean(next);
@@ -505,7 +519,7 @@ export function createMusicEngine({
     },
     dispose() {
       stopStinger();
-      for (const id of LOOP_IDS) stopLayerSource(id);
+      for (const id of ALL_LOOP_IDS) stopLayerSource(id);
       if (ac && typeof ac.close === 'function') {
         ac.close().catch(() => {});
       }

@@ -20,6 +20,7 @@ import { selectRunVerses, selectBossVerse, showVerseCard, cancelVerseCard, showB
 import { resolveArtSrc, clampParallax } from './ui/art.js';
 import { initAudio, sfx } from './core/audio.js';
 import { createMusicEngine, musicMix, MUSIC_CONFIG } from './core/music.js';
+import { createVoiceEngine } from './core/voices.js';
 import { getDailyKey, getDailyConfig, applyDaily } from './game/daily.js';
 import { getWeeklyChallenge, applyWeeklyRun } from './game/weekly.js';
 import { spawnLandmarks, hasWorldRelic } from './game/landmarks.js';
@@ -440,9 +441,12 @@ async function main(data) {
   sfx.setPaused?.(false);
   const music = createMusicEngine({
     available: data.music?.available || [],
+    extraBattlePath: data.music?.extraTracks?.[0]?.path || null,
+    battleTrack: save.settings?.battleTrack === 'extra' ? 'extra' : 'default',
     enabled: save.settings?.music !== false,
     volume: save.settings?.musicVolume ?? MUSIC_CONFIG.defaultVolume,
   });
+  const voices = createVoiceEngine({ music });
   const unlockMusicOnGesture = () => {
     music.unlock();
     if (!document.hidden && nav.current() === 'home' && !activeRun) {
@@ -494,6 +498,12 @@ async function main(data) {
       pendingChallenge = { mode: null, seed: null, hero: null };
       heroId = id;
       saveHeroId(id);
+      if (id === 'rostam') {
+        voices.play('hero_select_rostam', data.verses, {
+          enabled: save.sound && save.settings?.voiceStingers !== false,
+          volume: save.settings?.sfxVolume ?? 0.9,
+        });
+      }
       ui.renderHome();
     },
     onPlay: startRun,
@@ -546,6 +556,9 @@ async function main(data) {
     },
     onMusicVolume: (vol) => {
       music.setVolume(vol);
+    },
+    onBattleTrackChange: (mode) => {
+      music.setBattleTrack(mode);
     },
   });
   document.addEventListener('visibilitychange', () => {
@@ -992,6 +1005,12 @@ async function main(data) {
             const bossId = run.world.bossWarning?.id;
             const bossVerse = selectBossVerse(bossId, data.verses, save.settings);
             if (bossVerse) showBossBanner(bossVerse, { title: ev.name, bossId, durationMs: 2500 });
+            if (bossId === 'div_sepid') {
+              voices.play('boss_div_sepid', data.verses, {
+                enabled: save.sound && save.settings?.voiceStingers !== false,
+                volume: save.settings?.sfxVolume ?? 0.9,
+              });
+            }
             if (audioOn) sfx.bossWarn?.();
           } else if (ev.type === 'ringWarning' || ev.type === 'swarmWarning') {
             run._ringIntensityUntil = run.world.time + 18;
@@ -1274,6 +1293,10 @@ async function main(data) {
       onDone: () => {
         if (!activeRun && nav.current() === 'result') music.setState('menu');
       },
+    });
+    voices.play(run.world.won ? 'victory' : 'defeat', data.verses, {
+      enabled: save.sound && save.settings?.voiceStingers !== false,
+      volume: save.settings?.sfxVolume ?? 0.9,
     });
 
     // Atomic synchronous commit BEFORE the 900ms result delay so Back/Home never drops data.

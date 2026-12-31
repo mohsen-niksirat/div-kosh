@@ -1314,6 +1314,17 @@ button:disabled { cursor: not-allowed; }
 .guide-body { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.55; text-align: start; }
 .guide-body b { color: var(--accent-2); }
 .relic-guide { margin: -4px 0 10px; }
+.topbar-actions { flex-wrap: wrap; justify-content: center; }
+.posters-gallery { width: 100%; margin-top: 10px; }
+.posters-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.poster-card { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 12px; border: 1px solid var(--line-gold); background: var(--panel); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; text-align: center; min-width: 0; overflow: hidden; align-self: start; }
+.poster-card img { width: 100%; height: auto; aspect-ratio: 896 / 1200; object-fit: cover; border-radius: 8px; display: block; flex: 0 0 auto; }
+.modal-poster[hidden] { display: none; }
+.poster-lightbox { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: min(360px, 92vw); max-height: 92vh; }
+.poster-lightbox img { width: 100%; max-height: 76vh; object-fit: contain; border-radius: 14px; border: 2px solid var(--accent-2); }
+.poster-lightbox p { font-size: 15px; font-weight: 800; color: var(--accent-2); }
+.voice-subtitle { position: fixed; inset-inline: 12px; bottom: 18px; z-index: 40; pointer-events: none; margin-inline: auto; max-width: 440px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line-gold); background: rgba(13, 11, 16, 0.9); color: #fef3c7; text-align: center; display: flex; flex-direction: column; gap: 2px; font-size: 18px; line-height: 1.55; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.voice-subtitle[hidden] { display: none; }
 .choice:nth-child(2) { animation-delay: 0.05s; }
 .choice:nth-child(3) { animation-delay: 0.1s; }
 .choice:nth-child(4) { animation-delay: 0.15s; }

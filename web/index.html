@@ -73,6 +73,8 @@
           </div>
           <div class="topbar-actions">
             <button type="button" id="btn-music" class="btn small" aria-pressed="true">موسیقی</button>
+            <button type="button" id="btn-battle-track" class="btn small" aria-pressed="false">آهنگ نبرد: اصلی</button>
+            <button type="button" id="btn-voice" class="btn small" aria-pressed="true">نقالی</button>
             <button type="button" id="btn-verse-cards" class="btn small" aria-pressed="true">کارت شعر</button>
             <button type="button" id="btn-sound" class="btn small" aria-pressed="true">صدا</button>
           </div>
@@ -163,6 +165,7 @@
         <section role="tabpanel" id="panel-records" aria-labelledby="tab-records" class="home-panel" hidden>
           <section id="records" class="records"></section>
           <section id="codex" class="codex"></section>
+          <section id="posters-gallery" class="posters-gallery"></section>
         </section>
 
         <footer class="home-credits">موسیقی: <bdi dir="ltr">Made with ElevenMusic</bdi></footer>
@@ -276,6 +279,8 @@
             <div class="pause-toggles">
               <button type="button" id="btn-pause-sfx" class="btn small" aria-pressed="true">صدا</button>
               <button type="button" id="btn-pause-music" class="btn small" aria-pressed="true">موسیقی</button>
+              <button type="button" id="btn-pause-voice" class="btn small" aria-pressed="true">نقالی</button>
+              <button type="button" id="btn-pause-battle-track" class="btn small" aria-pressed="false">آهنگ نبرد: اصلی</button>
               <button type="button" id="btn-pause-verse" class="btn small" aria-pressed="true">کارت شعر</button>
             </div>
             <div class="pause-toggles pause-juice-toggles">
@@ -352,6 +357,14 @@
       </div>
     </section>
   </main>
+  <div id="voice-subtitle" class="voice-subtitle nastaliq" role="status" aria-live="polite" hidden></div>
+  <div id="modal-poster" class="overlay modal-poster" role="dialog" aria-modal="true" aria-label="نمایش پوستر" hidden>
+    <div class="poster-lightbox">
+      <img id="modal-poster-img" alt="" decoding="async" />
+      <p id="modal-poster-title"></p>
+      <button type="button" id="btn-poster-close" class="btn primary small">بستن</button>
+    </div>
+  </div>
   <div id="sw-update-banner" class="sw-update-banner" role="status" aria-live="polite" hidden>
     <span class="sw-update-text">نسخه‌ی جدید بازی آماده است</span>
     <button type="button" id="btn-sw-update" class="btn small primary">به‌روزرسانی</button>

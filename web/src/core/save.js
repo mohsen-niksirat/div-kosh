@@ -146,6 +146,8 @@ function sanitizeSettings(raw) {
     minimap: typeof src.minimap === 'boolean' ? src.minimap : true,
     envHazards: typeof src.envHazards === 'boolean' ? src.envHazards : true,
     mockAds: typeof src.mockAds === 'boolean' ? src.mockAds : false,
+    voiceStingers: typeof src.voiceStingers === 'boolean' ? src.voiceStingers : true,
+    battleTrack: src.battleTrack === 'extra' ? 'extra' : 'default',
   };
 }
 
@@ -278,7 +280,7 @@ const DEFAULT_SAVE = {
   worldRelics: [],
   foundVerses: {},
   campaign: null,
-  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, envHazards: true, mockAds: false },
+  settings: { verseCards: true, music: true, musicVolume: 0.35, sfxVolume: 0.9, damageNumbers: true, screenShake: true, lowHpFx: true, minimap: true, envHazards: true, mockAds: false, voiceStingers: true, battleTrack: 'default' },
 };
 DEFAULT_SAVE.streak = defaultStreak();
 DEFAULT_SAVE.campaign = defaultCampaignSave();
