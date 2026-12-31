@@ -8,6 +8,8 @@ import {
   HERO_ART_IDS,
   STAGE_ART_IDS,
   BOSS_ART_IDS,
+  COMPANION_ART_IDS,
+  CARD_ART_IDS,
   ART_LIMITS,
   artPath,
   resolveArtSrc,
@@ -39,10 +41,12 @@ const isWebP = (buf) =>
   buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
   buf.subarray(8, 12).toString('ascii') === 'WEBP';
 
-test('art manifest covers exact hero, stage, and 3 primary boss ids with no extras', () => {
+test('art manifest covers exact hero, stage, boss, companion, and 54 card ids with no extras', () => {
   assert.deepEqual([...HERO_ART_IDS].sort(), idsIn('web/data/heroes'));
   assert.deepEqual([...STAGE_ART_IDS].sort(), idsIn('web/data/stages'));
-  assert.deepEqual([...BOSS_ART_IDS].sort(), ['akvan', 'div_sepid', 'zahhak']);
+  assert.deepEqual([...BOSS_ART_IDS].sort(), idsIn('web/data/bosses'));
+  assert.deepEqual([...COMPANION_ART_IDS].sort(), ['fereydun', 'rakhsh']);
+  assert.equal(CARD_ART_IDS.length, 54);
 });
 
 test('all present web/art/*.webp files are valid WebP under individual and total caps', () => {
@@ -50,6 +54,8 @@ test('all present web/art/*.webp files are valid WebP under individual and total
     ['heroes', HERO_ART_IDS, ART_LIMITS.portraitMaxBytes],
     ['stages', STAGE_ART_IDS, ART_LIMITS.backgroundMaxBytes],
     ['bosses', BOSS_ART_IDS, ART_LIMITS.portraitMaxBytes],
+    ['companions', COMPANION_ART_IDS, ART_LIMITS.portraitMaxBytes],
+    ['cards', CARD_ART_IDS, ART_LIMITS.cardMaxBytes],
   ];
   let totalBytes = 0;
   const present = [];
@@ -69,6 +75,7 @@ test('all present web/art/*.webp files are valid WebP under individual and total
       present.push(`${kind}/${id}.webp (${st.size} B)`);
     }
   }
+  assert.equal(missing.length, 0, `missing art assets: ${missing.join(', ')}`);
   assert.ok(totalBytes < ART_LIMITS.totalMaxBytes, `total art ${totalBytes} exceeds ${ART_LIMITS.totalMaxBytes}`);
   console.log(`info - art present: ${present.length}, missing: ${missing.length}, total: ${totalBytes} bytes`);
 });
@@ -76,7 +83,9 @@ test('all present web/art/*.webp files are valid WebP under individual and total
 test('resolveArtSrc pure fallback decision works without DOM', () => {
   assert.equal(artPath('heroes', 'rostam'), './art/heroes/rostam.webp');
   assert.equal(artPath('bosses', 'akvan'), './art/bosses/akvan.webp');
-  assert.equal(artPath('bosses', 'kolah_khod'), null);
+  assert.equal(artPath('bosses', 'kolah_khod'), './art/bosses/kolah_khod.webp');
+  assert.equal(artPath('cards', 'bow'), './art/cards/bow.webp');
+  assert.equal(artPath('companions', 'rakhsh'), './art/companions/rakhsh.webp');
   assert.equal(artPath('heroes', 'unknown'), null);
   assert.equal(resolveArtSrc({ kind: 'heroes', id: 'rostam', available: null }), './art/heroes/rostam.webp');
   assert.equal(resolveArtSrc({ kind: 'heroes', id: 'rostam', available: new Set(['heroes/rostam']) }), './art/heroes/rostam.webp');

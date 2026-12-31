@@ -42,7 +42,7 @@ export function makeRng(seed) {
  * Fixed-step loop. update(dt) runs at a stable rate; render(alpha) draws.
  * dt is in seconds. Keeps gameplay consistent across refresh rates.
  */
-export function startLoop({ update, render, step = 1 / 60, maxFrame = 0.05 }) {
+export function startLoop({ update, render, step = 1 / 60, maxFrame = 0.05, onError = null }) {
   let last = null;
   let acc = 0;
   let running = true;
@@ -50,17 +50,28 @@ export function startLoop({ update, render, step = 1 / 60, maxFrame = 0.05 }) {
 
   function frame(now) {
     if (!running) return;
-    const delta = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, maxFrame));
-    last = now;
-    if (!paused) {
-      acc += delta;
-      while (acc >= step) {
-        update(step);
-        acc -= step;
+    try {
+      const delta = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, maxFrame));
+      last = now;
+      if (!paused) {
+        acc += delta;
+        while (acc >= step) {
+          try {
+            update(step);
+          } catch (err) {
+            onError?.(err, 'update');
+          }
+          acc -= step;
+        }
       }
+      try {
+        render(acc / step);
+      } catch (err) {
+        onError?.(err, 'render');
+      }
+    } finally {
+      if (running) requestAnimationFrame(frame);
     }
-    render(acc / step);
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 

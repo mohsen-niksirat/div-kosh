@@ -1,15 +1,35 @@
 {
   "id": "mirror_shield",
   "name": "سپر آینه‌ای",
-  "summary": "بازتاب تیرهای دشمن با موج نور",
+  "summary": "تکه‌آینه‌های چرخان که پرتابه‌ی دشمن را برمی‌گردانند",
   "kind": "reflect-ring",
   "maxLevel": 5,
   "cooldown": 1.45,
   "levels": [
-    { "damage": 16, "radius": 86, "knockback": 80 },
-    { "damage": 23, "radius": 96, "knockback": 95 },
-    { "damage": 31, "radius": 106, "knockback": 110 },
-    { "damage": 40, "radius": 118, "knockback": 125 },
-    { "damage": 52, "radius": 132, "knockback": 145 }
+    {
+      "damage": 16,
+      "radius": 86,
+      "knockback": 80
+    },
+    {
+      "damage": 23,
+      "radius": 96,
+      "knockback": 95
+    },
+    {
+      "damage": 31,
+      "radius": 106,
+      "knockback": 110
+    },
+    {
+      "damage": 40,
+      "radius": 118,
+      "knockback": 125
+    },
+    {
+      "damage": 52,
+      "radius": 132,
+      "knockback": 145
+    }
   ]
 }

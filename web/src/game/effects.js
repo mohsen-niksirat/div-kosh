@@ -14,6 +14,7 @@ import {
   addDecal,
   addSparks,
   addDebris,
+  addFirePool,
 } from './world.js';
 import { hurtHero } from './hero.js';
 import { hasArcana } from './arcana.js';
@@ -53,6 +54,44 @@ export function updateBullets(world, dt, data) {
     if (b.trail) {
       b.trail.push({ x: b.x, y: b.y });
       if (b.trail.length > MAX_TRAIL) b.trail.shift();
+    }
+    if (b.lob) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.vz = (Number(b.vz) || 0) - (Number(b.gravity) || 700) * dt;
+      b.z = Math.max(0, (Number(b.z) || 0) + b.vz * dt);
+      b.angle = (b.angle || 0) + (b.spin || 11) * dt;
+      b.life -= dt;
+      if (b.life <= 0 || b.z <= 0) {
+        const rad = b.lobRadius || 48;
+        addDecal(world, { kind: 'crater', x: b.x, y: b.y, r: rad * 0.42, rot: b.angle, color: 'rgba(15,10,20,0.48)', alpha: 0.36 });
+        addSparks(world, b.x, b.y, 0, 8, b.evolved ? '#f5c15d' : '#fb923c', 3.14, 180);
+        (world.swings ||= []).push({ x: b.x, y: b.y, base: 0, arc: Math.PI * 2, range: rad, t: 0, dur: 0.24, color: b.evolved ? '#f5c15d' : '#f97316', evolved: b.evolved });
+        if (world?.settings?.screenShake !== false) {
+          world.shake = Math.max(world.shake || 0, 0.045);
+          world.hitstop = Math.max(world.hitstop || 0, 0.014);
+        }
+        for (const e of world.enemies) {
+          if (e.dead) continue;
+          if (dist2(b.x, b.y, e.x, e.y) <= (rad + e.r) ** 2) {
+            damageEnemy(world, e, b.dmg, data, b.x, b.y, b.kb ?? 180, { weight: 1.5, ignoreFrontal: true, weaponId: b.weaponId || null });
+          }
+        }
+        b.life = 0;
+      }
+      continue;
+    }
+    if (b.homingTarget && !b.homingTarget.dead) {
+      const sp = Math.hypot(b.vx, b.vy) || 380;
+      const curAng = Math.atan2(b.vy, b.vx);
+      const wantAng = Math.atan2(b.homingTarget.y - b.y, b.homingTarget.x - b.x);
+      let diff = ((wantAng - curAng + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      const maxTurn = 5.2 * dt;
+      diff = Math.max(-maxTurn, Math.min(maxTurn, diff));
+      const nextAng = curAng + diff;
+      b.vx = Math.cos(nextAng) * sp;
+      b.vy = Math.sin(nextAng) * sp;
+      b.angle = nextAng;
     }
     b.x += b.vx * dt;
     b.y += b.vy * dt;
@@ -171,8 +210,9 @@ export function updateBullets(world, dt, data) {
         (b.hitSet ||= new Set()).add(e);
         b.pierce--;
         if (b.pierce <= 0) {
-          if (!world.bounded && hasArcana(world, 'band_simorgh') && (b.bouncesLeft ?? 1) > 0) {
-            b.bouncesLeft = 0;
+          const intrinsicBounce = Number.isFinite(b.bouncesLeft) ? b.bouncesLeft : (hasArcana(world, 'band_simorgh') ? 1 : 0);
+          if (!world.bounded && intrinsicBounce > 0) {
+            b.bouncesLeft = intrinsicBounce - 1;
             b.pierce = 1;
             const sp = Math.hypot(b.vx, b.vy) || 320;
             let best = null;
@@ -193,7 +233,7 @@ export function updateBullets(world, dt, data) {
               b.angle = Math.atan2(b.vy, b.vx);
             }
             b.life = Math.max(b.life, 0.5);
-            addSparks(world, b.x, b.y, b.angle, 4, '#bae6fd', 0.85, 145);
+            addSparks(world, b.x, b.y, b.angle, 4, b.shape === 'javelin' ? '#fb7185' : '#bae6fd', 0.85, 145);
             break;
           }
           if (b.shape === 'arrow' || b.shape === 'knife') {
@@ -370,7 +410,96 @@ export function addEmbers(world, x, y, count = 5, color = '#f5c15d') {
   if (list.length > MAX_PARTICLES) list.splice(0, list.length - MAX_PARTICLES);
 }
 
-export function updateEffects(world, dt) {
+export function updateEffects(world, dt, data = null) {
+  // Expanding sonic rings (war_drum)
+  const rings = world.expandingRings || (world.expandingRings = []);
+  for (const rg of rings) {
+    rg.r += rg.speed * dt;
+    if (data) {
+      for (const e of world.enemies) {
+        if (e.dead || rg.hitSet.has(e)) continue;
+        const d = Math.hypot(e.x - rg.x, e.y - rg.y);
+        if (d <= rg.r + e.r) {
+          rg.hitSet.add(e);
+          damageEnemy(world, e, rg.dmg, data, rg.x, rg.y, rg.kb, { weight: 1.2, weaponId: rg.weaponId || null });
+        }
+      }
+    }
+  }
+  compactInPlace(rings, (rg) => rg.r < rg.maxR);
+
+  // Persistent whirlpool vortex zones
+  const vortexes = world.vortexZones || (world.vortexZones = []);
+  for (const vz of vortexes) {
+    vz.life -= dt;
+    vz.tick -= dt;
+    const doDmg = vz.tick <= 0;
+    if (doDmg) vz.tick = 0.42;
+    for (const e of world.enemies) {
+      if (e.dead) continue;
+      const dx = vz.x - e.x;
+      const dy = vz.y - e.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= vz.r + e.r) {
+        if (d > 6) {
+          const pullStep = (e.boss ? vz.pull * 0.25 : vz.pull * 2.2) * dt;
+          e.x += (dx / d) * pullStep - (dy / d) * pullStep * 0.35;
+          e.y += (dy / d) * pullStep + (dx / d) * pullStep * 0.35;
+        }
+        if (doDmg && data) {
+          damageEnemy(world, e, vz.dmg, data, vz.x, vz.y, 0, { weight: 0.65, weaponId: vz.weaponId || null });
+        }
+      }
+    }
+  }
+  compactInPlace(vortexes, (vz) => vz.life > 0);
+
+  // Delayed meteor telegraphs (damavand_rain) -> impact blast + short lava pool
+  const meteors = world.meteorTelegraphs || (world.meteorTelegraphs = []);
+  for (const m of meteors) {
+    m.timer -= dt;
+    if (m.timer <= 0) {
+      addDecal(world, { kind: 'scorch', x: m.x, y: m.y, r: m.r * 0.55, rot: 0, color: 'rgba(18,12,20,0.5)', alpha: 0.34 });
+      addFirePool(world, m.x, m.y, m.r * 0.52, Math.max(6, Math.round(m.dmg * 0.22)), 2.2, m.evolved);
+      (world.swings ||= []).push({ x: m.x, y: m.y, base: 0, arc: Math.PI * 2, range: m.r, t: 0, dur: 0.28, color: m.evolved ? '#f5c15d' : '#f97316', evolved: m.evolved });
+      addSparks(world, m.x, m.y, 0, 8, '#fb923c', 3.14, 190);
+      if (data) {
+        for (const e of world.enemies) {
+          if (e.dead) continue;
+          if (dist2(m.x, m.y, e.x, e.y) <= (m.r + e.r) ** 2) {
+            damageEnemy(world, e, m.dmg, data, m.x, m.y, 95, { weight: 1.25, weaponId: m.weaponId || null });
+          }
+        }
+      }
+      if (world?.settings?.screenShake !== false) world.shake = Math.max(world.shake || 0, 0.05);
+    }
+  }
+  compactInPlace(meteors, (m) => m.timer > 0);
+
+  // Kamand lasso hooks pulling hooked target toward hero
+  const hooks = world.kamandHooks || (world.kamandHooks = []);
+  const h = world.hero;
+  for (const hk of hooks) {
+    hk.t += dt;
+    const tgt = hk.target;
+    if (tgt && !tgt.dead && h) {
+      const dx = h.x - tgt.x;
+      const dy = h.y - tgt.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const minStop = (h.r || 14) + (tgt.r || 12) + 8;
+      if (d > minStop) {
+        const pull = Math.min(d - minStop, hk.pullSpeed * dt);
+        tgt.x += (dx / d) * pull;
+        tgt.y += (dy / d) * pull;
+      }
+    }
+  }
+  compactInPlace(hooks, (hk) => hk.t < hk.dur && hk.target && !hk.target.dead);
+
+  const mBeams = world.mirrorBeams || (world.mirrorBeams = []);
+  for (const bm of mBeams) bm.t += dt;
+  compactInPlace(mBeams, (bm) => bm.t < bm.dur);
+
   for (const p of world.particles) {
     p.t += dt;
     p.x += p.vx * dt;

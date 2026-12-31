@@ -11,11 +11,11 @@ export const HAZARD_MAX_INTERVAL = 75;
 export const HAZARD_HERO_DMG_CAP = 10; // hard cap per lava fissure eruption
 
 export const STAGE_HAZARDS = Object.freeze({
-  mazandaran: Object.freeze({ kind: 'fog', name: 'مه غلیظ جنگل', warnSec: 2.5, activeSec: 10.0 }),
-  desert: Object.freeze({ kind: 'sandstorm', name: 'طوفان شن', warnSec: 2.5, activeSec: 8.0, pushSpeed: 48 }),
-  glacier: Object.freeze({ kind: 'ice_patch', name: 'زمین لغزنده', warnSec: 2.0, activeSec: 14.0, patchCount: 3, patchRadius: 105 }),
-  damavand: Object.freeze({ kind: 'lava_fissure', name: 'ترک گدازه', warnSec: 2.5, activeSec: 1.2, fissureCount: 4, fissureRadius: 56, heroDmg: 10, enemyDmg: 70 }),
-  damavand_peak: Object.freeze({ kind: 'lava_fissure', name: 'فوران گدازه', warnSec: 2.5, activeSec: 1.2, fissureCount: 4, fissureRadius: 60, heroDmg: 10, enemyDmg: 80 }),
+  mazandaran: Object.freeze({ kind: 'fog', name: 'مه غلیظ جنگل', warnHint: 'مه غلیظ جنگل! دید کم می‌شود و دیوها کندترند', warnSec: 2.5, activeSec: 10.0 }),
+  desert: Object.freeze({ kind: 'sandstorm', name: 'طوفان شن', warnHint: 'طوفان شن! جهت باد را دنبال کن و از هجوم دور شو', warnSec: 2.5, activeSec: 8.0, pushSpeed: 48 }),
+  glacier: Object.freeze({ kind: 'ice_patch', name: 'زمین لغزنده', warnHint: 'زمین لغزنده! شتاب و ترمز روی یخ کمتر می‌شود', warnSec: 2.0, activeSec: 14.0, patchCount: 3, patchRadius: 105 }),
+  damavand: Object.freeze({ kind: 'lava_fissure', name: 'ترک گدازه', warnHint: 'ترک گدازه! دیوها را روی آتش بکش (دیو ۷۰ آسیب، تو ≤۱۰)', warnSec: 2.5, activeSec: 1.2, fissureCount: 4, fissureRadius: 56, heroDmg: 10, enemyDmg: 70 }),
+  damavand_peak: Object.freeze({ kind: 'lava_fissure', name: 'فوران گدازه', warnHint: 'فوران گدازه! دیوها را روی آتش بکش (دیو ۸۰ آسیب، تو ≤۱۰)', warnSec: 2.5, activeSec: 1.2, fissureCount: 4, fissureRadius: 60, heroDmg: 10, enemyDmg: 80 }),
 });
 
 /** Schedule next periodic hazard interval strictly within 45..75s. */
@@ -36,6 +36,7 @@ export function startHazard(world, stageId = world?.stage?.id || 'damavand', rng
     kind: def.kind,
     stageId,
     name: def.name,
+    warnHint: def.warnHint || def.name,
     phase: 'warning',
     timer: def.warnSec,
     maxTimer: def.warnSec,
@@ -77,7 +78,7 @@ export function startHazard(world, stageId = world?.stage?.id || 'damavand', rng
     }
   }
   world.hazard = hz;
-  emit(world, 'hazardWarning', { kind: hz.kind, name: hz.name, dirX: hz.dirX, dirY: hz.dirY });
+  emit(world, 'hazardWarning', { kind: hz.kind, name: hz.name, hint: hz.warnHint, dirX: hz.dirX, dirY: hz.dirY });
   return hz;
 }
 

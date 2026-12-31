@@ -1,15 +1,45 @@
 {
   "id": "kamand",
   "name": "کمند رستم",
-  "summary": "کمند تابان با کشش و گیج‌کردن کوتاه",
+  "summary": "قلاب تک‌هدف که قوی‌ترین دیو را می‌کشد و گیج می‌کند",
   "kind": "lasso-arc",
   "maxLevel": 5,
   "cooldown": 1.35,
   "levels": [
-    { "damage": 18, "range": 145, "arc": 0.9, "pull": 28, "stun": 0.45 },
-    { "damage": 26, "range": 158, "arc": 1.0, "pull": 34, "stun": 0.5 },
-    { "damage": 36, "range": 170, "arc": 1.15, "pull": 40, "stun": 0.55 },
-    { "damage": 48, "range": 185, "arc": 1.25, "pull": 46, "stun": 0.6 },
-    { "damage": 62, "range": 200, "arc": 1.4, "pull": 54, "stun": 0.7 }
+    {
+      "damage": 18,
+      "range": 145,
+      "arc": 0.9,
+      "pull": 28,
+      "stun": 0.45
+    },
+    {
+      "damage": 26,
+      "range": 158,
+      "arc": 1.0,
+      "pull": 34,
+      "stun": 0.5
+    },
+    {
+      "damage": 36,
+      "range": 170,
+      "arc": 1.15,
+      "pull": 40,
+      "stun": 0.55
+    },
+    {
+      "damage": 48,
+      "range": 185,
+      "arc": 1.25,
+      "pull": 46,
+      "stun": 0.6
+    },
+    {
+      "damage": 62,
+      "range": 200,
+      "arc": 1.4,
+      "pull": 54,
+      "stun": 0.7
+    }
   ]
 }

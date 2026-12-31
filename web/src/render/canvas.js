@@ -218,6 +218,22 @@ export function createRenderer(canvas) {
   }
   const shadowSprite = buildShadowSprite();
   const sprites = createSpriteCache({ preload: false });
+  const companionMedia = new Map();
+  function getCompanionImg(key, src) {
+    if (typeof Image !== 'function') return null;
+    let rec = companionMedia.get(key);
+    if (rec) return rec.ready ? rec.img : null;
+    rec = { img: new Image(), ready: false, failed: false };
+    companionMedia.set(key, rec);
+    rec.img.decoding = 'async';
+    rec.img.onerror = () => { rec.failed = true; };
+    rec.img.onload = () => {
+      if (rec.img.naturalWidth > 0 && rec.img.naturalHeight > 0) rec.ready = true;
+      else rec.failed = true;
+    };
+    rec.img.src = src;
+    return null;
+  }
   const chunkCache = createChunkCache();
   const mmOut = { sx: 0, sy: 0, clamped: false, dist: 0 };
   const drawablesBuf = [];
@@ -231,13 +247,23 @@ export function createRenderer(canvas) {
   let lastWorldTime = -1;
   let prevPos = new WeakMap();
   let currPos = new WeakMap();
+  let needsResize = false;
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
+    const cw = canvas.clientWidth || 0;
+    const ch = canvas.clientHeight || 0;
+    if (cw > 0 && ch > 0) {
+      w = cw;
+      h = ch;
+      needsResize = false;
+    } else {
+      w = Math.max(1, window.innerWidth || 360);
+      h = Math.max(1, window.innerHeight || 640);
+      needsResize = true;
+    }
+    canvas.width = Math.max(1, Math.floor(w * dpr));
+    canvas.height = Math.max(1, Math.floor(h * dpr));
   }
   window.addEventListener('resize', resize);
   resize();
@@ -293,6 +319,7 @@ export function createRenderer(canvas) {
   }
 
   function draw(world, alpha, camera, stick) {
+    if (needsResize) resize();
     const a = clamp01(alpha);
     syncInterp(world);
     const activeHeroId = world.hero?.id || 'rostam';
@@ -404,13 +431,18 @@ export function createRenderer(canvas) {
     // Tumbling spent debris (arrow shafts, shards, stone chips)
     drawDebris(ctx, world.debris || [], inView);
 
-    // swings (tapered Shahnameh golden slash ribbon arcs)
+    // swings & weapon-specific persistent/expanding VFX (distinct silhouettes, full 360° rings)
+    drawVortexZones(ctx, world.vortexZones || [], world.time, inView);
+    drawMeteorTelegraphs(ctx, world.meteorTelegraphs || [], world.time, inView);
     for (const s of world.swings || []) {
       if (inView(s.x, s.y, s.range || 60)) drawSlashRibbon(ctx, s);
     }
     for (const s of world.slashArcs || []) {
       if (inView(s.x, s.y, s.range || 60)) drawSlashRibbon(ctx, s);
     }
+    drawExpandingRings(ctx, world.expandingRings || [], inView);
+    drawKamandHooks(ctx, world.kamandHooks || [], world.hero);
+    drawMirrorBeams(ctx, world.mirrorBeams || []);
 
     // 2.5D Y-sorted layer: (bounded pillars only) + culled enemies + hero (with Simorgh birds)
     const hPos = interpPos(world.hero, a);
@@ -448,16 +480,24 @@ export function createRenderer(canvas) {
         drawShadow(item.pos.x, item.pos.y + e.r * 0.78, sRx, sRy, shAlpha);
         drawEnemy(ctx, e, item.pos, world.hero, world.time, spRec, spKind);
       } else {
-        // simorgh: orbiting bird (body + wing triangles)
+        // Continuous firebrand aura ring + orbiting birds/mirror shards
         for (const wp of world.hero.weapons) {
+          if (wp.aura && wp.aura.radius > 0) {
+            drawFirebrandAura(ctx, hPos.x, hPos.y, wp.aura.radius, world.time, Boolean(wp.aura.evolved || wp.evolved));
+          }
           if (wp.angle === undefined || !wp.orbit) continue;
           const s = wp.orbit;
           for (let j = 0; j < s.count; j++) {
             const ang = wp.angle + (j / s.count) * TAU;
             const bx = hPos.x + Math.cos(ang) * s.radius;
             const by = hPos.y + Math.sin(ang) * s.radius;
-            drawShadow(bx, by + 12, 10, 4.5, 0.35);
-            drawBird(ctx, bx, by, ang + Math.PI / 2, world.time, Boolean(s.evolved || wp.evolved), Boolean(s.phoenix || wp.union));
+            if (s.mirror) {
+              drawShadow(bx, by + 10, 9, 4, 0.35);
+              drawMirrorShard(ctx, bx, by, ang + world.time * 1.4, Boolean(s.evolved || wp.evolved));
+            } else {
+              drawShadow(bx, by + 12, 10, 4.5, 0.35);
+              drawBird(ctx, bx, by, ang + Math.PI / 2, world.time, Boolean(s.evolved || wp.evolved), Boolean(s.phoenix || wp.union));
+            }
           }
         }
         drawHero(ctx, world, hPos);
@@ -1740,6 +1780,174 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawVortexZones(ctx, zones, time, inView) {
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i];
+      if (!inView(z.x, z.y, z.r + 16)) continue;
+      const fade = clamp01(z.life / Math.max(0.4, z.maxLife || 2.8));
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.globalAlpha = fade * 0.22;
+      ctx.fillStyle = z.evolved ? '#f5c15d' : '#0284c7';
+      ctx.beginPath();
+      ctx.arc(0, 0, z.r, 0, TAU);
+      ctx.fill();
+      ctx.rotate(time * 4.2 + i);
+      ctx.globalAlpha = fade * 0.78;
+      ctx.strokeStyle = z.evolved ? '#fde68a' : '#38bdf8';
+      ctx.lineWidth = 2.4;
+      for (let arm = 0; arm < 3; arm++) {
+        ctx.save();
+        ctx.rotate((arm / 3) * TAU);
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        for (let k = 1; k <= 8; k++) {
+          const t = k / 8;
+          const a = t * 2.4;
+          const rad = 8 + t * (z.r - 12);
+          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawMeteorTelegraphs(ctx, list, time, inView) {
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      if (!inView(m.x, m.y, m.r + 80)) continue;
+      const p = 1 - clamp01(m.timer / Math.max(0.1, m.maxTimer || 0.65));
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.globalAlpha = 0.2 + p * 0.22;
+      ctx.fillStyle = m.evolved ? '#f5c15d' : '#ea580c';
+      ctx.beginPath();
+      ctx.arc(0, 0, m.r * p, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = m.evolved ? '#fef08a' : '#fb923c';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, m.r, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Descending fiery boulder
+      const hOff = (1 - p) * 180;
+      ctx.fillStyle = '#7c2d12';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -hOff, 11 + p * 4, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawExpandingRings(ctx, rings, inView) {
+    for (let i = 0; i < rings.length; i++) {
+      const rg = rings[i];
+      if (!inView(rg.x, rg.y, rg.maxR + 12)) continue;
+      const p = clamp01(rg.r / Math.max(1, rg.maxR));
+      ctx.save();
+      ctx.translate(rg.x, rg.y);
+      ctx.globalAlpha = (1 - p) * 0.88;
+      ctx.strokeStyle = rg.color || '#eab308';
+      ctx.lineWidth = Math.max(2, 6 * (1 - p));
+      ctx.beginPath();
+      ctx.arc(0, 0, rg.r, 0, TAU);
+      ctx.stroke();
+      if (rg.r > 22) {
+        ctx.globalAlpha = (1 - p) * 0.48;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, rg.r - 12, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawKamandHooks(ctx, hooks, hero) {
+    if (!hero) return;
+    for (let i = 0; i < hooks.length; i++) {
+      const hk = hooks[i];
+      const tgt = hk.target;
+      if (!tgt || tgt.dead) continue;
+      ctx.save();
+      ctx.strokeStyle = hk.color || '#d6b47c';
+      ctx.lineWidth = hk.evolved ? 3.5 : 2.6;
+      ctx.setLineDash([6, 3]);
+      ctx.beginPath();
+      ctx.moveTo(hero.x, hero.y);
+      ctx.lineTo(tgt.x, tgt.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tgt.x, tgt.y, (tgt.r || 12) + 5, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawMirrorBeams(ctx, beams) {
+    for (let i = 0; i < beams.length; i++) {
+      const bm = beams[i];
+      const fade = 1 - clamp01(bm.t / Math.max(0.05, bm.dur));
+      ctx.save();
+      ctx.globalAlpha = fade * 0.9;
+      ctx.strokeStyle = bm.color || '#67e8f9';
+      ctx.lineWidth = 3.5 * fade + 1;
+      ctx.beginPath();
+      ctx.moveTo(bm.x1, bm.y1);
+      ctx.lineTo(bm.x2, bm.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawFirebrandAura(ctx, x, y, radius, time, evolved) {
+    const pulse = 0.94 + 0.06 * Math.sin(time * 9);
+    const r = radius * pulse;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = evolved ? '#f5c15d' : '#f97316';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.62;
+    ctx.strokeStyle = evolved ? '#fef08a' : '#fb923c';
+    ctx.lineWidth = evolved ? 3 : 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMirrorShard(ctx, x, y, angle, evolved) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = evolved ? '#fef08a' : '#bae6fd';
+    ctx.strokeStyle = evolved ? '#f5c15d' : '#0284c7';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(7, 0);
+    ctx.lineTo(0, 10);
+    ctx.lineTo(-7, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawSlashRibbon(ctx, s) {
     const k = clamp01(s.t / (s.dur || 0.2));
     if (s.kind === 'whip') {
@@ -1753,7 +1961,31 @@ export function createRenderer(canvas) {
       ctx.lineWidth = Math.max(3, (s.evolved ? 10 : 7) * (1 - k));
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
-      ctx.quadraticCurveTo(s.x + fx * len * 0.5 - fy * 10, s.y + fy * len * 0.5 + fx * 10, s.x + fx * len, s.y + fy * len);
+      ctx.quadraticCurveTo(s.x + fx * len * 0.5, s.y + fy * len * 0.5 + 8 * Math.sin(k * Math.PI), s.x + fx * len, s.y + fy * len);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (s.kind === 'shield-bash') {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = s.evolved ? '#f5c15d' : s.color || '#f472b6';
+      ctx.globalAlpha = (1 - k) * 0.9;
+      ctx.lineWidth = (s.evolved ? 14 : 11) * (1 - k) + 3;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.range * (0.7 + 0.35 * k), s.base - s.arc * 0.5, s.base + s.arc * 0.5);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    // Full 360-degree blasts ALWAYS render as complete closed circles, never crescent arcs.
+    if (s.arc >= TAU - 0.05) {
+      ctx.save();
+      ctx.globalAlpha = (1 - k) * 0.72;
+      ctx.strokeStyle = s.color || '#f97316';
+      ctx.lineWidth = Math.max(2, (s.evolved ? 10 : 7) * (1 - k));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.range * (0.45 + 0.55 * k), 0, TAU);
       ctx.stroke();
       ctx.restore();
       return;
@@ -2711,56 +2943,87 @@ export function createRenderer(canvas) {
   }
 
   function drawCampaignActors(ctx, cp, time, inView) {
-    // Rakhsh companion (Khan 3)
-    if (cp.rakhsh && !cp.rakhsh.down && inView(cp.rakhsh.x, cp.rakhsh.y, 40)) {
+    // Rakhsh companion (Khan 3): transparent miniature horse sprite facing target
+    if (cp.rakhsh && !cp.rakhsh.down && inView(cp.rakhsh.x, cp.rakhsh.y, 48)) {
       const rk = cp.rakhsh;
-      const bob = Math.sin(time * 10) * 2;
-      drawShadow(rk.x, rk.y + 12, 18, 7, 0.72);
-      ctx.save();
-      ctx.translate(rk.x, rk.y + bob);
-      ctx.fillStyle = 'rgba(13,11,16,0.9)';
-      ctx.strokeStyle = '#f5c15d';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#f5c15d';
-      ctx.scale(rk.facing || 1, 1);
-      ctx.beginPath();
-      ctx.moveTo(-7, 6); ctx.lineTo(-4, -5); ctx.lineTo(3, -8); ctx.lineTo(8, -2); ctx.lineTo(4, 1); ctx.lineTo(5, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      drawMiniActorBar(ctx, rk.x, rk.y, rk.hp, rk.maxHp, 'رخش', '#f5c15d');
+      const bob = Math.sin(time * 10) * 2.2;
+      const rkImg = getCompanionImg('rakhsh_sp', './sprites/companions/rakhsh.webp');
+      drawShadow(rk.x, rk.y + 15, 22, 8, 0.72);
+      if (rkImg) {
+        const aspect = rkImg.naturalWidth / Math.max(1, rkImg.naturalHeight);
+        const dh = 54;
+        const dw = dh * aspect;
+        ctx.save();
+        ctx.translate(rk.x, rk.y + 16 + bob);
+        ctx.scale(rk.facing < 0 ? -1 : 1, 1);
+        ctx.drawImage(rkImg, -dw * 0.5, -dh, dw, dh);
+        ctx.restore();
+        drawMiniActorBar(ctx, rk.x, rk.y + 4, rk.hp, rk.maxHp, 'رخش', '#f5c15d', -26);
+      } else {
+        ctx.save();
+        ctx.translate(rk.x, rk.y + bob);
+        ctx.fillStyle = 'rgba(13,11,16,0.9)';
+        ctx.strokeStyle = '#f5c15d';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f5c15d';
+        ctx.scale(rk.facing || 1, 1);
+        ctx.beginPath();
+        ctx.moveTo(-7, 6); ctx.lineTo(-4, -5); ctx.lineTo(3, -8); ctx.lineTo(8, -2); ctx.lineTo(4, 1); ctx.lineTo(5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        drawMiniActorBar(ctx, rk.x, rk.y, rk.hp, rk.maxHp, 'رخش', '#f5c15d');
+      }
     }
-    // Generic campaign companion (Fereydun in Kaveh Khan 3)
-    if (cp.companion && !cp.companion.down && inView(cp.companion.x, cp.companion.y, 44)) {
+    // Generic campaign companion (Fereydun in Kaveh Khan 3): circular gold-framed miniature portrait
+    if (cp.companion && !cp.companion.down && inView(cp.companion.x, cp.companion.y, 48)) {
       const fm = cp.companion;
       const bob = Math.sin(time * 9.5) * 2;
       const col = fm.color || '#38bdf8';
-      drawShadow(fm.x, fm.y + 12, 18, 7, 0.72);
+      const fmImg = fm.id === 'fereydun' || !fm.id ? getCompanionImg('fereydun_art', './art/companions/fereydun.webp') : null;
+      drawShadow(fm.x, fm.y + 14, 19, 7.5, 0.72);
       ctx.save();
       ctx.translate(fm.x, fm.y + bob);
+      const rad = fmImg ? 20 : 15.5;
       ctx.fillStyle = 'rgba(13,11,16,0.92)';
-      ctx.strokeStyle = '#f5c15d';
-      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(0, 0, 15.5, 0, TAU);
+      ctx.arc(0, 0, rad, 0, TAU);
       ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(0, -3, 5, 0, TAU);
-      ctx.fill();
+      if (fmImg && typeof ctx.clip === 'function') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, rad - 1.5, 0, TAU);
+        ctx.clip();
+        // Crop inside tazhib border (center 72% of square portrait)
+        const sw = fmImg.naturalWidth * 0.72;
+        const sh = fmImg.naturalHeight * 0.72;
+        const sx = (fmImg.naturalWidth - sw) * 0.5;
+        const sy = fmImg.naturalHeight * 0.1;
+        ctx.drawImage(fmImg, sx, sy, sw, sh, -rad, -rad, rad * 2, rad * 2);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, -3, 5, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = '#f5c15d';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(6 * (fm.facing || 1), 6);
+        ctx.lineTo(10 * (fm.facing || 1), -8);
+        ctx.stroke();
+      }
       ctx.strokeStyle = '#f5c15d';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(6 * (fm.facing || 1), 6);
-      ctx.lineTo(10 * (fm.facing || 1), -8);
+      ctx.arc(0, 0, rad, 0, TAU);
       ctx.stroke();
       ctx.restore();
-      drawMiniActorBar(ctx, fm.x, fm.y, fm.hp, fm.maxHp, fm.name || 'فریدون', col);
+      drawMiniActorBar(ctx, fm.x, fm.y + (fmImg ? 7 : 0), fm.hp, fm.maxHp, fm.name || 'فریدون', col, fmImg ? -14 : 0);
     }
     // Escort NPC (Haft Khan 5 Olad & Kaveh Khan 2 Derafsh Kaviani banner-bearer)
     if (cp.escort && cp.escort.hp > 0 && inView(cp.escort.x, cp.escort.y, (cp.escort.bannerRadius || 40) + 24)) {
@@ -2887,7 +3150,7 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawMiniActorBar(ctx, x, y, hp, maxHp, label, color) {
+  function drawMiniActorBar(ctx, x, y, hp, maxHp, label, color, labelDy = 0) {
     const bw = 42;
     const ratio = clamp01(hp / Math.max(1, maxHp));
     ctx.save();
@@ -2900,9 +3163,9 @@ export function createRenderer(canvas) {
     ctx.font = 'bold 10.5px "Vazirmatn", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(13,11,16,0.88)';
-    ctx.fillText(label, x + 1, y - 19);
+    ctx.fillText(label, x + 1, y - 19 + labelDy);
     ctx.fillStyle = color;
-    ctx.fillText(label, x, y - 20);
+    ctx.fillText(label, x, y - 20 + labelDy);
     ctx.restore();
   }
 
@@ -3166,7 +3429,57 @@ export function createRenderer(canvas) {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
-    } else if (b.shape === 'arrow' || b.shape === 'knife') {
+    } else if (b.shape === 'axe') {
+      const alt = Math.max(0, Number(b.z) || 0);
+      drawShadow(b.x, b.y + 4, 11, 4.5, Math.max(0.25, 0.72 - alt / 160));
+      ctx.save();
+      ctx.translate(b.x, b.y - alt * 0.55);
+      ctx.rotate(b.angle);
+      ctx.fillStyle = b.evolved ? '#f5c15d' : '#f97316';
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#78350f';
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(0, 11);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.moveTo(-2, -10);
+      ctx.lineTo(9, -6);
+      ctx.lineTo(9, 2);
+      ctx.lineTo(-2, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (b.shape === 'javelin') {
+      const len = Number(b.len) > 0 ? Number(b.len) : 26;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.strokeStyle = b.evolved ? '#ffd460' : b.color || '#fb7185';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.55, 0);
+      ctx.lineTo(len * 0.45, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#fff1f2';
+      ctx.beginPath();
+      ctx.moveTo(len * 0.62, 0);
+      ctx.lineTo(len * 0.25, 3.8);
+      ctx.lineTo(len * 0.25, -3.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = b.color || '#fb7185';
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.55, 0);
+      ctx.lineTo(-len * 0.35, 3.5);
+      ctx.lineTo(-len * 0.35, -3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (b.shape === 'arrow') {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.angle);
@@ -3178,17 +3491,45 @@ export function createRenderer(canvas) {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
+      // Wooden shaft + white feather fletching + sharp arrowhead
+      ctx.strokeStyle = '#d6b47c';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(10, 0);
-      ctx.lineTo(-6, 4);
-      ctx.lineTo(-6, -4);
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(6, 0);
+      ctx.stroke();
+      ctx.fillStyle = b.evolved ? '#ffd460' : '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(4, 3.6);
+      ctx.lineTo(4, -3.6);
       ctx.closePath();
       ctx.fill();
-      if (b.evolved) {
-        ctx.strokeStyle = '#fff4d6';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0); ctx.lineTo(-13, -3.5);
+      ctx.moveTo(-10, 0); ctx.lineTo(-13, 3.5);
+      ctx.stroke();
+      ctx.restore();
+    } else if (b.shape === 'knife') {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      // Curved steel Persian khanjar blade
+      ctx.fillStyle = b.evolved ? '#f5c15d' : '#cbd5e1';
+      ctx.strokeStyle = b.evolved ? '#fff4d6' : '#64748b';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10, -1);
+      ctx.quadraticCurveTo(3, 5, -5, 2);
+      ctx.lineTo(-9, 1);
+      ctx.lineTo(-9, -2);
+      ctx.lineTo(-4, -2);
+      ctx.quadraticCurveTo(4, 0, 10, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     } else if (b.shape === 'moon') {
       ctx.save();

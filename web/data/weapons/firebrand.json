@@ -1,15 +1,45 @@
 {
   "id": "firebrand",
   "name": "شعله‌ی سیاوش",
-  "summary": "حلقه‌ی آتش گرداگرد پهلوان با رد گُدازه",
+  "summary": "آئورای آتش پیوسته دور پهلوان با رد گُدازه",
   "kind": "fire-ring",
   "maxLevel": 5,
   "cooldown": 1.35,
   "levels": [
-    { "damage": 18, "radius": 68, "poolDamage": 8, "poolRadius": 30, "poolLife": 2.0 },
-    { "damage": 26, "radius": 76, "poolDamage": 12, "poolRadius": 34, "poolLife": 2.2 },
-    { "damage": 36, "radius": 86, "poolDamage": 16, "poolRadius": 38, "poolLife": 2.5 },
-    { "damage": 46, "radius": 96, "poolDamage": 21, "poolRadius": 42, "poolLife": 2.8 },
-    { "damage": 60, "radius": 108, "poolDamage": 28, "poolRadius": 46, "poolLife": 3.2 }
+    {
+      "damage": 18,
+      "radius": 68,
+      "poolDamage": 8,
+      "poolRadius": 30,
+      "poolLife": 2.0
+    },
+    {
+      "damage": 26,
+      "radius": 76,
+      "poolDamage": 12,
+      "poolRadius": 34,
+      "poolLife": 2.2
+    },
+    {
+      "damage": 36,
+      "radius": 86,
+      "poolDamage": 16,
+      "poolRadius": 38,
+      "poolLife": 2.5
+    },
+    {
+      "damage": 46,
+      "radius": 96,
+      "poolDamage": 21,
+      "poolRadius": 42,
+      "poolLife": 2.8
+    },
+    {
+      "damage": 60,
+      "radius": 108,
+      "poolDamage": 28,
+      "poolRadius": 46,
+      "poolLife": 3.2
+    }
   ]
 }

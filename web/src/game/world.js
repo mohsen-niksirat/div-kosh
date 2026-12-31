@@ -417,6 +417,8 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
           }
         : null,
       shieldFront: startFrontReduce,
+      shieldCounterTimer: 0,
+      drumBuffTimer: 0,
       revivesLeft: Math.max(0, Math.floor(Number(safeMeta?.revival) || 0)),
       slowTimer: 0,
       slowMult: 1,
@@ -437,6 +439,11 @@ export function createWorld({ hero, waves, upgrades, meta, weapons = null, golde
     debris: [],
     muzzleFlashes: [],
     firePools: [],
+    expandingRings: [],
+    vortexZones: [],
+    meteorTelegraphs: [],
+    kamandHooks: [],
+    mirrorBeams: [],
     shake: 0,
     camKickX: 0,
     camKickY: 0,
@@ -541,10 +548,12 @@ export function heroMods(world, data) {
   const ftSpd = world.inFireTemple ? 1.22 : 1;
   const gorzDmg = hasArcana(world, 'gorz_sam') ? 1.35 : 1;
   const gorzSpd = hasArcana(world, 'gorz_sam') ? 0.88 : 1;
+  const drumDmg = (world.hero.drumBuffTimer || 0) > 0 ? 1.1 : 1;
+  const drumSpd = (world.hero.drumBuffTimer || 0) > 0 ? 1.12 : 1;
   return {
     maxHp: (1 + metaVal('vitality') + passiveVal('max_hp', 0.15)) * relicMult,
-    damage: (1 + metaVal('might') + (Number(feat.damage) || 0) + passiveVal('damage', 0.1) + (pand.damage || 0)) * (1 + bloodBonus) * furyMult * bannerMult * relicMult * ftDmg * gorzDmg,
-    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult * ftSpd * gorzSpd,
+    damage: (1 + metaVal('might') + (Number(feat.damage) || 0) + passiveVal('damage', 0.1) + (pand.damage || 0)) * (1 + bloodBonus) * furyMult * bannerMult * relicMult * ftDmg * gorzDmg * drumDmg,
+    speed: baseSpeedMult * (mods.hyper ? 1.25 : 1) * lionSpd * relicMult * ftSpd * gorzSpd * drumSpd,
     magnet: 1 + metaVal('magnet') + passiveVal('magnet', 0.2),
     cooldown: Math.max(0.32, (1 - metaVal('cooldown') - passiveVal('cooldown', 0.08) - (pand.cooldown || 0)) * kinMult * lionCd),
     armor: metaVal('armor') + (Number(feat.armor) || 0),

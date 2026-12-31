@@ -167,6 +167,9 @@ export function createUI({
   let postfxOn = Boolean(postfxEnabled);
   let postfxSupported = typeof onTogglePostFx === 'function';
   let lastChallengeUrl = '';
+  let resultGraceUntil = 0;
+  let resultRepeatHandler = null;
+  const inResultGrace = () => resultGraceUntil > Date.now();
 
   function setPostFxState(on) {
     postfxOn = Boolean(on);
@@ -983,7 +986,8 @@ export function createUI({
       </div>`,
     ].join('');
     const totalOwned = owned.size + (hasDerafsh ? 1 : 0) + (hasArashBow ? 1 : 0);
-    box.innerHTML = `<h2 class="section-title">یادگارهای شاهنامه (${fmt(totalOwned)} از ${fmt(list.length + 2)})</h2><div class="relic-grid">${cards}${campRelicCards}</div>`;
+    const lmGuide = `<p class="codex-note relic-guide">در هر خوان ۳ نقطه‌ی مخفی هست و یادگار دائمی همان خوان در دورترین نقطه قرار دارد: زیارتگاه سیمرغ (۲٫۵ ثانیه توقف: جان کامل + پر سیمرغ)، آتشکده (+۳۰٪ آسیب، +۲۲٪ سرعت و کندی دیوها تا ۱۸ ثانیه)، سنگ‌نوشته‌ی بیت (+۸۰ سکه + بیت کدکس)، صندوق گنج پنهان (همراه نگهبان)، چشمه‌ی آب حیات (۱ احیای رایگان).</p>`;
+    box.innerHTML = `<h2 class="section-title">یادگارهای شاهنامه (${fmt(totalOwned)} از ${fmt(list.length + 2)})</h2>${lmGuide}<div class="relic-grid">${cards}${campRelicCards}</div>`;
   }
 
   function orderedStages() {
@@ -1688,8 +1692,15 @@ export function createUI({
         const pipsHtml = buildPipsHtml(c);
         const pairLabel = c.evoPair?.label || 'جفت تکامل';
         const pairHtml = c.evoPair?.name ? `<span class="choice-evo-pair">${pairLabel}: ${c.evoPair.name}</span>` : '';
-        const readyHtml = c.readyEvo ? '<span class="choice-evo-ready">آماده‌ی تکامل</span>' : '';
-        el.innerHTML = `<div class="choice-head"><div class="choice-head-main"><span class="choice-kind">${kindLabel}</span>${levelPillHtml}</div><kbd class="choice-key" aria-hidden="true">کلید ${fmt(i + 1)}</kbd></div><div class="choice-title-row"><strong>${c.name}</strong>${pipsHtml}</div><span class="choice-desc">${c.desc || ''}</span>${pairHtml}${readyHtml}`;
+        const readyHtml = c.readyEvo ? '<span class="choice-evo-ready">آماده‌ی تکامل · فقط از صندوقچه پس از ۲۰۰ ثانیه</span>' : '';
+        const cardIconId = c.type === 'limit-break' ? (c.weaponId || String(c.id || '').split(':')[0]) : c.id;
+        const cardArtSrc = resolveArtSrc({ kind: 'cards', id: cardIconId });
+        const cardImgHtml = cardArtSrc
+          ? `<img class="choice-icon" src="${cardArtSrc}" alt="" width="256" height="256" decoding="async" />`
+          : '';
+        el.innerHTML = `${cardImgHtml}<div class="choice-body"><div class="choice-head"><div class="choice-head-main"><span class="choice-kind">${kindLabel}</span>${levelPillHtml}</div><kbd class="choice-key" aria-hidden="true">کلید ${fmt(i + 1)}</kbd></div><div class="choice-title-row"><strong>${c.name}</strong>${pipsHtml}</div><span class="choice-desc">${c.desc || ''}</span>${pairHtml}${readyHtml}</div>`;
+        const iconImg = el.querySelector?.('.choice-icon');
+        if (iconImg) iconImg.onerror = () => iconImg.remove?.();
         let picked = false;
         let armed = false;
         let lastPointerUp = 0;
@@ -2075,8 +2086,19 @@ export function createUI({
               ? ' evolution'
               : '';
       card.className = `chest-item${extra}`;
+      const chestIconId = item?.type === 'coin'
+        ? 'gold_bag'
+        : item?.type === 'limit-break'
+          ? (item?.weaponId || String(item?.id || '').split(':')[0])
+          : item?.id;
+      const chestArtSrc = resolveArtSrc({ kind: 'cards', id: chestIconId });
+      const chestImgHtml = chestArtSrc
+        ? `<img class="chest-item-icon" src="${chestArtSrc}" alt="" width="256" height="256" decoding="async" />`
+        : '';
       const descHtml = item?.desc ? `<span class="chest-item-desc">${item.desc}</span>` : '';
-      card.innerHTML = `<span class="chest-item-kind">${kindLabelOf(item)}</span><strong>${item?.name || ''}</strong>${descHtml}`;
+      card.innerHTML = `${chestImgHtml}<div class="chest-item-body"><span class="chest-item-kind">${kindLabelOf(item)}</span><strong>${item?.name || ''}</strong>${descHtml}</div>`;
+      const chestImg = card.querySelector?.('.chest-item-icon');
+      if (chestImg) chestImg.onerror = () => chestImg.remove?.();
       itemsBox.appendChild(card);
     };
 
@@ -2295,6 +2317,8 @@ export function createUI({
     modal.classList?.add?.('active');
     const iconEl = $('arcana-icon');
     if (iconEl) iconEl.innerHTML = scrollSvg(20);
+    const subEl = $('arcana-sub');
+    if (subEl) subEl.textContent = `یکی از ${fmt(list.length)} برگ کهن را برگزین · زمان‌های دریافت: ۰ / ۲۲۰ / ۴۲۰ ثانیه (سقف ۳ برگ)`;
 
     const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
     const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 400 : 0);
@@ -2339,7 +2363,13 @@ export function createUI({
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'choice arcana';
-        el.innerHTML = `<span class="choice-kind">${fmt(i + 1)} · برگ کهن</span><strong>${c.name || c.id}</strong><span>${c.desc || ''}</span>`;
+        const arcArtSrc = resolveArtSrc({ kind: 'cards', id: c.id });
+        const arcImgHtml = arcArtSrc
+          ? `<img class="choice-icon" src="${arcArtSrc}" alt="" width="256" height="256" decoding="async" />`
+          : '';
+        el.innerHTML = `${arcImgHtml}<div class="choice-body"><span class="choice-kind">${fmt(i + 1)} · برگ کهن</span><strong>${c.name || c.id}</strong><span class="choice-desc">${c.desc || ''}</span></div>`;
+        const arcImg = el.querySelector?.('.choice-icon');
+        if (arcImg) arcImg.onerror = () => arcImg.remove?.();
         let picked = false;
         let armed = false;
         let lastPointerUp = 0;
@@ -2546,6 +2576,10 @@ export function createUI({
     hideBossBanner();
     hideBossHud();
     nav ? nav.go('result') : show('result');
+    const isBrowser = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
+    const graceMs = Number.isFinite(opts?.graceMs) ? Math.max(0, opts.graceMs) : (isBrowser ? 500 : 0);
+    resultGraceUntil = graceMs > 0 ? Date.now() + graceMs : 0;
+    resultRepeatHandler = typeof opts.campaign?.onRepeatKhan === 'function' ? opts.campaign.onRepeatKhan : null;
     const isDaily = !!opts.daily;
     const attacker = opts.lastAttacker || world.lastAttacker || '';
     const titleText = isDaily ? (world.won ? 'چالش روزانه: پیروزی!' : 'چالش روزانه') : world.won ? 'پیروزی!' : `${heroName()} از پا درآمد`;
@@ -2607,6 +2641,7 @@ export function createUI({
         dblBtn.disabled = false;
         dblBtn.textContent = 'دوبرابر کردن سکه (تبلیغ اختیاری)';
         dblBtn.onclick = async () => {
+          if (inResultGrace()) return;
           dblBtn.disabled = true;
           const added = await opts.onDoubleCoins();
           if (added > 0) {
@@ -2623,10 +2658,15 @@ export function createUI({
       }
     }
     const nextKhanBtn = $('btn-next-khan');
+    const againBtn = $('btn-again');
+    const hasNextKhan = Boolean(opts.campaign?.hasNextKhan && typeof opts.campaign.onNextKhan === 'function');
     if (nextKhanBtn) {
-      if (opts.campaign?.hasNextKhan && typeof opts.campaign.onNextKhan === 'function') {
+      if (hasNextKhan) {
         nextKhanBtn.hidden = false;
+        nextKhanBtn.classList?.add?.('primary');
+        nextKhanBtn.classList?.remove?.('secondary');
         nextKhanBtn.onclick = () => {
+          if (inResultGrace()) return;
           lastMode = 'campaign';
           opts.campaign.onNextKhan();
         };
@@ -2635,11 +2675,25 @@ export function createUI({
         nextKhanBtn.onclick = null;
       }
     }
+    if (againBtn) {
+      if (hasNextKhan) {
+        againBtn.classList?.remove?.('primary');
+        againBtn.classList?.add?.('secondary');
+        againBtn.textContent = 'تکرار همین خوان';
+      } else {
+        againBtn.classList?.add?.('primary');
+        againBtn.classList?.remove?.('secondary');
+        againBtn.textContent = 'دوباره';
+      }
+    }
     const backDastanBtn = $('btn-back-dastan');
     if (backDastanBtn) {
       if (opts.campaign && typeof opts.campaign.onBackDastan === 'function') {
         backDastanBtn.hidden = false;
-        backDastanBtn.onclick = () => opts.campaign.onBackDastan();
+        backDastanBtn.onclick = () => {
+          if (inResultGrace()) return;
+          opts.campaign.onBackDastan();
+        };
       } else {
         backDastanBtn.hidden = true;
         backDastanBtn.onclick = null;
@@ -2735,15 +2789,27 @@ export function createUI({
       onPlay?.(mode);
     };
     onTap($('btn-play'), () => startFromMenu('normal'));
-    onTap($('btn-again'), () => startFromMenu(lastMode));
+    onTap($('btn-again'), () => {
+      if (inResultGrace()) return;
+      if (typeof resultRepeatHandler === 'function') {
+        lastMode = 'campaign';
+        resultRepeatHandler();
+        return;
+      }
+      startFromMenu(lastMode);
+    });
     const daily = $('btn-daily');
     if (daily) {
       onTap(daily, () => startFromMenu('daily'));
     }
-    onTap($('btn-home'), () => goHome());
+    onTap($('btn-home'), () => {
+      if (nav?.current?.() === 'result' && inResultGrace()) return;
+      goHome();
+    });
     const shareBtn = $('btn-share');
     if (shareBtn) {
       onTap(shareBtn, async () => {
+        if (inResultGrace()) return;
         const url = lastChallengeUrl || (typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : '');
         const status = $('res-share-status');
         if (!url) return;

@@ -158,6 +158,8 @@ export function moveHero(world, dt, data, input) {
     if (h.slowTimer <= 0) h.slowMult = 1;
   }
   if (h.kinTimer > 0) h.kinTimer = Math.max(0, h.kinTimer - dt);
+  if (h.drumBuffTimer > 0) h.drumBuffTimer = Math.max(0, h.drumBuffTimer - dt);
+  if (h.shieldCounterTimer > 0) h.shieldCounterTimer = Math.max(0, h.shieldCounterTimer - dt);
   if (h.rooyinBody) {
     if (h.rooyinBody.active) {
       h.rooyinBody.timer -= dt;
@@ -488,11 +490,26 @@ export function hurtHero(world, amount, data, srcX, srcY, attackerName = null) {
   // Passive shield (Gordafarid): blows landing on the front 180° deal 50%.
   // attackerDir = travel direction of the incoming hit (source -> hero); it points
   // against the hero's facing when the source sits in front of her.
-  if (h.shieldFront && Number.isFinite(srcX) && Number.isFinite(srcY)) {
+  if ((h.shieldFront || h.shieldCounterTimer > 0) && Number.isFinite(srcX) && Number.isFinite(srcY)) {
     const ax = h.x - srcX;
     const ay = h.y - srcY;
     const len = Math.hypot(ax, ay) || 1;
-    if ((ax / len) * h.moveX + (ay / len) * h.moveY < 0) dmg *= 1 - Math.min(0.8, h.shieldFront);
+    const fx = h.moveX || 1;
+    const fy = h.moveY || 0;
+    if ((ax / len) * fx + (ay / len) * fy < 0) {
+      const red = Math.max(h.shieldFront || 0, h.shieldCounterTimer > 0 ? 0.5 : 0);
+      dmg *= 1 - Math.min(0.8, red);
+      if (h.shieldCounterTimer > 0) {
+        h.shieldCounterTimer = 0;
+        for (const e of world.enemies) {
+          if (e.dead) continue;
+          if ((e.x - srcX) ** 2 + (e.y - srcY) ** 2 <= 42 * 42) {
+            damageEnemy(world, e, Math.max(12, amount * 1.4), data, h.x, h.y, 175, { weight: 1.2 });
+          }
+        }
+        emit(world, 'shieldHit', { x: h.x, y: h.y });
+      }
+    }
   }
   // Whirling shield: every incoming blow is halved for the duration (not removed).
   if (h.whirl?.active) dmg *= h.whirl.mult;

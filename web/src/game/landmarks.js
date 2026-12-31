@@ -25,12 +25,12 @@ export const WORLD_RELIC_IDS = Object.freeze([
 ]);
 
 export const LANDMARK_META = Object.freeze({
-  shrine: Object.freeze({ name: 'زیارتگاه سیمرغ', color: '#38bdf8', icon: 'feather', radius: 4.2 }),
-  stele: Object.freeze({ name: 'سنگ‌نوشته‌ی بیت', color: '#e2d5bf', icon: 'tablet', radius: 4.0 }),
-  chest: Object.freeze({ name: 'صندوق گنج پنهان', color: '#f5c15d', icon: 'chest', radius: 4.4 }),
-  spring: Object.freeze({ name: 'چشمه‌ی آب حیات', color: '#22d3ee', icon: 'drop', radius: 4.2 }),
-  fire_temple: Object.freeze({ name: 'آتشکده', color: '#fb923c', icon: 'flame', radius: 4.4 }),
-  relic: Object.freeze({ name: 'یادگار کهن', color: '#facc15', icon: 'star', radius: 5.0 }),
+  shrine: Object.freeze({ name: 'زیارتگاه سیمرغ', hint: '۲٫۵ ثانیه درون دایره بمان: جان کامل + پر سیمرغ', color: '#38bdf8', icon: 'feather', radius: 4.2 }),
+  stele: Object.freeze({ name: 'سنگ‌نوشته‌ی بیت', hint: 'بیت شاهنامه در کدکس + ۸۰ سکه', color: '#e2d5bf', icon: 'tablet', radius: 4.0 }),
+  chest: Object.freeze({ name: 'صندوق گنج پنهان', hint: 'با نزدیک‌شدن نگهبان می‌آید؛ صندوق ۳ یا ۵ آیتمه', color: '#f5c15d', icon: 'chest', radius: 4.4 }),
+  spring: Object.freeze({ name: 'چشمه‌ی آب حیات', hint: '۱ احیای رایگان برای همین دست', color: '#22d3ee', icon: 'drop', radius: 4.2 }),
+  fire_temple: Object.freeze({ name: 'آتشکده', hint: 'درون دایره: +۳۰٪ آسیب، +۲۲٪ سرعت و کندشدن دیوها (سقف ۱۸ ثانیه)', color: '#fb923c', icon: 'flame', radius: 4.4 }),
+  relic: Object.freeze({ name: 'یادگار کهن', hint: 'یادگار دائمی در دورترین نقطه‌ی این خوان', color: '#facc15', icon: 'star', radius: 5.0 }),
 });
 
 /** Check whether a permanent world relic is owned (works on either `save` or `world`). */
@@ -164,7 +164,7 @@ export function updateLandmarks(world, dt, data, save = null) {
         radius: meta.radius,
       });
       world.floaters?.push?.({ x: lm.x, y: lm.y - 26, text: `کشف: ${lm.name}`, t: 0, color: meta.color });
-      emit(world, 'landmarkDiscovered', { id: lm.id, type: lm.type, name: lm.name, x: lm.x, y: lm.y });
+      emit(world, 'landmarkDiscovered', { id: lm.id, lmType: lm.type, name: lm.name, hint: meta.hint || '', x: lm.x, y: lm.y });
     }
 
     if (lm.used) continue;

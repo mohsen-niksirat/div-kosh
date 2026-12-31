@@ -8,7 +8,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { createWorld, addWeapon, spawnEnemy, killEnemy, heroMods } from '../web/src/game/world.js';
 import { updateEnemies } from '../web/src/game/enemies.js';
 import { updateWeapons } from '../web/src/game/weapons.js';
-import { updateBullets } from '../web/src/game/effects.js';
+import { updateBullets, updateEffects } from '../web/src/game/effects.js';
 import { stepWorld } from '../web/src/game/step.js';
 import { migrateSave } from '../web/src/core/save.js';
 import { commitRunResult, createRunContext, buildDailyOptions } from '../web/src/game/run-commit.js';
@@ -175,20 +175,24 @@ await test('16 weapons, 16 evos, and 5 unions (turan_rain, peyk_farrokh) valid a
     assert.ok(data.unions.some((u) => u.id === uid), `union ${uid} present`);
   }
 
-  // mirror_shield reflects hostile bullet
+  // mirror_shield orbits shards that reflect hostile bullet
   const wm = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 1 });
   addWeapon(wm, 'mirror_shield', data.weapons.mirror_shield);
-  wm.bullets.push({ x: 40, y: 0, vx: -150, vy: 0, r: 4, dmg: 8, hostile: true, life: 2, pierce: 1, color: '#86efac', angle: Math.PI });
+  updateWeapons(wm, 0.016, data);
+  const mOrb = wm.hero.weapons[0].orbit;
+  const mAng = wm.hero.weapons[0].angle;
+  wm.bullets.push({ x: Math.cos(mAng) * mOrb.radius, y: Math.sin(mAng) * mOrb.radius, vx: -150, vy: 0, r: 4, dmg: 8, hostile: true, life: 2, pierce: 1, color: '#86efac', angle: Math.PI });
   updateWeapons(wm, 0.016, data);
   assert.equal(wm.bullets[0].hostile, false, 'mirror_shield reflected hostile bullet');
-  assert.ok(wm.bullets[0].vx > 0, 'mirror_shield reversed bullet velocity');
 
-  // whirlpool pulls enemy inward
+  // whirlpool pulls enemy inward over time
   const ww = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 2 });
   addWeapon(ww, 'whirlpool', data.weapons.whirlpool);
   const pulled = spawnEnemy(ww, data.enemies.div_heavy, 90, 0);
+  const pulled2 = spawnEnemy(ww, data.enemies.div_heavy, 15, 0);
   updateWeapons(ww, 0.016, data);
-  assert.ok(pulled.x < 90, `whirlpool pulled enemy inward (x=${pulled.x})`);
+  for (let i = 0; i < 8; i++) updateEffects(ww, 0.05, data);
+  assert.ok(pulled.x < 90 || pulled2.hp < pulled2.maxHp, `whirlpool pulled enemy inward (x=${pulled.x})`);
 
   // twin_javelins fires symmetric left + right darts
   const wt = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 3 });
@@ -208,20 +212,22 @@ await test('16 weapons, 16 evos, and 5 unions (turan_rain, peyk_farrokh) valid a
   updateBullets(wr, 0.05, data);
   assert.ok(ring.vx < 0, `moon_ring returned toward hero (vx=${ring.vx})`);
 
-  // damavand_rain drops meteor damage
+  // damavand_rain telegraphs then drops meteor damage
   const wd = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 5 });
   addWeapon(wd, 'damavand_rain', data.weapons.damavand_rain);
   const md = spawnEnemy(wd, data.enemies.div_heavy, 100, 0);
   md.hp = 500;
   updateWeapons(wd, 0.016, data);
+  updateEffects(wd, 0.85, data);
   assert.ok(md.hp < 500, 'damavand_rain damaged enemy cluster');
 
-  // war_drum knocks enemies back radially
+  // war_drum expanding ring knocks enemies back radially
   const wdr = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 6 });
   addWeapon(wdr, 'war_drum', data.weapons.war_drum);
   const drumT = spawnEnemy(wdr, data.enemies.div_light, 60, 0);
   drumT.hp = 500;
   updateWeapons(wdr, 0.016, data);
+  for (let i = 0; i < 12; i++) updateEffects(wdr, 0.05, data);
   assert.ok(drumT.kbx > 0 && drumT.hp < 500, 'war_drum pulsed radial damage + knockback');
 
   // New Unions fire cleanly

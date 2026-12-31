@@ -272,6 +272,7 @@ export function createPostFX(overlayCanvas) {
   let supported = false;
   let enabled = true;
   let contextLost = false;
+  let hasRendered = false;
   let width = 1;
   let height = 1;
   let lastRenderTime = 0;
@@ -314,20 +315,22 @@ export function createPostFX(overlayCanvas) {
   }
 
   supported = initResources();
+  overlayCanvas.hidden = true;
   if (!supported) {
-    overlayCanvas.hidden = true;
     return noop;
   }
 
   const onLost = (e) => {
     e.preventDefault?.();
     contextLost = true;
+    hasRendered = false;
     overlayCanvas.hidden = true;
   };
   const onRestored = () => {
     contextLost = false;
+    hasRendered = false;
     supported = initResources();
-    overlayCanvas.hidden = !(supported && enabled);
+    overlayCanvas.hidden = true;
   };
   overlayCanvas.addEventListener?.('webglcontextlost', onLost, false);
   overlayCanvas.addEventListener?.('webglcontextrestored', onRestored, false);
@@ -357,11 +360,13 @@ export function createPostFX(overlayCanvas) {
 
   function setEnabled(on) {
     enabled = Boolean(on);
-    overlayCanvas.hidden = !(supported && enabled && !contextLost);
+    if (!enabled) hasRendered = false;
+    overlayCanvas.hidden = !(supported && enabled && !contextLost && hasRendered);
   }
 
   function render(sourceCanvas, state = {}) {
     if (!supported || !enabled || contextLost || !sourceCanvas) {
+      hasRendered = false;
       overlayCanvas.hidden = true;
       return false;
     }
@@ -380,6 +385,13 @@ export function createPostFX(overlayCanvas) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+      const glErr = typeof gl.getError === 'function' ? gl.getError() : 0;
+      if (glErr !== 0) {
+        supported = false;
+        hasRendered = false;
+        overlayCanvas.hidden = true;
+        return false;
+      }
 
       gl.uniform2f(uniforms.uResolution, width, height);
       gl.uniform1f(uniforms.uTime, t);
@@ -396,10 +408,12 @@ export function createPostFX(overlayCanvas) {
       else gl.uniform4f(uniforms.uWave1, 0.5, 0.5, 0, 0);
 
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      hasRendered = true;
       overlayCanvas.hidden = false;
       return true;
     } catch {
       supported = false;
+      hasRendered = false;
       overlayCanvas.hidden = true;
       return false;
     }
@@ -414,6 +428,7 @@ export function createPostFX(overlayCanvas) {
       if (program) gl.deleteProgram(program);
     }
     supported = false;
+    hasRendered = false;
     overlayCanvas.hidden = true;
   }
 

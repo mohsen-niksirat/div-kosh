@@ -26,21 +26,93 @@ export const STAGE_ART_IDS = Object.freeze([
 ]);
 
 export const BOSS_ART_IDS = Object.freeze([
-  'div_sepid',
   'akvan',
+  'arnavaz_guard',
+  'arzhang_div',
+  'avalanche_maker',
+  'desert_dragon',
+  'div_sepid',
+  'div_sepid_reborn',
+  'ifrit_mirage',
+  'kolah_khod',
   'zahhak',
+]);
+
+export const COMPANION_ART_IDS = Object.freeze([
+  'fereydun',
+  'rakhsh',
+]);
+
+export const CARD_ART_IDS = Object.freeze([
+  'angha_atashin',
+  'atash_kaveh',
+  'atash_siavash',
+  'atashfeshan_sepand',
+  'atashkadeh_javid',
+  'ayeneh_eskandar',
+  'band_simorgh',
+  'bow',
+  'chah_bijan',
+  'cooldown',
+  'dagger',
+  'damage',
+  'damavand_rain',
+  'derafsh_atashin',
+  'dezh_rooyin',
+  'dopeykan_tahamtan',
+  'farr_simorgh',
+  'firebrand',
+  'ganj_afrasiab',
+  'gold_bag',
+  'gorz_gawsar',
+  'gorz_sam',
+  'heal_flask',
+  'helal_jamshid',
+  'kaman_arash',
+  'kamand',
+  'kamand_ezhdahaband',
+  'kaveh_axe',
+  'kherad_bozorgmehr',
+  'kin_iraj',
+  'koos_shahi',
+  'lanceshield',
+  'mace',
+  'magnet',
+  'max_hp',
+  'mehr_div_sepid',
+  'mirror_shield',
+  'moon_ring',
+  'neyzeh_tahamtan',
+  'pand_zal',
+  'peyk_arash',
+  'peyk_farrokh',
+  'separ_rooyintan',
+  'simorgh',
+  'spear',
+  'speed',
+  'tigh_tizpar',
+  'tir_arash_kamangir',
+  'tondbad_shomal',
+  'turan_rain',
+  'twin_javelins',
+  'war_drum',
+  'whirlpool',
+  'wind_whip',
 ]);
 
 export const ART_LIMITS = Object.freeze({
   portraitMaxBytes: 120 * 1024,
   backgroundMaxBytes: 250 * 1024,
-  totalMaxBytes: 4 * 1024 * 1024,
+  cardMaxBytes: 60 * 1024,
+  totalMaxBytes: 6 * 1024 * 1024,
 });
 
 const ALLOW = Object.freeze({
   heroes: new Set(HERO_ART_IDS),
   stages: new Set(STAGE_ART_IDS),
   bosses: new Set(BOSS_ART_IDS),
+  companions: new Set(COMPANION_ART_IDS),
+  cards: new Set(CARD_ART_IDS),
 });
 
 /** Canonical relative WebP path for an art asset, or null if not in the manifest. */

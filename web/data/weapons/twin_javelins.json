@@ -1,15 +1,40 @@
 {
   "id": "twin_javelins",
   "name": "زوبین دوقلو",
-  "summary": "پرتاب متقارن دو زوبین نافذ چپ و راست",
+  "summary": "زوبین‌های متقارن که بین دشمنان کمانه می‌کنند",
   "kind": "twin-darts",
   "maxLevel": 5,
   "cooldown": 0.9,
   "levels": [
-    { "damage": 22, "speed": 430, "pierce": 2, "count": 1 },
-    { "damage": 29, "speed": 450, "pierce": 3, "count": 1 },
-    { "damage": 37, "speed": 470, "pierce": 3, "count": 2 },
-    { "damage": 46, "speed": 490, "pierce": 4, "count": 2 },
-    { "damage": 58, "speed": 510, "pierce": 5, "count": 2 }
+    {
+      "damage": 22,
+      "speed": 430,
+      "pierce": 2,
+      "count": 1
+    },
+    {
+      "damage": 29,
+      "speed": 450,
+      "pierce": 3,
+      "count": 1
+    },
+    {
+      "damage": 37,
+      "speed": 470,
+      "pierce": 3,
+      "count": 2
+    },
+    {
+      "damage": 46,
+      "speed": 490,
+      "pierce": 4,
+      "count": 2
+    },
+    {
+      "damage": 58,
+      "speed": 510,
+      "pierce": 5,
+      "count": 2
+    }
   ]
 }

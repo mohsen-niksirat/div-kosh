@@ -17,6 +17,7 @@ const CODEX_CSS = `
 .codex-count{margin-inline-start:auto;font-size:12px;font-weight:600;color:var(--muted,#b8ad9b);white-space:nowrap}
 .codex-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:10px;border-top:1px solid rgba(49,41,61,.7)}
 .codex-subhead{font-size:12.5px;font-weight:700;color:var(--accent-2,#f5c15d);margin:10px 0 0;text-align:start}
+.codex-note{font-size:11.5px;color:var(--muted,#b8ad9b);line-height:1.5;margin:0;text-align:start}
 .codex-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .codex-card{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border-radius:10px;border:1px solid var(--line,#31293d);background:rgba(13,11,16,.55);text-align:start;min-width:0}
 .codex-card strong{font-size:13.5px;color:var(--text,#efe6d5);line-height:1.3}
@@ -374,12 +375,25 @@ export function renderCodex(save, mountEl, data = null) {
     })
     .join('');
 
+  const arcanaList = Array.isArray(data?.arcana) ? data.arcana.filter((a) => a && a.id) : [];
+  const campCleared = new Set(Object.keys(save?.campaign?.completed || {}).filter((k) => save.campaign.completed[k]));
+  const storyTitleOf = (sid) => campStories.find((s) => s.id === sid)?.title || sid;
+  const arcanaCards = arcanaList
+    .map((a) => {
+      const req = a.unlockCampaign || '';
+      const locked = Boolean(req && !campCleared.has(req));
+      const lockNote = req ? ` · بازگشایی: پایان ${escapeHtml(storyTitleOf(req))}` : '';
+      return `<div class="codex-card ${locked ? 'is-hidden' : 'is-found'}"><strong>${escapeHtml(a.name || a.id)}</strong><span>${escapeHtml(a.desc || '')}${lockNote ? `<br>${lockNote}` : ''}</span></div>`;
+    })
+    .join('');
+
   mountEl.innerHTML = `<details class="codex-details" open>
     <summary class="codex-summary">${bookSvg(16)}<span>کتابچه‌ی سلاح‌ها و تکامل‌ها</span><span class="codex-count">کشف‌شده: ${fa(foundCount)} از ${fa(totalCount)}</span></summary>
     <div class="codex-body">
       ${weapons.length ? `<h4 class="codex-subhead">سلاح‌ها</h4><div class="codex-grid">${weaponCards}</div>` : ''}
-      ${evos.length ? `<h4 class="codex-subhead">تکامل‌های افسانه‌ای${hasMohre ? ' (مهره‌ی رستم فعال)' : ''}</h4><div class="codex-grid">${evoCards}</div>` : ''}
-      ${unions.length ? `<h4 class="codex-subhead">ترکیب‌های دو سلاحی (Union)</h4><div class="codex-grid">${unionCards}</div>` : ''}
+      ${evos.length ? `<h4 class="codex-subhead">تکامل‌های افسانه‌ای${hasMohre ? ' (مهره‌ی رستم فعال)' : ''}</h4><p class="codex-note">سلاح سطح ۵ + پسیو جفت؛ فقط از صندوقچه‌های پس از ثانیه‌ی ۲۰۰.</p><div class="codex-grid">${evoCards}</div>` : ''}
+      ${unions.length ? `<h4 class="codex-subhead">ترکیب‌های دو سلاحی (Union)</h4><p class="codex-note">هر دو سلاح هم‌جفت در سطح ۵ ادغام و حذف می‌شوند و در یک اسلات یکی می‌شوند.</p><div class="codex-grid">${unionCards}</div>` : ''}
+      ${arcanaList.length ? `<h4 class="codex-subhead">آرکانا (متون شاهنامه)</h4><p class="codex-note">در ثانیه‌های ۰، ۲۲۰ و ۴۲۰ ارائه می‌شود (سقف ۳ برگ فعال).</p><div class="codex-grid">${arcanaCards}</div>` : ''}
       ${versesTotal > 0 ? `<h4 class="codex-subhead">بیت‌های یافته‌شده (${fa(versesFound)} از ${fa(versesTotal)})</h4><div class="codex-grid">${verseCardsHtml}</div>` : ''}
       ${campVersesTotal > 0 ? `<h4 class="codex-subhead">بیت‌های داستان‌ها (${fa(campVersesFound)} از ${fa(campVersesTotal)})</h4><div class="codex-grid">${campVerseCardsHtml}</div>` : ''}
     </div>

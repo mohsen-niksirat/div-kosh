@@ -152,6 +152,12 @@ button:disabled { cursor: not-allowed; }
   align-items: center;
   text-align: center;
 }
+@media (max-height: 700px) {
+  .result-col { gap: 8px; padding-block: 12px; }
+  .result-col .btn.big { padding: 10px 14px; font-size: 14.5px; min-height: 44px; }
+  .result-col .stats { gap: 6px; }
+  .result-col .stats > div { padding: 7px 6px; }
+}
 
 /* hide placeholder content and tabs while initial data fetch or fatal error runs */
 #screen-home.is-loading .home-topbar,
@@ -1272,16 +1278,42 @@ button:disabled { cursor: not-allowed; }
   background: var(--panel);
   border: 1.5px solid var(--line-gold);
   border-radius: 12px;
-  padding: 12px 14px;
-  min-height: 64px;
+  padding: 10px 12px;
+  min-height: 68px;
   color: var(--text);
   cursor: pointer;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
   transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
   animation: choiceEnter 0.22s ease-out both;
 }
+.choice-icon {
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 193, 93, 0.45);
+  background: rgba(13, 11, 16, 0.72);
+  object-fit: cover;
+}
+.choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.choices.is-four .choice-icon {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+}
+.guide-details { margin-top: 8px; }
+.guide-body { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.55; text-align: start; }
+.guide-body b { color: var(--accent-2); }
+.relic-guide { margin: -4px 0 10px; }
 .choice:nth-child(2) { animation-delay: 0.05s; }
 .choice:nth-child(3) { animation-delay: 0.1s; }
 .choice:nth-child(4) { animation-delay: 0.15s; }
@@ -1511,14 +1543,31 @@ button:disabled { cursor: not-allowed; }
 }
 .chest-item {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
   padding: 10px 12px;
   border-radius: 11px;
   border: 1px solid var(--line-gold);
   background: var(--panel);
   text-align: start;
   animation: chestItemIn 0.24s ease-out both;
+}
+.chest-item-icon {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 9px;
+  border: 1px solid rgba(245, 193, 93, 0.45);
+  background: rgba(13, 11, 16, 0.72);
+  object-fit: cover;
+}
+.chest-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .chest-item.evolution {
   border-color: var(--accent-2);

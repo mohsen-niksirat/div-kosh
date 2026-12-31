@@ -1,15 +1,35 @@
 {
   "id": "whirlpool",
   "name": "گرداب دیوبند",
-  "summary": "مکش دشمنان نزدیک به مرکز گرداب",
+  "summary": "گرداب ماندگار روی انبوه‌ترین جمع با کشش پیوسته",
   "kind": "vortex-pool",
   "maxLevel": 5,
   "cooldown": 1.3,
   "levels": [
-    { "damage": 14, "radius": 110, "pull": 22 },
-    { "damage": 20, "radius": 122, "pull": 27 },
-    { "damage": 27, "radius": 134, "pull": 32 },
-    { "damage": 36, "radius": 148, "pull": 38 },
-    { "damage": 48, "radius": 162, "pull": 44 }
+    {
+      "damage": 14,
+      "radius": 110,
+      "pull": 22
+    },
+    {
+      "damage": 20,
+      "radius": 122,
+      "pull": 27
+    },
+    {
+      "damage": 27,
+      "radius": 134,
+      "pull": 32
+    },
+    {
+      "damage": 36,
+      "radius": 148,
+      "pull": 38
+    },
+    {
+      "damage": 48,
+      "radius": 162,
+      "pull": 44
+    }
   ]
 }

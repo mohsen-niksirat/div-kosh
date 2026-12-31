@@ -207,6 +207,16 @@ async function main(data) {
   let seenSwings = new WeakSet();
   let seenArrows = new WeakSet();
   let chargingBosses = new WeakSet();
+  let consecutiveLoopErrors = 0;
+
+  const logCtx = () => {
+    const st = activeRun?.world?.stage?.id || stageId || 'unknown';
+    const kh = activeRun?.world?.campaign?.khanId || '';
+    return kh ? `${st}/${kh}` : st;
+  };
+  window.addEventListener('error', (ev) => {
+    console.error('[divkosh] window error', logCtx(), ev?.message || ev);
+  });
 
   function syncPostfxSize() {
     const cw = canvas.clientWidth || window.innerWidth || 1;
@@ -770,7 +780,7 @@ async function main(data) {
     nav.go('game');
     renderer.resize();
     syncPostfxSize();
-    if (postfxCanvas) postfxCanvas.hidden = !postfx.active;
+    if (postfxCanvas) postfxCanvas.hidden = true;
     // Load only the current stage's backdrop lazily (never blocks run start).
     applyStageBackdrop(run, selectedStage?.id || '');
     // Render one clean static frame beneath any pre-run Shahnameh verse card.
@@ -784,7 +794,16 @@ async function main(data) {
       music.setDucked(false);
       pointer.reset?.();
       keys.clear();
+      consecutiveLoopErrors = 0;
       run.loop = startLoop({
+      onError(err, phase) {
+        consecutiveLoopErrors++;
+        console.error('[divkosh] loop error', phase, logCtx(), err);
+        if (consecutiveLoopErrors >= 3 && postfx.active) {
+          postfx.setEnabled(false);
+          if (postfxCanvas) postfxCanvas.hidden = true;
+        }
+      },
       update(dt) {
         if (activeRun !== run || run.abandoned || run.ended || !run.world || run.world.over) return;
         run.world.viewDiag = Math.hypot(canvas.clientWidth || 360, canvas.clientHeight || 640);
@@ -1040,7 +1059,7 @@ async function main(data) {
           } else if (ev.type === 'propBreak') {
             if (audioOn) sfx.propBreak?.(ev.sfx || 'clay');
           } else if (ev.type === 'hazardWarning') {
-            ui.showBossWarning?.(`هشدار: ${ev.name}`, true);
+            ui.showBossWarning?.(ev.hint || `هشدار: ${ev.name}`, true);
             if (audioOn) sfx.hazardWarn?.();
           } else if (ev.type === 'hazardStart') {
             ui.showBossWarning?.(ev.name, true);
@@ -1049,7 +1068,7 @@ async function main(data) {
           } else if (ev.type === 'affixKill') {
             if (audioOn) sfx.milestone?.();
           } else if (ev.type === 'landmarkDiscovered') {
-            ui.showMilestone?.(`کشف: ${ev.name}`);
+            ui.showMilestone?.(ev.hint ? `${ev.name}: ${ev.hint}` : `کشف: ${ev.name}`);
             if (audioOn) sfx.milestone?.();
           } else if (ev.type === 'shrineComplete') {
             ui.showMilestone?.('زیارتگاه سیمرغ: جان کامل + پر سیمرغ!');
@@ -1151,6 +1170,7 @@ async function main(data) {
         } else if (postfxCanvas) {
           postfxCanvas.hidden = true;
         }
+        consecutiveLoopErrors = 0;
         ui.renderHud(run.world);
       },
     });
@@ -1346,6 +1366,7 @@ async function main(data) {
               onNextKhan: hasNextKhan
                 ? () => startRun('campaign', { storyId: cp.storyId, khanIndex: nextIdx, freeHeroId: lastCampaignReq?.freeHeroId || null })
                 : null,
+              onRepeatKhan: () => startRun('campaign', { storyId: cp.storyId, khanIndex: cp.khanIndex, freeHeroId: lastCampaignReq?.freeHeroId || null }),
               onBackDastan: () => {
                 ui.setTab?.('dastan');
                 nav.home();

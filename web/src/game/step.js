@@ -110,7 +110,7 @@ export function stepWorld(world, dt, data, input) {
   updateFirePools(world, dt, data);
   updateEnemyFirePools(world, dt, data);
   updatePickups(world, dt, data);
-  updateEffects(world, dt);
+  updateEffects(world, dt, data);
   wrapFarEntities(world, world.viewDiag || 735, world.rng || Math.random);
 
   world.shake = Math.max(0, world.shake - dt * 2.2);
@@ -415,7 +415,7 @@ export function rollChoices(world, data, rng = world.rng || Math.random) {
       type: 'union',
       id: u.id,
       name: u.name,
-      desc: u.desc,
+      desc: `${u.desc} (هر دو سلاح سطح ۵ حذف و در یک اسلات ادغام می‌شوند)`,
       sources: u.sources,
       levelText: 'ترکیب افسانه‌ای',
       weight: 120,

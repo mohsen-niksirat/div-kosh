@@ -161,8 +161,10 @@ await test('firebrand emits flame ring + pool and atashkadeh_javid boosts dmg, r
   const e = spawnEnemy(w, data.enemies.div_heavy, 50, 0);
   e.speed = 0;
   e.hp = 500;
+  const hpBeforeBase = e.hp;
   updateWeapons(w, 0.016, data);
-  assert.ok(e.hp < 500, 'firebrand damaged nearby enemy');
+  const baseTickDmg = hpBeforeBase - e.hp;
+  assert.ok(baseTickDmg > 0, 'firebrand damaged nearby enemy');
   assert.ok(w.firePools.length >= 1, 'firebrand spawned ember pool');
 
   // Evolve firebrand Lv5 + damage -> atashkadeh_javid
@@ -176,13 +178,13 @@ await test('firebrand emits flame ring + pool and atashkadeh_javid boosts dmg, r
   assert.equal(fb.evolvedName, 'آتشکده‌ی جاوید');
 
   w.swings.length = 0;
-  fb.timer = 0;
+  fb.auraTick = 0;
   const hpBeforeEvo = e.hp;
   updateWeapons(w, 0.016, data);
   assert.equal(w.swings.length, 2, 'evolved firebrand spawns twin ring pulse');
   assert.equal(w.swings[0].evolved, true, 'ring tagged evolved');
   assert.ok(w.swings[0].range > data.weapons.firebrand.levels[4].radius * 1.2, 'range boosted +30%');
-  assert.ok(hpBeforeEvo - e.hp > data.weapons.firebrand.levels[4].damage * 1.35, 'damage boosted x1.45');
+  assert.ok(hpBeforeEvo - e.hp > data.weapons.firebrand.levels[4].damage * 0.45 * 1.35, 'damage boosted x1.45');
 });
 
 // 4. Challenge URL accepts siavash

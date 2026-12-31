@@ -9,7 +9,7 @@ import { createWorld, addWeapon, spawnEnemy, killEnemy } from '../web/src/game/w
 import { moveHero } from '../web/src/game/hero.js';
 import { updateEnemies } from '../web/src/game/enemies.js';
 import { updateWeapons } from '../web/src/game/weapons.js';
-import { updateBullets } from '../web/src/game/effects.js';
+import { updateBullets, updateEffects } from '../web/src/game/effects.js';
 import { rollChoices, applyChoice } from '../web/src/game/step.js';
 import { migrateSave } from '../web/src/core/save.js';
 import { drawDemon } from '../web/src/render/demons.js';
@@ -148,21 +148,23 @@ await test('kamand, kaveh_axe, and wind_whip fire with distinct mechanics', () =
   const data = loadData();
   assert.ok(data.weapons.kamand && data.weapons.kaveh_axe && data.weapons.wind_whip, '3 weapons required');
 
-  // kaveh_axe ignores div_shield frontal reduction
+  // kaveh_axe lobs parabolically and ignores div_shield frontal reduction on landing
   const wAxe = createWorld({ hero: data.heroes.kaveh, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 11 });
   addWeapon(wAxe, 'kaveh_axe', data.weapons.kaveh_axe);
   const shielded = spawnEnemy(wAxe, data.enemies.div_shield, 55, 0);
   shielded.hp = 500;
   updateWeapons(wAxe, 0.016, data);
+  for (let i = 0; i < 20; i++) updateBullets(wAxe, 0.05, data);
   const axeDmg = 500 - shielded.hp;
   assert.ok(Math.abs(axeDmg - data.weapons.kaveh_axe.levels[0].damage) < 1, `kaveh_axe ignored frontal armor (dealt ${axeDmg})`);
 
-  // kamand pulls & stuns
+  // kamand hooks, pulls & stuns
   const wKam = createWorld({ hero: data.heroes.rostam, waves: data.waves, upgrades: data.upgrades, meta: {}, weapons: data.weapons, seed: 12 });
   addWeapon(wKam, 'kamand', data.weapons.kamand);
   const target = spawnEnemy(wKam, data.enemies.div_heavy, 120, 0);
   target.hp = 500;
   updateWeapons(wKam, 0.016, data);
+  for (let i = 0; i < 6; i++) updateEffects(wKam, 0.05, data);
   assert.ok(target.stun > 0 && target.x < 120, `kamand pulled and stunned target (x=${target.x}, stun=${target.stun})`);
 
   // wind_whip hits front AND back at Lv 2+

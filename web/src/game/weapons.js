@@ -24,7 +24,7 @@ const FIRE = {
   'projectile-aimed': fireAimed,
   orbit: fireOrbit,
   'spear-thrust': fireSpearThrust,
-  'lance-shield': fireSpearThrust,
+  'lance-shield': fireShieldCounter,
   'fire-ring': fireRing,
   'lasso-arc': fireLassoArc,
   'axe-lob': fireAxeLob,
@@ -39,6 +39,27 @@ const FIRE = {
   'union-iron-citadel': fireIronCitadel,
   'union-turan-rain': fireTuranRain,
 };
+
+function findDensestCluster(world, radius = 110) {
+  const living = world.enemies.filter((e) => !e.dead);
+  if (!living.length) return null;
+  let best = living[0];
+  let bestCount = -1;
+  const r2 = radius * radius;
+  const step = living.length > 48 ? 2 : 1;
+  for (let i = 0; i < living.length; i += step) {
+    const c = living[i];
+    let n = 0;
+    for (let j = 0; j < living.length; j++) {
+      if (dist2(c.x, c.y, living[j].x, living[j].y) <= r2) n++;
+    }
+    if (n > bestCount) {
+      bestCount = n;
+      best = c;
+    }
+  }
+  return best;
+}
 
 function evoStats(w) {
   return w?.evolved && w.evo ? w.evo : null;
@@ -162,6 +183,93 @@ export function updateWeapons(world, dt, data) {
       continue;
     }
 
+    if (def.kind === 'reflect-ring') {
+      const count = Math.max(2, (s.count || 2) + (evo?.extraCount || 0) + (lb.extraCount || 0) + (mods.extraCount || 0));
+      const spin = (s.spin || 2.8) * (evo?.spinMult || 1);
+      const radius = (s.radius || 76) * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+      const dmg = (s.damage || 16) * (evo?.damageMult || 1) * (lb.damageMult || 1);
+      const kb = (s.knockback || 80) * (evo?.knockbackMult || 1);
+      const gold = isGoldEvo(w);
+      w.orbit = { count, radius, mirror: true, evolved: gold };
+      w.angle = (w.angle || 0) + spin * dt;
+      const hitTimes = (w.hitTimes ||= new Map());
+      for (const [enemy, lastT] of hitTimes) {
+        if (!enemy || enemy.dead || world.time - lastT >= 0.55) hitTimes.delete(enemy);
+      }
+      const beams = (world.mirrorBeams ||= []);
+      for (let i = 0; i < count; i++) {
+        const a = w.angle + (i / count) * TAU;
+        const bx = h.x + Math.cos(a) * radius;
+        const by = h.y + Math.sin(a) * radius;
+        // Reflect hostile projectiles near orbiting mirror shards back toward their shooter/reverse.
+        for (const b of world.bullets) {
+          if (!b.hostile || b.life <= 0) continue;
+          if (dist2(bx, by, b.x, b.y) <= (24 + (b.r || 4)) ** 2) {
+            b.hostile = false;
+            const sp = Math.max(300, Math.hypot(b.vx, b.vy) * 1.35);
+            let tx = bx - b.vx;
+            let ty = by - b.vy;
+            const near = nearestEnemy(world, bx, by, 420);
+            if (near) { tx = near.x; ty = near.y; }
+            const ang = Math.atan2(ty - by, tx - bx);
+            b.vx = Math.cos(ang) * sp;
+            b.vy = Math.sin(ang) * sp;
+            b.dmg = Math.max(b.dmg * 1.85, dmg);
+            b.angle = ang;
+            b.color = gold ? '#f5c15d' : '#67e8f9';
+            b.life = Math.max(b.life, 1.3);
+            if (beams.length < 8) {
+              beams.push({ x1: bx, y1: by, x2: bx + Math.cos(ang) * 90, y2: by + Math.sin(ang) * 90, t: 0, dur: 0.16, color: b.color });
+            }
+            emit(world, 'shieldHit', { x: bx, y: by });
+          }
+        }
+        for (const e of world.enemies) {
+          if (e.dead || hitTimes.has(e)) continue;
+          if (dist2(bx, by, e.x, e.y) <= (16 + e.r) ** 2) {
+            hitTimes.set(e, world.time);
+            damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 0.85, weaponId: w.id });
+          }
+        }
+      }
+      continue;
+    }
+
+    if (def.kind === 'fire-ring') {
+      const radius = (s.radius || 68) * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+      const dmg = (s.damage || 18) * (evo?.damageMult || 1) * (lb.damageMult || 1);
+      const poolDmg = (s.poolDamage || 8) * (evo?.damageMult || 1) * (lb.damageMult || 1);
+      const poolRadius = (s.poolRadius || 30) * (evo?.rangeMult || 1) * (lb.rangeMult || 1);
+      const poolLife = (s.poolLife || 2.0) * (mods.durationMult || 1);
+      const gold = isGoldEvo(w);
+      w.aura = { radius, evolved: gold };
+      w.auraTick = (w.auraTick || 0) - dt;
+      if (w.auraTick <= 0) {
+        w.auraTick = Math.max(0.28, 0.48 * mods.cooldown * (evo?.cooldownMult || 1) * (lb.cooldownMult || 1));
+        const pulses = 1 + (evo?.extraCount || 0) + (lb.extraCount || 0) + (mods.extraCount || 0);
+        world.swings = world.swings || [];
+        for (let p = 0; p < pulses; p++) {
+          world.swings.push({
+            x: h.x, y: h.y, base: 0, arc: TAU, range: radius * (p === 0 ? 1 : 0.72),
+            t: 0, dur: 0.24 + p * 0.06, color: gold ? '#f5c15d' : '#f97316', evolved: gold,
+          });
+        }
+        for (const e of world.enemies) {
+          if (e.dead) continue;
+          const reach = radius + e.r;
+          if (dist2(h.x, h.y, e.x, e.y) <= reach * reach) {
+            damageEnemy(world, e, dmg * 0.45, data, h.x, h.y, 28 * (evo?.knockbackMult || 1), { weight: 0.5, weaponId: w.id });
+          }
+        }
+      }
+      w.poolDropTimer = (w.poolDropTimer || 0) - dt;
+      if (w.poolDropTimer <= 0) {
+        w.poolDropTimer = 0.52;
+        addFirePool(world, h.x - (h.moveX || 0) * 10, h.y - (h.moveY || 0) * 10, poolRadius, poolDmg, poolLife, gold);
+      }
+      continue;
+    }
+
     w.timer = Math.max(0, (w.timer || 0) - dt);
     if (w.timer > 0) continue;
     const fired = FIRE[def.kind]?.(world, w, def, s, data, mods);
@@ -207,6 +315,7 @@ function fireMeleeArc(world, w, def, s, data, mods = {}) {
   applyHeroRecoil(world, base, 3.0);
   addCameraKick(world, dx, dy, gold ? 6.4 : 5.2);
   addShake(world, gold ? 0.06 : 0.04);
+  if (world?.settings?.screenShake !== false) world.hitstop = Math.max(world.hitstop || 0, 0.016);
 
   for (const e of world.enemies) {
     if (e.dead) continue;
@@ -233,8 +342,15 @@ function fireNearest(world, w, def, s, data, mods = {}) {
   const rnd = world.rng || Math.random;
   const speed = s.speed * (mods.projSpeedMult || 1);
   const reach = s.speed * 1.6 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
-  const target = nearestEnemy(world, h.x, h.y, reach);
-  if (!target) return false;
+  const candidates = [];
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const dd = dist2(h.x, h.y, e.x, e.y);
+    if (dd <= reach * reach) candidates.push({ e, dd });
+  }
+  if (!candidates.length) return false;
+  candidates.sort((a, b) => a.dd - b.dd);
+  const target = candidates[0].e;
   const base = Math.atan2(target.y - h.y, target.x - h.x);
   const dx = Math.cos(base);
   const dy = Math.sin(base);
@@ -244,8 +360,10 @@ function fireNearest(world, w, def, s, data, mods = {}) {
   emit(world, 'whiz', { x: h.x, y: h.y, kind: 'arrow' });
 
   for (let i = 0; i < count; i++) {
-    const spread = (i - (count - 1) / 2) * 0.18 + (rnd() - 0.5) * 0.08;
-    const a = base + spread;
+    const lock = candidates[i % candidates.length].e;
+    const angToLock = Math.atan2(lock.y - h.y, lock.x - h.x);
+    const spread = (i - (count - 1) / 2) * 0.14 + (rnd() - 0.5) * 0.04;
+    const a = angToLock + spread;
     world.bullets.push({
       x: h.x + dx * 8,
       y: h.y + dy * 8,
@@ -258,6 +376,7 @@ function fireNearest(world, w, def, s, data, mods = {}) {
       life: ((1.6 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1)) / (mods.projSpeedMult || 1)) * (mods.durationMult || 1),
       pierce,
       hostile: false,
+      homingTarget: lock,
       color: gold ? '#ffd460' : '#fbbf24',
       shape: 'arrow',
       angle: a,
@@ -279,10 +398,16 @@ function fireAimed(world, w, def, s, data, mods = {}) {
   const kb = 48 * (evo?.knockbackMult || 1);
   const rnd = world.rng || Math.random;
   const speed = s.speed * (mods.projSpeedMult || 1);
-  const reach = s.speed * 1.4 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
-  const target = nearestEnemy(world, h.x, h.y, reach);
-  if (!target) return false;
-  const base = Math.atan2(target.y - h.y, target.x - h.x);
+  const reach = speed * 1.4 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  if (!world.enemies.some((e) => !e.dead && dist2(h.x, h.y, e.x, e.y) <= reach * reach)) return false;
+  // Dagger strictly follows hero facing / last movement direction (manual directional aiming).
+  let fx = Number(h.moveX) || 0;
+  let fy = Number(h.moveY) || 0;
+  if (!fx && !fy) {
+    fx = 1;
+    fy = 0;
+  }
+  const base = Math.atan2(fy, fx);
   const dx = Math.cos(base);
   const dy = Math.sin(base);
   addMuzzleFlash(world, { x: h.x + dx * (h.r + 10), y: h.y + dy * (h.r + 10), angle: base, size: gold ? 15 : 11, color: gold ? '#f5c15d' : '#dbeafe', dur: 0.075, kind: 'burst' });
@@ -292,13 +417,13 @@ function fireAimed(world, w, def, s, data, mods = {}) {
   emit(world, 'whiz', { x: h.x, y: h.y, kind: 'dagger' });
 
   for (let i = 0; i < count; i++) {
-    const a = base + (i - (count - 1) / 2) * 0.12 + (rnd() - 0.5) * 0.1;
+    const a = base + (i - (count - 1) / 2) * 0.14 + (rnd() - 0.5) * 0.04;
     world.bullets.push({
       x: h.x + dx * 6,
       y: h.y + dy * 6,
       vx: Math.cos(a) * speed,
       vy: Math.sin(a) * speed,
-      r: 4,
+      r: 4.5,
       dmg,
       kb,
       weight: 0.72,
@@ -311,6 +436,55 @@ function fireAimed(world, w, def, s, data, mods = {}) {
       trail: [],
       evolved: gold,
     });
+  }
+  return true;
+}
+
+function fireShieldCounter(world, w, def, s, data, mods = {}) {
+  const h = world.hero;
+  const evo = evoStats(w);
+  const lb = lbOf(w);
+  const gold = isGoldEvo(w);
+  const range = (s.range || 100) * 0.85 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = (s.damage || 24) * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const kb = 195 * (evo?.knockbackMult || 1);
+  let fx = Number(h.moveX) || 0;
+  let fy = Number(h.moveY) || 0;
+  if (!fx && !fy) {
+    const tgt = nearestEnemy(world, h.x, h.y, range + 40);
+    if (tgt) { fx = tgt.x - h.x; fy = tgt.y - h.y; }
+    else { fx = 1; fy = 0; }
+  }
+  const base = Math.atan2(fy, fx);
+  const dx = Math.cos(base);
+  const dy = Math.sin(base);
+  // Arm frontal counter window (reduces front damage 50% & counter-reflects in hurtHero).
+  h.shieldCounterTimer = Math.max(h.shieldCounterTimer || 0, 0.65);
+  (world.swings ||= []).push({
+    x: h.x,
+    y: h.y,
+    base,
+    arc: 1.5,
+    range: range * 0.72,
+    t: 0,
+    dur: 0.22,
+    kind: 'shield-bash',
+    color: gold ? '#f5c15d' : '#f472b6',
+    evolved: gold,
+  });
+  addCameraKick(world, dx, dy, 3.2);
+  emit(world, 'shieldHit', { x: h.x, y: h.y });
+  for (const e of world.enemies) {
+    if (e.dead) continue;
+    const ex = e.x - h.x;
+    const ey = e.y - h.y;
+    const d = Math.hypot(ex, ey);
+    if (d > range + e.r) continue;
+    const a = Math.atan2(ey, ex);
+    const diff = Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI);
+    if (diff <= 0.9) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 1.35, weaponId: w.id });
+    }
   }
   return true;
 }
@@ -483,45 +657,26 @@ function fireLassoArc(world, w, def, s, data, mods = {}) {
   const evo = evoStats(w);
   const lb = lbOf(w);
   const gold = isGoldEvo(w);
-  const range = s.range * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
-  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
-  const pull = (s.pull || 28) * (evo?.knockbackMult || 1);
-  const stunDur = (s.stun || 0.45) * (evo ? 1.25 : 1);
-  const target = nearestEnemy(world, h.x, h.y, range + 40);
-  if (!target) return false;
-  const base = Math.atan2(target.y - h.y, target.x - h.x);
-  (world.swings ||= []).push({
-    x: h.x,
-    y: h.y,
-    base,
-    arc: s.arc || 0.95,
-    range,
-    t: 0,
-    dur: 0.22,
-    kind: 'lasso',
-    color: gold ? '#f5c15d' : '#d6b47c',
-    evolved: gold,
-  });
-  addCameraKick(world, Math.cos(base), Math.sin(base), 2.5);
-  emit(world, 'whiz', { x: h.x, y: h.y, kind: 'lasso' });
+  const range = (s.range || 155) * 1.45 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = (s.damage || 18) * 1.25 * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const stunDur = Math.max(0.95, (s.stun || 0.45) * (evo ? 1.5 : 1.2));
+  // Single-target lasso hook: prioritize highest-HP / elite enemy in range, else farthest.
+  let best = null;
+  let bestScore = -1;
   for (const e of world.enemies) {
     if (e.dead) continue;
-    const ex = e.x - h.x;
-    const ey = e.y - h.y;
-    const d = Math.hypot(ex, ey);
-    if (d > range + e.r) continue;
-    const a = Math.atan2(ey, ex);
-    const diff = Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI);
-    if (diff <= (s.arc || 0.95) / 2) {
-      const pullStep = e.boss ? pull * 0.15 : Math.min(pull, Math.max(0, d - h.r - e.r - 6));
-      if (d > 1 && pullStep > 0) {
-        e.x -= (ex / d) * pullStep;
-        e.y -= (ey / d) * pullStep;
-      }
-      e.stun = Math.max(e.stun || 0, stunDur);
-      damageEnemy(world, e, dmg, data, h.x, h.y, 0, { weight: 0.9 });
-    }
+    const d = Math.hypot(e.x - h.x, e.y - h.y);
+    if (d > range + e.r || d < 18) continue;
+    const score = (e.boss ? 5000 : e.miniboss ? 2500 : 0) + (Number(e.maxHp) || 0) * 2 + d;
+    if (score > bestScore) { bestScore = score; best = e; }
   }
+  if (!best) return false;
+  best.stun = Math.max(best.stun || 0, stunDur);
+  damageEnemy(world, best, dmg, data, h.x, h.y, 0, { weight: 0.9, weaponId: w.id });
+  const hooks = (world.kamandHooks ||= []);
+  if (hooks.length >= 6) hooks.shift();
+  hooks.push({ target: best, t: 0, dur: 0.55, pullSpeed: best.boss ? 30 : 280, evolved: gold, color: gold ? '#f5c15d' : '#d6b47c' });
+  emit(world, 'whiz', { x: h.x, y: h.y, kind: 'lasso' });
   return true;
 }
 
@@ -530,43 +685,46 @@ function fireAxeLob(world, w, def, s, data, mods = {}) {
   const evo = evoStats(w);
   const lb = lbOf(w);
   const gold = isGoldEvo(w);
-  const range = s.range * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
-  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
-  const kb = (s.knockback || 150) * (evo?.knockbackMult || 1);
-  const target = nearestEnemy(world, h.x, h.y, range + 40);
+  const reach = (s.range || 105) * 1.75 * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const dmg = (s.damage || 34) * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const kb = (s.knockback || 185) * (evo?.knockbackMult || 1);
+  const count = 1 + (evo?.extraCount || 0) + (lb.extraCount || 0) + (mods.extraCount || 0);
+  const target = nearestEnemy(world, h.x, h.y, reach + 40);
   if (!target) return false;
   const base = Math.atan2(target.y - h.y, target.x - h.x);
-  const dx = Math.cos(base);
-  const dy = Math.sin(base);
-  (world.swings ||= []).push({
-    x: h.x,
-    y: h.y,
-    base,
-    arc: s.arc || 1.75,
-    range,
-    t: 0,
-    dur: 0.2,
-    kind: 'axe',
-    color: gold ? '#f5c15d' : '#f97316',
-    evolved: gold,
-  });
-  addMuzzleFlash(world, { x: h.x + dx * (h.r + 18), y: h.y + dy * (h.r + 18), angle: base, size: gold ? 26 : 20, color: gold ? '#f5c15d' : '#fb923c', dur: 0.1, kind: 'burst' });
-  addDecal(world, { kind: 'crater', x: h.x + dx * Math.min(range * 0.65, 54), y: h.y + dy * Math.min(range * 0.65, 54), r: gold ? 21 : 17, rot: base, color: 'rgba(15,10,20,0.46)', alpha: 0.34 });
-  applyHeroRecoil(world, base, 2.6);
-  addCameraKick(world, dx, dy, gold ? 6.0 : 4.8);
-  addShake(world, gold ? 0.06 : 0.04);
-  for (const e of world.enemies) {
-    if (e.dead) continue;
-    const ex = e.x - h.x;
-    const ey = e.y - h.y;
-    const d = Math.hypot(ex, ey);
-    if (d > range + e.r) continue;
-    const a = Math.atan2(ey, ex);
-    const diff = Math.abs(((a - base + Math.PI) % TAU + TAU) % TAU - Math.PI);
-    if (diff <= (s.arc || 1.75) / 2) {
-      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 1.5, ignoreFrontal: Boolean(def.ignoreFrontal) });
-    }
+  const tx = target.x;
+  const ty = target.y;
+  const flight = 0.62;
+  for (let i = 0; i < count; i++) {
+    const spread = (i - (count - 1) / 2) * 34;
+    const gx = tx - Math.sin(base) * spread;
+    const gy = ty + Math.cos(base) * spread;
+    world.bullets.push({
+      x: h.x,
+      y: h.y,
+      vx: (gx - h.x) / flight,
+      vy: (gy - h.y) / flight,
+      z: 10,
+      vz: 215,
+      gravity: 720,
+      lob: true,
+      lobRadius: 48 * (evo?.rangeMult || 1) * (lb.rangeMult || 1),
+      r: 10,
+      dmg,
+      kb,
+      weight: 1.5,
+      life: flight,
+      pierce: 99,
+      hostile: false,
+      color: gold ? '#f5c15d' : '#f97316',
+      shape: 'axe',
+      angle: base,
+      spin: 12,
+      ignoreFrontal: true,
+      evolved: gold,
+    });
   }
+  applyHeroRecoil(world, base, 2.2);
   return true;
 }
 
@@ -578,12 +736,12 @@ function fireWhipLash(world, w, def, s, data, mods = {}) {
   const range = s.range * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
   const halfW = ((s.width || 22) * (evo?.rangeMult ? 1.15 : 1)) * 0.5;
   const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
-  const kb = 70 * (evo?.knockbackMult || 1);
+  const kb = 75 * (evo?.knockbackMult || 1);
   const bothSides = Boolean(s.bothSides || evo?.bothSides);
-  const target = nearestEnemy(world, h.x, h.y, range + 40);
-  if (!target) return false;
-  const base = Math.atan2(target.y - h.y, target.x - h.x);
-  const dirs = bothSides ? [base, base + Math.PI] : [base];
+  // Fixed horizontal whip lash alternating right (+1) and left (-1), never auto-aimed diagonally.
+  w.whipSide = w.whipSide === -1 ? 1 : -1;
+  const base = w.whipSide === 1 ? 0 : Math.PI;
+  const dirs = bothSides ? [0, Math.PI] : [base];
   for (const ang of dirs) {
     (world.swings ||= []).push({
       x: h.x,
@@ -600,85 +758,48 @@ function fireWhipLash(world, w, def, s, data, mods = {}) {
     });
   }
   emit(world, 'whiz', { x: h.x, y: h.y, kind: 'whip' });
-  const fx = Math.cos(base);
-  const fy = Math.sin(base);
   for (const e of world.enemies) {
     if (e.dead) continue;
     const ex = e.x - h.x;
     const ey = e.y - h.y;
-    const along = ex * fx + ey * fy;
-    const perp = Math.abs(-ex * fy + ey * fx);
-    const inFront = along >= -e.r && along <= range + e.r;
-    const inBack = bothSides && along <= e.r && along >= -(range + e.r);
-    if ((inFront || inBack) && perp <= halfW + e.r) {
-      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 0.9 });
+    if (Math.abs(ey) > halfW + e.r) continue;
+    const hitRight = dirs.includes(0) && ex >= -e.r && ex <= range + e.r;
+    const hitLeft = dirs.includes(Math.PI) && ex <= e.r && ex >= -(range + e.r);
+    if (hitRight || hitLeft) {
+      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 0.9, weaponId: w.id });
     }
   }
   return true;
 }
 
-function fireReflectRing(world, w, def, s, data, mods = {}) {
-  const h = world.hero;
-  const evo = evoStats(w);
-  const lb = lbOf(w);
-  const gold = isGoldEvo(w);
-  const r = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
-  const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
-  const kb = (s.knockback || 80) * (evo?.knockbackMult || 1);
-  let reflected = 0;
-  for (const b of world.bullets) {
-    if (!b.hostile) continue;
-    if ((b.x - h.x) ** 2 + (b.y - h.y) ** 2 <= (r + (b.r || 4)) ** 2) {
-      b.hostile = false;
-      b.vx = -b.vx * 1.25;
-      b.vy = -b.vy * 1.25;
-      b.dmg = Math.max(b.dmg * 1.8, dmg);
-      b.angle = Math.atan2(b.vy, b.vx);
-      b.color = gold ? '#f5c15d' : '#7dd3fc';
-      b.life = Math.max(b.life, 1.2);
-      reflected++;
-    }
-  }
-  let hit = 0;
-  for (const e of world.enemies) {
-    if (e.dead) continue;
-    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= (r + e.r) ** 2) {
-      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 0.85 });
-      hit++;
-    }
-  }
-  if (!reflected && !hit) return false;
-  (world.swings ||= []).push({ x: h.x, y: h.y, base: 0, arc: TAU, range: r, t: 0, dur: 0.22, color: gold ? '#f5c15d' : '#bae6fd', evolved: gold });
+function fireReflectRing() {
   return true;
 }
 
 function fireVortexPool(world, w, def, s, data, mods = {}) {
-  const h = world.hero;
   const evo = evoStats(w);
   const lb = lbOf(w);
   const gold = isGoldEvo(w);
   const r = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
   const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
   const pull = (s.pull || 22) * (evo ? 1.25 : 1);
-  const target = nearestEnemy(world, h.x, h.y, r + 60);
-  if (!target) return false;
-  const cx = (h.x + target.x) * 0.5;
-  const cy = (h.y + target.y) * 0.5;
-  world.particles.push({ x: cx, y: cy, vx: 0, vy: 0, life: 0.34, t: 0, color: gold ? '#f5c15d' : '#38bdf8', r: r * 0.45, ring: true });
-  for (const e of world.enemies) {
-    if (e.dead) continue;
-    const dx = cx - e.x;
-    const dy = cy - e.y;
-    const d = Math.hypot(dx, dy);
-    if (d <= r + e.r) {
-      const step = e.boss ? pull * 0.15 : Math.min(pull, Math.max(0, d - 6));
-      if (d > 1 && step > 0) {
-        e.x += (dx / d) * step;
-        e.y += (dy / d) * step;
-      }
-      damageEnemy(world, e, dmg, data, cx, cy, 0, { weight: 0.65 });
-    }
-  }
+  const anchor = findDensestCluster(world, r);
+  if (!anchor) return false;
+  const zones = (world.vortexZones ||= []);
+  if (zones.length >= 6) zones.shift();
+  const dur = 2.8 * (mods.durationMult || 1);
+  zones.push({
+    x: anchor.x,
+    y: anchor.y,
+    r,
+    dmg: dmg * 0.55,
+    pull,
+    life: dur,
+    maxLife: dur,
+    tick: 0,
+    evolved: gold,
+    weaponId: w.id,
+  });
   return true;
 }
 
@@ -693,16 +814,16 @@ function fireTwinDarts(world, w, def, s, data, mods = {}) {
   const pairs = s.count + (evo?.extraCount || 0) + (lb.extraCount || 0) + (mods.extraCount || 0);
   const sp = s.speed * (mods.projSpeedMult || 1);
   const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
-  const pierce = s.pierce + (evo?.extraPierce || 0);
+  const bounces = (s.bounces ?? 2) + (evo?.extraPierce || 0);
   for (let p = 0; p < pairs; p++) {
     const spread = (p - (pairs - 1) / 2) * 0.18;
     for (const ang of [base + spread, base + Math.PI + spread]) {
       world.bullets.push({
         x: h.x + Math.cos(ang) * 8, y: h.y + Math.sin(ang) * 8,
-        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 4,
-        dmg, kb: 65, weight: 0.85, life: 1.2 * (lb.rangeMult || 1) * (mods.rangeMult || 1) * (mods.durationMult || 1),
-        pierce, hostile: false, color: gold ? '#ffd460' : '#fb7185',
-        shape: 'spear', len: 24, angle: ang, trail: [], evolved: gold,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 4.5,
+        dmg, kb: 65, weight: 0.85, life: 1.35 * (lb.rangeMult || 1) * (mods.rangeMult || 1) * (mods.durationMult || 1),
+        pierce: 1, bouncesLeft: bounces, hostile: false, color: gold ? '#ffd460' : '#fb7185',
+        shape: 'javelin', len: 26, angle: ang, trail: [], evolved: gold,
       });
     }
   }
@@ -737,29 +858,31 @@ function fireBoomerang(world, w, def, s, data, mods = {}) {
 }
 
 function fireMeteorRain(world, w, def, s, data, mods = {}) {
-  const living = world.enemies.filter((e) => !e.dead);
-  if (!living.length) return false;
+  const anchor = findDensestCluster(world, 120);
+  if (!anchor) return false;
   const evo = evoStats(w);
   const lb = lbOf(w);
   const gold = isGoldEvo(w);
   const count = s.count + (evo?.extraCount || 0) + (lb.extraCount || 0) + (mods.extraCount || 0);
   const rad = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
   const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
+  const list = (world.meteorTelegraphs ||= []);
   const rnd = world.rng || Math.random;
   for (let i = 0; i < count; i++) {
-    const anchor = living[Math.min(living.length - 1, Math.floor(rnd() * living.length))];
-    const mx = anchor.x;
-    const my = anchor.y;
-    (world.swings ||= []).push({ x: mx, y: my, base: 0, arc: TAU, range: rad, t: 0, dur: 0.28, color: gold ? '#f5c15d' : '#f97316', evolved: gold });
-    addDecal(world, { kind: 'scorch', x: mx, y: my, r: rad * 0.52, rot: 0, color: 'rgba(18,12,20,0.52)', alpha: 0.34 });
-    for (const e of world.enemies) {
-      if (e.dead) continue;
-      if ((e.x - mx) ** 2 + (e.y - my) ** 2 <= (rad + e.r) ** 2) {
-        damageEnemy(world, e, dmg, data, mx, my, 95, { weight: 1.25 });
-      }
-    }
+    const ang = rnd() * TAU;
+    const off = i === 0 ? 0 : 28 + rnd() * 44;
+    if (list.length >= 8) list.shift();
+    list.push({
+      x: anchor.x + Math.cos(ang) * off,
+      y: anchor.y + Math.sin(ang) * off,
+      r: rad,
+      dmg,
+      timer: 0.65 + i * 0.14,
+      maxTimer: 0.65 + i * 0.14,
+      evolved: gold,
+      weaponId: w.id,
+    });
   }
-  addShake(world, 0.06);
   return true;
 }
 
@@ -768,20 +891,27 @@ function fireDrumPulse(world, w, def, s, data, mods = {}) {
   const evo = evoStats(w);
   const lb = lbOf(w);
   const gold = isGoldEvo(w);
-  const r = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
+  const maxR = s.radius * (evo?.rangeMult || 1) * (lb.rangeMult || 1) * (mods.rangeMult || 1);
   const dmg = s.damage * (evo?.damageMult || 1) * (lb.damageMult || 1);
   const kb = (s.knockback || 180) * (evo?.knockbackMult || 1);
-  let hit = 0;
-  for (const e of world.enemies) {
-    if (e.dead) continue;
-    if ((e.x - h.x) ** 2 + (e.y - h.y) ** 2 <= (r + e.r) ** 2) {
-      damageEnemy(world, e, dmg, data, h.x, h.y, kb, { weight: 1.2 });
-      hit++;
-    }
-  }
-  if (!hit) return false;
-  (world.swings ||= []).push({ x: h.x, y: h.y, base: 0, arc: TAU, range: r, t: 0, dur: 0.25, color: gold ? '#f5c15d' : '#eab308', evolved: gold });
-  world.particles.push({ x: h.x, y: h.y, vx: 0, vy: 0, life: 0.3, t: 0, color: gold ? '#f5c15d' : '#eab308', r: r * 0.45, ring: true });
+  const rings = (world.expandingRings ||= []);
+  if (rings.length >= 12) rings.shift();
+  rings.push({
+    x: h.x,
+    y: h.y,
+    r: 18,
+    maxR,
+    dmg,
+    kb,
+    speed: Math.max(220, maxR * 2.2),
+    hitSet: new Set(),
+    color: gold ? '#f5c15d' : '#eab308',
+    evolved: gold,
+    weaponId: w.id,
+  });
+  // Brief hero battle-drum rhythm buff (+10% damage, +12% speed for 2s).
+  h.drumBuffTimer = Math.max(h.drumBuffTimer || 0, 2.0);
+  addShake(world, 0.03);
   return true;
 }
 

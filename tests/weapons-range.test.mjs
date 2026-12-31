@@ -61,12 +61,12 @@ for (const id of ['mace', 'bow', 'spear']) {
   }
 }
 
-// Dagger aims at the nearest enemy in reach, whichever side it stands on
+// Dagger strictly follows hero facing / movement direction (no auto-turn behind).
 {
   const w = makeWorld('dagger');
   spawnEnemy(w, data.enemies.div_light, -120, 0); // behind the hero (moving +x)
   run(w, 2, true);
-  ok(w.stats.damageDealt > 0, 'dagger: turns around and hits an enemy behind');
+  ok(w.stats.damageDealt === 0, 'dagger: fires forward along movement vector, never auto-turns behind');
   const w2 = makeWorld('dagger');
   spawnEnemy(w2, data.enemies.div_light, 120, 0); // ahead
   run(w2, 2, true);
